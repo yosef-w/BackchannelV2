@@ -37,6 +37,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useShell } from "./ShellContext";
+import { APPLICANT_MARKETPLACE_ENABLED } from "@/constants/config";
 import { Colors } from "@/constants/theme";
 import { FontScale, Layout } from "@/lib/responsive";
 
@@ -166,7 +167,12 @@ export function FloatingTabBar({
   }));
 
   const visibleItems = TAB_ITEMS.filter(
-    (item) => !item.sponsorOnly || shell.userType === "sponsor",
+    (item) =>
+      (!item.sponsorOnly || shell.userType === "sponsor") &&
+      // Applicants' Jobs tab is the marketplace, which ships with Premium.
+      (item.name !== "jobs" ||
+        shell.userType === "sponsor" ||
+        APPLICANT_MARKETPLACE_ENABLED),
   );
 
   const activeItem = visibleItems.find(

@@ -35,6 +35,18 @@ export const API_BASE_URL =
 export const PREMIUM_ENABLED = false;
 
 /**
+ * APPLICANT_MARKETPLACE_ENABLED — the applicant's Jobs tab (browse + search
+ * every open role, ApplicantJobsBrowseView).
+ *
+ * The marketplace is mainly a Premium tool (acting on its roles is what Pro
+ * unlocks), so it ships with Premium: off at launch, back when Premium is.
+ * false — applicants don't get a Jobs tab; their app is the daily deck.
+ *   Sponsors always keep Jobs (it's where they manage their listings).
+ * Follows PREMIUM_ENABLED today; set it on its own if that ever changes.
+ */
+export const APPLICANT_MARKETPLACE_ENABLED = PREMIUM_ENABLED;
+
+/**
  * SSO_ENABLED — Sign in with Apple / Google (docs/BACKEND_CHANGES_NEEDED.md §S)
  *
  * false (default) — the SSO buttons never render, regardless of platform or
