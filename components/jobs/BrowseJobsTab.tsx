@@ -157,7 +157,7 @@ export function BrowseJobsTab({
     return (
       <JobsEmptyState
         icon={<Briefcase size={28} color={Colors.ink} strokeWidth={2} />}
-        title="No available jobs"
+        title="No roles to browse"
         description="Check back soon for new opportunities, or create your own listing."
         actionText="Create Listing"
         onAction={onOpenCreateModal}
@@ -253,7 +253,7 @@ export function BrowseJobsTab({
           {/* Load More Button */}
           {availableJobs.length > displayLimit && (
             <TouchableOpacity style={styles.loadMoreBtn} onPress={onLoadMore}>
-              <Text style={styles.loadMoreText}>Load More Jobs</Text>
+              <Text style={styles.loadMoreText}>Load more roles</Text>
               <ChevronRight size={16} color={Colors.ink} />
             </TouchableOpacity>
           )}

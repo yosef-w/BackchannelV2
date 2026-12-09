@@ -737,7 +737,7 @@ export function JobsView() {
         if (response.source === "llm") {
           setTimeout(() => {
             showToast(
-              "Auto-extracted by AI. Review the listing in My Jobs.",
+              "Auto-extracted by AI. Review the listing under Roles.",
               "info",
             );
           }, 2700);
@@ -798,14 +798,14 @@ export function JobsView() {
       >
         <Animated.View entering={FadeInDown.duration(350)} style={styles.header}>
           <View style={styles.headerRow}>
-            {/* "Jobs" matches the bottom-nav label — the screen and the tab
-                that opens it should say the same thing. Create Listing is a
+            {/* Sponsors see this tab as "Roles", so the title says roles too:
+                the screen and the tab that opens it should agree. Create Listing is a
                 compact header action now: sponsoring existing ATS listings
                 is the primary path, creating is the fallback (it keeps its
                 full-size button inside the empty states, where it IS the
                 primary action). */}
             <Text style={styles.title}>
-              The <Text style={styles.titleEm}>board.</Text>
+              Your <Text style={styles.titleEm}>roles.</Text>
             </Text>
             <TouchableOpacity
               style={styles.createAction}

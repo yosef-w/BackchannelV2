@@ -6,7 +6,8 @@
 #
 # Tab labels are accessibilityLabels; with a badge the label becomes
 # "<Label>, N waiting for you", hence the trailing .*.
-# Landmarks below are the APPLICANT versions (Jobs = marketplace).
+# Landmarks below are the APPLICANT versions at launch: Feed, Referrals,
+# Account (no Jobs tab while the marketplace is off; sponsors see "Roles").
 appId: com.yosefwolday.backchannelv2
 ---
 - runFlow: subflows/login.yaml
@@ -16,19 +17,9 @@ appId: com.yosefwolday.backchannelv2
     visible: "Pass( on this role)?|.*caught up.*|.*waiting.*|Report .*"
     timeout: 30000
 
-- tapOn: "Matches.*"
+- tapOn: "Referrals.*"
 - extendedWaitUntil:
-    visible: "Your matches."
-    timeout: 10000
-
-- tapOn: "Jobs.*"
-- extendedWaitUntil:
-    visible: "The marketplace."
-    timeout: 10000
-
-- tapOn: "Inbox.*"
-- extendedWaitUntil:
-    visible: "Direct lines to your connections"
+    visible: "Your referrals."
     timeout: 10000
 
 - tapOn: "Account.*"
@@ -37,9 +28,9 @@ appId: com.yosefwolday.backchannelv2
     timeout: 10000
 
 # Round trip back, to catch taps that only die after several switches.
-- tapOn: "Inbox.*"
+- tapOn: "Referrals.*"
 - extendedWaitUntil:
-    visible: "Direct lines to your connections"
+    visible: "Your referrals."
     timeout: 10000
 - tapOn: "Feed.*"
 - extendedWaitUntil:

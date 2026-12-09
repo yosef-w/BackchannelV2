@@ -56,13 +56,16 @@ const TAB_ITEMS: {
     strokeWidth: number;
   }>;
   label: string;
+  /** Label for sponsors when it differs (their Jobs tab is "Roles"). */
+  sponsorLabel?: string;
   sponsorOnly?: boolean;
 }[] = [
   { name: "home", icon: Home, label: "Feed" },
   { name: "matches", icon: Star, label: "Matches" },
   // Jobs is no longer sponsor-only — applicants get a read-only
-  // browse/search view (ApplicantJobsBrowseView).
-  { name: "jobs", icon: Briefcase, label: "Jobs" },
+  // browse/search view (ApplicantJobsBrowseView). For sponsors the same
+  // route is where they manage the roles they own, so it reads "Roles".
+  { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "Roles" },
   { name: "messages", icon: MessageCircle, label: "Inbox" },
   { name: "profile", icon: User, label: "Account" },
 ];
@@ -75,7 +78,7 @@ const TAB_ITEMS: {
 const REFERRALS_TAB_ITEMS: typeof TAB_ITEMS = [
   { name: "home", icon: Home, label: "Feed" },
   { name: "messages", icon: MessageCircle, label: "Referrals" },
-  { name: "jobs", icon: Briefcase, label: "Jobs" },
+  { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "Roles" },
   { name: "profile", icon: User, label: "Account" },
 ];
 
@@ -181,16 +184,17 @@ export function FloatingTabBar({
     opacity: 1 - Math.min(1, shell.navTranslateY.value / 120),
   }));
 
-  const visibleItems = (
-    REFERRALS_TAB_ENABLED ? REFERRALS_TAB_ITEMS : TAB_ITEMS
-  ).filter(
-    (item) =>
-      (!item.sponsorOnly || shell.userType === "sponsor") &&
-      // Applicants' Jobs tab is the marketplace, which ships with Premium.
-      (item.name !== "jobs" ||
-        shell.userType === "sponsor" ||
-        APPLICANT_MARKETPLACE_ENABLED),
-  );
+  const isSponsor = shell.userType === "sponsor";
+  const visibleItems = (REFERRALS_TAB_ENABLED ? REFERRALS_TAB_ITEMS : TAB_ITEMS)
+    .filter(
+      (item) =>
+        (!item.sponsorOnly || isSponsor) &&
+        // Applicants' Jobs tab is the marketplace, which ships with Premium.
+        (item.name !== "jobs" || isSponsor || APPLICANT_MARKETPLACE_ENABLED),
+    )
+    .map((item) =>
+      isSponsor && item.sponsorLabel ? { ...item, label: item.sponsorLabel } : item,
+    );
 
   const activeItem = visibleItems.find(
     (item) => state.routes[state.index]?.name === item.name,

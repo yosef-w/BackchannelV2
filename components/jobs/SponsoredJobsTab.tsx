@@ -52,7 +52,7 @@ export function SponsoredJobsTab({
         style={styles.loadingContainer}
       >
         <ActivityIndicator size="small" color={Colors.muted} />
-        <Text style={styles.loadingText}>Loading your sponsored jobs...</Text>
+        <Text style={styles.loadingText}>Loading the roles you sponsor…</Text>
       </Animated.View>
     );
   }
@@ -62,7 +62,7 @@ export function SponsoredJobsTab({
         icon={<Award size={28} color={Colors.ink} strokeWidth={2} />}
         title="Nothing sponsored yet"
         description="Sponsor a listing to unlock applicant profiles and get featured."
-        actionText="Browse Jobs"
+        actionText="Browse roles"
         onAction={onBrowse}
       />
     );

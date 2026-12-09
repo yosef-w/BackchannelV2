@@ -641,7 +641,10 @@ export default function TabsLayout() {
             >
               <Tabs.Screen name="home" options={{ title: "Feed" }} />
               <Tabs.Screen name="matches" options={{ title: "Matches" }} />
-              <Tabs.Screen name="jobs" options={{ title: "Jobs" }} />
+              <Tabs.Screen
+                name="jobs"
+                options={{ title: userType === "sponsor" ? "Roles" : "Jobs" }}
+              />
               <Tabs.Screen
                 name="messages"
                 options={{ title: REFERRALS_TAB_ENABLED ? "Referrals" : "Inbox" }}

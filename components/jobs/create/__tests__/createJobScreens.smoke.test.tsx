@@ -149,7 +149,7 @@ describe("CreateJobInsightsScreen", () => {
 
   it("Publish fires onPublish", () => {
     const { getByText } = render(<CreateJobInsightsScreen {...props} />);
-    fireEvent.press(getByText("Publish Job"));
+    fireEvent.press(getByText("Publish role"));
     expect(props.onPublish).toHaveBeenCalledTimes(1);
   });
 
@@ -173,7 +173,7 @@ describe("CreateJobInsightsScreen", () => {
       <CreateJobInsightsScreen {...props} isPublishing />,
     );
     // Button label is replaced by a spinner while publishing.
-    expect(queryByText("Publish Job")).toBeNull();
+    expect(queryByText("Publish role")).toBeNull();
     expect(UNSAFE_root).toBeTruthy();
   });
 });

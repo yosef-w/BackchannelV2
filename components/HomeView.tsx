@@ -2282,7 +2282,7 @@ export function HomeView({
                   activeOpacity={0.85}
                 >
                   <Text style={styles.sponsorEmptyPrimaryText}>
-                    Browse Jobs
+                    Browse roles
                   </Text>
                   <ChevronRight color={Colors.paper} size={18} strokeWidth={2.5} />
                 </TouchableOpacity>
