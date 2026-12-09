@@ -75,6 +75,12 @@ import { WaitlistedJobModal } from "./matches/WaitlistedJobModal";
 import { WithdrawReferralModal } from "./matches/WithdrawReferralModal";
 import { ProfileDetailSheet } from "./ui/ProfileDetailSheet";
 import { ScreenContainer } from "./ui/ScreenContainer";
+import { ReferralsSections } from "./referrals/ReferralsSections";
+import {
+  buildReferralRows,
+  type ReferralRow,
+  type ThreadLike,
+} from "./referrals/referralRows";
 import { Layout } from "@/lib/responsive";
 
 // React Query keys + shared query definitions, plus the Match/Referral/
@@ -83,11 +89,38 @@ import { Layout } from "@/lib/responsive";
 // (e.g. HomeView's "Your Move" strip) can subscribe to the same cache
 // entries and reuse the same shapes.
 
+/**
+ * What the Referrals tab hands MatchesView when it renders as that tab's
+ * list (variant "referrals"): the conversations MessagesView owns, and the
+ * ways back into it. Everything else — every query, sheet, and action —
+ * is MatchesView's own, unchanged.
+ */
+export interface ReferralsListContext {
+  conversations: ThreadLike[];
+  conversationsLoading: boolean;
+  conversationsError: string | null;
+  selectedConversationId?: string | null;
+  onOpenConversation: (conversationId: string) => void;
+  /** Open the check-in sheet, focused on one referral when given. */
+  onUpdateStatus: (referralId?: string) => void;
+  onRefreshConversations: () => Promise<unknown>;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+  onEmptyAction: () => void;
+}
+
 export function MatchesView({
   userType = "sponsor",
   onNavigateToMessages,
   onOpenCheckIn,
+  variant = "matches",
+  referralsList,
 }: {
+  /** "referrals" renders the merged Referrals list instead of the Matches
+   * sections (REFERRALS_TAB_ENABLED). Requires `referralsList`. */
+  variant?: "matches" | "referrals";
+  referralsList?: ReferralsListContext;
   userType?: "applicant" | "sponsor";
   // Second arg is the counterpart user id (the OTHER participant in the
   // conversation — sponsor for an applicant caller, applicant for a sponsor
@@ -473,7 +506,10 @@ export function MatchesView({
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root }),
+        referralsList?.onRefreshConversations(),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -1077,6 +1113,111 @@ export function MatchesView({
     setUndoToastVisible(false);
   };
 
+  // ── Referrals tab (variant "referrals") ─────────────────────────────────
+  const isReferralsTab = variant === "referrals" && !!referralsList;
+  const listConversations = referralsList?.conversations;
+  const referralRows = useMemo(
+    () =>
+      isReferralsTab && listConversations
+        ? buildReferralRows({
+            role: userType,
+            conversations: listConversations,
+            matches,
+            referrals,
+            interestedSponsors,
+            waitlistedJobs,
+            likedJobs,
+            interestedApplicants,
+            sponsorRequests,
+            now: Date.now(),
+          })
+        : [],
+    [
+      isReferralsTab,
+      userType,
+      listConversations,
+      matches,
+      referrals,
+      interestedSponsors,
+      waitlistedJobs,
+      likedJobs,
+      interestedApplicants,
+      sponsorRequests,
+    ],
+  );
+
+  const openReferralRow = (row: ReferralRow) => {
+    const src = row.source;
+    switch (src.kind) {
+      case "thread":
+        referralsList?.onOpenConversation(src.conversationId);
+        return;
+      case "match":
+        trackMatchMessageTapped({ jobId: src.match.jobId });
+        onNavigateToMessages?.(
+          src.match.jobId ?? "",
+          userType === "applicant"
+            ? src.match.sponsorUserId
+            : src.match.applicantUserId,
+        );
+        return;
+      case "referral":
+        setActiveModal({ kind: "referral", referral: src.referral });
+        return;
+      case "interestedSponsor":
+        openInterestedSponsor(src.sponsor);
+        return;
+      case "interestedApplicant":
+        setActiveModal({ kind: "interestedApplicant", applicant: src.applicant });
+        return;
+      case "sponsorRequest":
+        setActiveModal({ kind: "sponsorRequest", request: src.request });
+        return;
+      case "nowSponsored":
+      case "waitlisted":
+        setActiveModal({ kind: "waitlistedJob", job: src.job });
+        return;
+      case "liked":
+        openJob(src.job);
+        return;
+    }
+  };
+
+  const onReferralRowCta = (row: ReferralRow) => {
+    if (row.cta === "Update") {
+      referralsList?.onUpdateStatus(row.checkInReferralId);
+      return;
+    }
+    openReferralRow(row);
+  };
+
+  const openReferralDetails = (row: ReferralRow) => {
+    const src = row.source;
+    const referral =
+      src.kind === "referral"
+        ? src.referral
+        : src.kind === "thread" || src.kind === "match"
+          ? src.referral
+          : undefined;
+    if (referral) setActiveModal({ kind: "referral", referral });
+  };
+
+  const referralsLoading_ =
+    isReferralsTab &&
+    (referralsList!.conversationsLoading || matchesLoading || referralsLoading);
+  const referralsPartialError =
+    isReferralsTab &&
+    !!(
+      referralsList!.conversationsError ||
+      matchesError ||
+      referralsError ||
+      interestedSponsorsError ||
+      interestedApplicantsError ||
+      sponsorRequestsError ||
+      waitlistedJobsError ||
+      likedJobsError
+    );
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -1098,21 +1239,36 @@ export function MatchesView({
           {/* Renamed from "Opportunities" to match the "Matches" bottom-nav
               label — the screen and the tab that opens it should say the
               same thing. */}
-          <Text style={styles.title}>
-            Your <Text style={styles.titleEm}>matches.</Text>
-          </Text>
-          <Text style={styles.subtitle}>
-            {userType === "applicant"
-              ? "Your active opportunities & sponsors"
-              : "Talent you are sponsoring"}
-          </Text>
+          {isReferralsTab ? (
+            <>
+              <Text style={styles.title} accessibilityRole="header">
+                Your <Text style={styles.titleEm}>referrals.</Text>
+              </Text>
+              <Text style={styles.subtitle}>
+                {userType === "applicant"
+                  ? "Your sponsors, and where every referral stands"
+                  : "The people you vouch for, and where each one stands"}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.title}>
+                Your <Text style={styles.titleEm}>matches.</Text>
+              </Text>
+              <Text style={styles.subtitle}>
+                {userType === "applicant"
+                  ? "Your active opportunities & sponsors"
+                  : "Talent you are sponsoring"}
+              </Text>
+            </>
+          )}
         </Animated.View>
 
         {/* Stale-referral nudge — see the staleReferrals memo above for
             exactly what counts. Only rendered when there's something to
             act on, and only when the parent actually wired up a way to
             open the check-in modal. */}
-        {staleReferrals.length > 0 && onOpenCheckIn && (
+        {!isReferralsTab && staleReferrals.length > 0 && onOpenCheckIn && (
           <TouchableOpacity
             style={styles.staleReferralBanner}
             onPress={onOpenCheckIn}
@@ -1135,7 +1291,22 @@ export function MatchesView({
           </TouchableOpacity>
         )}
 
-        {userType === "sponsor" ? (
+        {isReferralsTab ? (
+          <ReferralsSections
+            role={userType}
+            rows={referralRows}
+            loading={referralsLoading_}
+            partialError={referralsPartialError}
+            selectedConversationId={referralsList!.selectedConversationId}
+            onPressRow={openReferralRow}
+            onPressCta={onReferralRowCta}
+            onOpenDetails={openReferralDetails}
+            hasMore={referralsList!.hasMore}
+            loadingMore={referralsList!.loadingMore}
+            onLoadMore={referralsList!.onLoadMore}
+            onEmptyAction={referralsList!.onEmptyAction}
+          />
+        ) : userType === "sponsor" ? (
           <SponsorMatchesSections
             matches={matches}
             matchesLoading={matchesLoading}
@@ -1600,7 +1771,9 @@ export function MatchesView({
             // Legacy likes can arrive without a job to thread on — the
             // match itself is real, so point at where it now lives.
             showToast(
-              "You're matched. Find them under Matched.",
+              isReferralsTab
+                ? "You're matched. Find them under Referrals."
+                : "You're matched. Find them under Matched.",
               "info",
             );
           }

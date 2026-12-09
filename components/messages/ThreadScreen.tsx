@@ -38,12 +38,15 @@ import Animated, {
 } from "react-native-reanimated";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { hitSlopTo44 } from "@/lib/responsive";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Conversation, ThreadMessage } from "../MessagesView";
 import { JobDetailModal } from "../matches/JobDetailModal";
 import {
   fetchSponsoredJobEnrichment,
+  matchesScreenKeys,
   type JobOpportunity,
 } from "../matches/matchesQueries";
+import { ThreadStatusCard } from "../referrals/ThreadStatusCard";
 import { CharCounter } from "../ui/CharCounter";
 import { ProfileDetailSheet } from "../ui/ProfileDetailSheet";
 import { ReferralSigningScreen } from "./ReferralSigningScreen";
@@ -121,6 +124,10 @@ interface ThreadScreenProps {
    * restore the draft on a failed send — see the call site below. */
   handleSendMessage: (text: string) => Promise<boolean>;
   onShowPublicProfile?: (userData: PublicProfileUserData) => void;
+  /** Referrals tab: pin the referral's status strip under the role strip. */
+  showReferralStatus?: boolean;
+  /** Open the check-in sheet focused on one referral. */
+  onOpenCheckIn?: (referralId?: string) => void;
 }
 
 /**
@@ -166,8 +173,11 @@ export function ThreadScreen({
   sendingMessage,
   handleSendMessage,
   onShowPublicProfile,
+  showReferralStatus = false,
+  onOpenCheckIn,
 }: ThreadScreenProps) {
   const showToast = useToastStore((state) => state.showToast);
+  const queryClient = useQueryClient();
 
   const [showProfileModal, setShowProfileModal] = useState(false);
 
@@ -652,6 +662,39 @@ return (
         logoUrl={conversation.jobContext?.logoUrl}
         onPress={openJobContext}
       />
+      {/* Where this referral stands — the thread is the referral on the
+          Referrals tab. Not on unmatched threads: the closed notice at the
+          bottom already says everything there is to say. */}
+      {showReferralStatus &&
+        conversation.status !== "CLOSED" &&
+        !!conversation.jobContext?.jobId &&
+        !!conversation.otherParticipant?.id && (
+          <ThreadStatusCard
+            role={userType}
+            jobId={conversation.jobContext.jobId}
+            otherUserId={String(conversation.otherParticipant.id)}
+            otherName={conversation.otherParticipant.name}
+            referredLocally={
+              userType === "sponsor" &&
+              referredSet.has(
+                `${conversation.otherParticipant.id}:${conversation.jobContext.jobId}`,
+              )
+            }
+            onUpdateStatus={(referralId) => {
+              Keyboard.dismiss();
+              onOpenCheckIn?.(referralId);
+            }}
+            onWithdrawn={() =>
+              setReferredSet((prev) => {
+                const next = new Set(prev);
+                next.delete(
+                  `${conversation.otherParticipant.id}:${conversation.jobContext.jobId}`,
+                );
+                return next;
+              })
+            }
+          />
+        )}
       <ScrollView
         ref={scrollViewRef}
         style={styles.messagesScroll}
@@ -1062,6 +1105,10 @@ return (
           next.add(`${applicantUserId}:${jobId}`);
           return next;
         });
+        // The referral now exists server-side — refresh every referral
+        // surface (the status strip, the list's stage bars, the check-in
+        // sheet's source) instead of waiting for the next tab visit.
+        queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root });
       }}
     />
 

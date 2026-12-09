@@ -84,7 +84,7 @@ import {
 } from "./jobs/MarketplaceGateModal";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
-import { PREMIUM_ENABLED } from "@/constants/config";
+import { PREMIUM_ENABLED, REFERRALS_TAB_ENABLED } from "@/constants/config";
 import {
   gridItemWidth,
   hitSlopTo44,
@@ -744,7 +744,11 @@ export function ApplicantJobsBrowseView() {
       // like already falls through to the same "Interest sent" copy the
       // likedIds branch below shows on reopen.
       if (response.matched) {
-        setRequestMessage("It's a match! Find them in Matches.");
+        setRequestMessage(
+          REFERRALS_TAB_ENABLED
+            ? "It's a match! Find them in Referrals."
+            : "It's a match! Find them in Matches.",
+        );
       }
     } catch (err) {
       console.warn("[ApplicantJobsBrowseView] Failed to like job:", err);

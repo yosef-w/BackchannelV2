@@ -55,6 +55,11 @@ interface Props {
    * refresh its (React Query-cached) pipeline list to show the new stages.
    */
   onSubmitted?: () => void;
+  /**
+   * Open on just this referral — a row's or a thread's "Update". Falls
+   * back to the full stack if it isn't among the active referrals.
+   */
+  focusReferralId?: string | null;
 }
 
 /** Pipeline stages (in order); "No Longer Active" is the terminal exit. */
@@ -77,6 +82,7 @@ export function SponsorCheckInModal({
   referrals,
   loading = false,
   onSubmitted,
+  focusReferralId,
 }: Props) {
   const showToast = useToastStore((s) => s.showToast);
 
@@ -92,9 +98,13 @@ export function SponsorCheckInModal({
   }, [visible]);
 
   const items: StackCardItem[] = useMemo(() => {
-    const active = referrals.filter(
+    const live = referrals.filter(
       (r) => (r.status || "").toUpperCase() !== "WITHDRAWN",
     );
+    const focused = focusReferralId
+      ? live.filter((r) => r.referralId === focusReferralId)
+      : [];
+    const active = focused.length ? focused : live;
     return sortStaleFirst(active, checkInTimes).map((r) => {
       const d = daysSince(r.createdAt);
       const when =
@@ -113,7 +123,7 @@ export function SponsorCheckInModal({
         stale: isStale(r, checkInTimes),
       };
     });
-  }, [referrals, checkInTimes]);
+  }, [referrals, checkInTimes, focusReferralId]);
 
   const sheetState = loading
     ? ("loading" as const)

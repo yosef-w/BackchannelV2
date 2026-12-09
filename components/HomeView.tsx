@@ -125,6 +125,7 @@ import {
   SPONSOR_CARD_LAYOUT,
   SPONSOR_DECK_V2,
   getDailyLikeCap,
+  REFERRALS_TAB_ENABLED,
 } from "@/constants/config";
 import {
   DecisionPills,
@@ -2234,7 +2235,11 @@ export function HomeView({
                   );
                 }}
                 onViewMatches={() =>
-                  router.navigate("/(tabs)/matches")
+                  router.navigate(
+                    REFERRALS_TAB_ENABLED
+                      ? "/(tabs)/messages"
+                      : "/(tabs)/matches",
+                  )
                 }
               />
             </View>

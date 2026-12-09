@@ -29,8 +29,9 @@ export interface ShellContextValue {
   /** Contextual push-permission trigger (first match / first message). */
   requestPushPermission: () => void;
 
-  /** Open the referral check-in sheet for the current role. */
-  openCheckIn: () => void;
+  /** Open the referral check-in sheet for the current role — on just one
+   * referral when its id is given (a row's or thread's "Update"). */
+  openCheckIn: (referralId?: string) => void;
 
   /** Show the full-screen public-profile overlay above the current tab. */
   showPublicProfile: (userData: PublicProfileUserData) => void;

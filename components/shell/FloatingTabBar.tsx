@@ -37,7 +37,10 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useShell } from "./ShellContext";
-import { APPLICANT_MARKETPLACE_ENABLED } from "@/constants/config";
+import {
+  APPLICANT_MARKETPLACE_ENABLED,
+  REFERRALS_TAB_ENABLED,
+} from "@/constants/config";
 import { Colors } from "@/constants/theme";
 import { FontScale, Layout } from "@/lib/responsive";
 
@@ -61,6 +64,18 @@ const TAB_ITEMS: {
   // browse/search view (ApplicantJobsBrowseView).
   { name: "jobs", icon: Briefcase, label: "Jobs" },
   { name: "messages", icon: MessageCircle, label: "Inbox" },
+  { name: "profile", icon: User, label: "Account" },
+];
+
+// Referrals tab (REFERRALS_TAB_ENABLED): Matches and Inbox are one tab,
+// in Matches' old second slot — it's the tab people come back for. It
+// keeps the conversation icon: their messages still live here, and the
+// label says what the tab is now for. The matches route stays registered
+// (it redirects here) but never gets a button.
+const REFERRALS_TAB_ITEMS: typeof TAB_ITEMS = [
+  { name: "home", icon: Home, label: "Feed" },
+  { name: "messages", icon: MessageCircle, label: "Referrals" },
+  { name: "jobs", icon: Briefcase, label: "Jobs" },
   { name: "profile", icon: User, label: "Account" },
 ];
 
@@ -166,7 +181,9 @@ export function FloatingTabBar({
     opacity: 1 - Math.min(1, shell.navTranslateY.value / 120),
   }));
 
-  const visibleItems = TAB_ITEMS.filter(
+  const visibleItems = (
+    REFERRALS_TAB_ENABLED ? REFERRALS_TAB_ITEMS : TAB_ITEMS
+  ).filter(
     (item) =>
       (!item.sponsorOnly || shell.userType === "sponsor") &&
       // Applicants' Jobs tab is the marketplace, which ships with Premium.

@@ -53,6 +53,12 @@ interface NotificationsFeedViewProps {
   onOpenConversation: (conversationId: string) => void;
   /** Switch the bottom-tab active view */
   onOpenTab: (tab: "home" | "matches" | "jobs" | "messages") => void;
+  /**
+   * Open the conversation for one relationship (role + the other person).
+   * Referrals tab only: a match or referral update lands in the thread
+   * where its status now lives, instead of on a list.
+   */
+  onOpenRelationship?: (jobId: string, userId: string) => void;
 }
 
 /** Backend notification shape as returned by GET /api/notifications/ */
@@ -160,6 +166,7 @@ export function NotificationsFeedView({
   onBack,
   onOpenConversation,
   onOpenTab,
+  onOpenRelationship,
 }: NotificationsFeedViewProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
@@ -346,7 +353,14 @@ export function NotificationsFeedView({
         return;
       }
       case "match":
-      case "referral":
+      case "referral": {
+        if (onOpenRelationship && n.RELATED_JOB_ID && n.RELATED_USER_ID) {
+          onOpenRelationship(n.RELATED_JOB_ID, n.RELATED_USER_ID);
+          return;
+        }
+        onOpenTab("matches");
+        return;
+      }
       case "sponsor_request": {
         // Sponsor requests surface in Matches' "Your Move" section (see
         // getSponsorRequests() in MatchesView) — same deep link as

@@ -153,6 +153,30 @@ interface MessagesViewProps {
    * cold-asking on app open.
    */
   onFirstMessageSent?: () => void;
+  /**
+   * Referrals tab: replaces the inbox list with the caller's own list
+   * (the merged Referrals list), while this component keeps owning
+   * everything about conversations — the cached list, both sockets,
+   * deep links, the thread, the iPad split. Omit for the classic inbox.
+   */
+  renderList?: (ctx: ConversationListContext) => React.ReactNode;
+  /** Referrals tab: pin the referral status strip in every thread. */
+  showReferralStatus?: boolean;
+  /** Open the check-in sheet, focused on one referral when given. */
+  onOpenCheckIn?: (referralId?: string) => void;
+}
+
+/** What MessagesView hands a custom list (renderList). */
+export interface ConversationListContext {
+  conversations: Conversation[];
+  conversationsLoading: boolean;
+  conversationsError: string | null;
+  selectedConversationId: string | null;
+  onSelect: (conversationId: string) => void;
+  refresh: () => Promise<unknown>;
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadMore: () => void;
 }
 
 export function MessagesView({
@@ -167,6 +191,9 @@ export function MessagesView({
   pendingConversationId,
   onPendingConversationConsumed,
   onFirstMessageSent,
+  renderList,
+  showReferralStatus = false,
+  onOpenCheckIn,
 }: MessagesViewProps) {
   // Store current user ID from profile API to determine which participant to show
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -199,6 +226,7 @@ export function MessagesView({
   const {
     data: conversations = [],
     isLoading: conversationsQueryLoading,
+    isFetching: conversationsFetching,
     error: conversationsErrorObj,
     refetch: refetchConversations,
   } = useQuery({
@@ -935,8 +963,20 @@ export function MessagesView({
   // multiple conversations sharing that jobId, and find()-by-jobId-alone
   // would always pick the first one. Falls back to jobId-only when no
   // user hint is provided (older call sites that don't disambiguate).
+  //
+  // Not in the loaded list yet (a match made seconds ago — the list never
+  // auto-refetches — or an older thread past the first page)? Refetch once,
+  // then page through what's left, and only then say we couldn't open it.
+  // It used to just sit silently, which read as a dead button.
+  const pendingSearchRef = useRef<{ key: string; refetched: boolean } | null>(
+    null,
+  );
   useEffect(() => {
-    if (!pendingJobId || conversations.length === 0) return;
+    if (!pendingJobId) {
+      pendingSearchRef.current = null;
+      return;
+    }
+    if (conversationsLoading) return;
     const conv = pendingUserId
       ? conversations.find(
           (c) =>
@@ -945,24 +985,76 @@ export function MessagesView({
         )
       : conversations.find((c) => c.jobContext?.jobId === pendingJobId);
     if (conv) {
+      pendingSearchRef.current = null;
       handleConversationSelect(conv.id);
       onPendingJobConsumed?.();
+      return;
     }
-  }, [pendingJobId, pendingUserId, conversations]);
+    if (conversationsFetching || isLoadingMore) return;
+    const key = `${pendingJobId}|${pendingUserId ?? ""}`;
+    if (pendingSearchRef.current?.key !== key) {
+      pendingSearchRef.current = { key, refetched: false };
+    }
+    const search = pendingSearchRef.current;
+    if (!search.refetched) {
+      search.refetched = true;
+      refreshConversations(true);
+      return;
+    }
+    if (conversations.length < conversationsTotalCount) {
+      loadMoreConversations();
+      return;
+    }
+    pendingSearchRef.current = null;
+    onPendingJobConsumed?.();
+    showToast(
+      "We couldn't open that conversation. Pull down to refresh and try again.",
+      "error",
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    pendingJobId,
+    pendingUserId,
+    conversations,
+    conversationsLoading,
+    conversationsFetching,
+    isLoadingMore,
+  ]);
 
   // Deep-link from a push-notification tap: open the exact conversation the
   // push named (related_conversation_id) as soon as it's present in the loaded
   // list. The just-messaged conversation sorts to the top, so it's in the
   // first page in practice. Consume-once so returning to Messages later doesn't
   // force this thread back open.
+  // A push for a conversation the cached list doesn't have yet (the first
+  // message on a brand-new match) refetches once before giving up.
+  const pendingConvRefetchedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!pendingConversationId || conversations.length === 0) return;
+    if (!pendingConversationId || conversationsLoading) return;
     const conv = conversations.find((c) => c.id === pendingConversationId);
     if (conv) {
+      pendingConvRefetchedRef.current = null;
       handleConversationSelect(conv.id);
       onPendingConversationConsumed?.();
+      return;
     }
-  }, [pendingConversationId, conversations]);
+    if (conversationsFetching) return;
+    if (pendingConvRefetchedRef.current !== pendingConversationId) {
+      pendingConvRefetchedRef.current = pendingConversationId;
+      refreshConversations(true);
+      return;
+    }
+    // Still missing after a fresh fetch — land on the list rather than
+    // holding a dead deep link that would fire on some later visit.
+    pendingConvRefetchedRef.current = null;
+    onPendingConversationConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    pendingConversationId,
+    conversations,
+    conversationsLoading,
+    conversationsFetching,
+  ]);
 
   // Takes the composer text as a parameter rather than reading it from
   // closure state, since messageText now lives inside ThreadScreen (Stage
@@ -1137,6 +1229,8 @@ export function MessagesView({
       sendingMessage={sendingMessage}
       handleSendMessage={handleSendMessage}
       onShowPublicProfile={onShowPublicProfile}
+      showReferralStatus={showReferralStatus}
+      onOpenCheckIn={onOpenCheckIn}
     />
   ) : null;
 
@@ -1285,6 +1379,26 @@ export function MessagesView({
     </ScrollView>
   );
 
+  // Referrals tab: the caller's merged list replaces the inbox list — same
+  // conversations, same selection, same split view.
+  const listBody = renderList ? (
+    <View style={styles.container}>
+      {renderList({
+        conversations,
+        conversationsLoading,
+        conversationsError,
+        selectedConversationId: selectedConversation,
+        onSelect: handleConversationSelect,
+        refresh: () => refreshConversations(true),
+        hasMore: conversations.length < conversationsTotalCount,
+        loadingMore: isLoadingMore,
+        loadMore: loadMoreConversations,
+      })}
+    </View>
+  ) : (
+    inboxBody
+  );
+
   if (isSplit) {
     // Master-detail: inbox list capped to Layout.masterPaneWidth (~340pt)
     // on the left, the thread (or a placeholder) filling the rest. Only
@@ -1292,16 +1406,20 @@ export function MessagesView({
     // where there's genuinely room for both without cramming either.
     return (
       <View style={styles.splitRoot}>
-        <View style={styles.splitMasterPane}>{inboxBody}</View>
+        <View style={styles.splitMasterPane}>{listBody}</View>
         <View style={styles.splitDetailPane}>
           {threadScreenElement ?? (
             <View style={styles.splitEmptyState}>
               <View style={styles.splitEmptyIconTile}>
                 <MessageCircle color={Colors.faint} size={26} strokeWidth={2} />
               </View>
-              <Text style={styles.splitEmptyTitle}>Select a conversation</Text>
+              <Text style={styles.splitEmptyTitle}>
+                {renderList ? "Select a referral" : "Select a conversation"}
+              </Text>
               <Text style={styles.splitEmptySubtitle}>
-                Choose a thread from the list to read and reply.
+                {renderList
+                  ? "Choose someone from the list to see the conversation and where it stands."
+                  : "Choose a thread from the list to read and reply."}
               </Text>
             </View>
           )}
@@ -1310,7 +1428,7 @@ export function MessagesView({
     );
   }
 
-  return inboxBody;
+  return listBody;
 }
 
 const styles = StyleSheet.create({

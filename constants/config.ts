@@ -47,6 +47,18 @@ export const PREMIUM_ENABLED = false;
 export const APPLICANT_MARKETPLACE_ENABLED = PREMIUM_ENABLED;
 
 /**
+ * REFERRALS_TAB_ENABLED — Matches and Inbox merged into one Referrals tab
+ * (docs/REFERRALS_TAB.md).
+ *
+ * true — one tab: every relationship (interest, conversation, referral) is
+ *   one row grouped by Action needed / In progress / Waiting / Closed, and
+ *   each conversation carries its referral status at the top.
+ * false — the old separate Matches and Inbox tabs, untouched.
+ * JS-only either way, so flipping it ships as an OTA update.
+ */
+export const REFERRALS_TAB_ENABLED = true;
+
+/**
  * SSO_ENABLED — Sign in with Apple / Google (docs/BACKEND_CHANGES_NEEDED.md §S)
  *
  * false (default) — the SSO buttons never render, regardless of platform or
