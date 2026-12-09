@@ -462,11 +462,18 @@ export function HomeView({
           onMatchCreated?.();
         }
       } catch (err) {
-        // A gone/unsponsored card just drops out of the queue; a network
+        // A gone/unsponsored card just drops out of the queue, and so does
+        // one the server will never accept (a job at the person's own
+        // employer, for a sponsor on their job-search side); a network
         // failure leaves it held for a retry from the deck-done card.
         console.warn("[HomeView] Held like failed:", item.id, err);
         const msg = err instanceof Error ? err.message.toLowerCase() : "";
-        if (msg.includes("not found") || msg.includes("inactive") || msg.includes("404")) {
+        if (
+          msg.includes("not found") ||
+          msg.includes("inactive") ||
+          msg.includes("404") ||
+          msg.includes("own employer")
+        ) {
           sentIds.push(item.id);
         }
       }

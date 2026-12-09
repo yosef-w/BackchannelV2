@@ -526,6 +526,17 @@ export default function TabsLayout() {
           | Record<string, string>
           | undefined;
         const type = data?.type;
+        // A push for the account's OTHER side (dual sides): this side's
+        // lists didn't change, but the switcher's "waiting" count did.
+        // Refresh it now rather than on the next minute's poll.
+        const target = roleForNotification(data);
+        const auth = useAuthStore.getState();
+        if (target && target !== auth.role && auth.roles.includes(target)) {
+          if (useSideSwitchStore.getState().serverSupportsSides) {
+            refetchSidesSummary();
+          }
+          return;
+        }
         if (
           type === "match" ||
           type === "referral" ||
@@ -538,7 +549,7 @@ export default function TabsLayout() {
       },
     );
     return () => received.remove();
-  }, [isAuthenticated, queryClient, fetchUnreadCount]);
+  }, [isAuthenticated, queryClient, fetchUnreadCount, refetchSidesSummary]);
 
   // ── Screen-view analytics ────────────────────────────────────────────────
   // The effective screen is the overlay when one is up, else the tab. This

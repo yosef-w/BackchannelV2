@@ -124,7 +124,7 @@ export interface CompleteSsoOnboardingResponse {
  */
 export type AddRoleRequest = CompleteSsoOnboardingRequest;
 
-/** `POST /api/profile/roles/`'s 201 body. */
+/** `POST /api/profile/roles/`'s body (201 created, 200 already held). */
 export interface AddRoleResponse {
   role: "Applicant" | "Sponsor";
   /** Every side the account now holds. */
@@ -360,7 +360,9 @@ export const authApi = {
    * starting a job search, or an applicant who can now refer people
    * (docs/DUAL_SIDES.md). Authenticated; no new tokens are issued, since
    * every request already names its side in the X-Active-Role header.
-   * NOT BUILT on the backend yet: until it is this rejects (404/405).
+   * 201 when the side is created, 200 when it already existed (a retry
+   * after a lost response); 404 while the backend's DUAL_SIDES_ENABLED is
+   * off, 403 for an applicant or any role other than "Applicant".
    */
   addRole: async (payload: AddRoleRequest): Promise<AddRoleResponse> => {
     return api.post<AddRoleResponse>("/api/profile/roles/", payload);
@@ -370,7 +372,9 @@ export const authApi = {
    * What's waiting on EACH side the account holds — feeds the counts in
    * the side switcher (docs/DUAL_SIDES.md). Unlike every other read this
    * is not scoped to the active side. Returned raw: lib/sides'
-   * parseSidesSummary tolerates the shape. NOT BUILT on the backend yet.
+   * parseSidesSummary tolerates the shape. 404 while the backend's
+   * DUAL_SIDES_ENABLED is off (the query is only enabled once the profile
+   * carries ROLES, so that doesn't happen in practice).
    */
   getSidesSummary: async (): Promise<unknown> => {
     return api.get<unknown>("/api/profile/roles/summary/");
