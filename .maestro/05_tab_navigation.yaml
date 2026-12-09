@@ -7,7 +7,7 @@
 # Tab labels are accessibilityLabels; with a badge the label becomes
 # "<Label>, N waiting for you", hence the trailing .*.
 # Landmarks below are the APPLICANT versions at launch: Feed, Referrals,
-# Account (no Jobs tab while the marketplace is off; sponsors see "Roles").
+# Account (no Jobs tab while the marketplace is off; sponsors see "My Roles").
 appId: com.yosefwolday.backchannelv2
 ---
 - runFlow: subflows/login.yaml

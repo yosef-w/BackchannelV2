@@ -56,7 +56,7 @@ const TAB_ITEMS: {
     strokeWidth: number;
   }>;
   label: string;
-  /** Label for sponsors when it differs (their Jobs tab is "Roles"). */
+  /** Label for sponsors when it differs (their Jobs tab is "My Roles"). */
   sponsorLabel?: string;
   sponsorOnly?: boolean;
 }[] = [
@@ -64,8 +64,8 @@ const TAB_ITEMS: {
   { name: "matches", icon: Star, label: "Matches" },
   // Jobs is no longer sponsor-only — applicants get a read-only
   // browse/search view (ApplicantJobsBrowseView). For sponsors the same
-  // route is where they manage the roles they own, so it reads "Roles".
-  { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "Roles" },
+  // route is where they manage the roles they own, so it reads "My Roles".
+  { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "My Roles" },
   { name: "messages", icon: MessageCircle, label: "Inbox" },
   { name: "profile", icon: User, label: "Account" },
 ];
@@ -78,7 +78,7 @@ const TAB_ITEMS: {
 const REFERRALS_TAB_ITEMS: typeof TAB_ITEMS = [
   { name: "home", icon: Home, label: "Feed" },
   { name: "messages", icon: MessageCircle, label: "Referrals" },
-  { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "Roles" },
+  { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "My Roles" },
   { name: "profile", icon: User, label: "Account" },
 ];
 

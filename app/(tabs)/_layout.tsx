@@ -643,7 +643,7 @@ export default function TabsLayout() {
               <Tabs.Screen name="matches" options={{ title: "Matches" }} />
               <Tabs.Screen
                 name="jobs"
-                options={{ title: userType === "sponsor" ? "Roles" : "Jobs" }}
+                options={{ title: userType === "sponsor" ? "My Roles" : "Jobs" }}
               />
               <Tabs.Screen
                 name="messages"

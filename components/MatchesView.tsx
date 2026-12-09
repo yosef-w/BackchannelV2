@@ -934,7 +934,7 @@ export function MatchesView({
         msg.toLowerCase().includes("not found");
       showToast(
         looksLikeNotOwned
-          ? "Sponsor this role first. You'll find it under Roles."
+          ? "Sponsor this role first. You'll find it in My Roles."
           : "Couldn't connect right now. Please try again.",
         "error",
       );
