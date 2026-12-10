@@ -50,6 +50,11 @@ describe("sides", () => {
     expect(roleForNotification({ type: "profile_like" })).toBe("Applicant");
     expect(roleForNotification({ type: "message" })).toBeNull();
     expect(roleForNotification(null)).toBeNull();
+    // Local reminders carry the side they were written for (lowercase
+    // userType), so tapping one after a switch goes back to that side.
+    expect(roleForNotification({ type: "unfinished_deck", role: "applicant" })).toBe("Applicant");
+    expect(roleForNotification({ type: "daily_deck_ready", role: "sponsor" })).toBe("Sponsor");
+    expect(roleForNotification({ type: "checkin_nudge", role: "sponsor" })).toBe("Sponsor");
   });
 
   it("parses what's waiting on each side, tolerating casing and gaps", () => {

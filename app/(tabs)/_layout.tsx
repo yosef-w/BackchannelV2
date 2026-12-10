@@ -318,6 +318,16 @@ export default function TabsLayout() {
     const interval = setInterval(fetchUnreadCount, 60_000);
     return () => clearInterval(interval);
   }, [isAuthenticated, shellFocused, fetchUnreadCount]);
+  // The count is per side (dual sides): this shell outlives a switch, so
+  // drop the old side's number and fetch the new one straight away rather
+  // than showing it until the next poll.
+  const countedSideRef = useRef(userType);
+  useEffect(() => {
+    if (countedSideRef.current === userType) return;
+    countedSideRef.current = userType;
+    setUnreadNotificationCount(0);
+    if (isAuthenticated) fetchUnreadCount();
+  }, [userType, isAuthenticated, fetchUnreadCount]);
 
   // ── Referral check-in system ─────────────────────────────────────────────
   const [showApplicantCheckIn, setShowApplicantCheckIn] = useState(false);

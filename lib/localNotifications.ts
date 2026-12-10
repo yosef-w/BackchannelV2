@@ -134,7 +134,7 @@ export async function scheduleDailyDeckReminder(
         userType === "sponsor"
           ? "New applicants matched to your roles are waiting."
           : "New roles are waiting for you today.",
-      data: { type: "daily_deck_ready" },
+      data: { type: "daily_deck_ready", role: userType },
     };
     const dates = nextDeckReminderDates(new Date());
     await Promise.all(
@@ -200,7 +200,7 @@ export async function scheduleUnfinishedDeckReminder(
           userType === "sponsor"
             ? `${cardsRemaining} applicant${cardsRemaining === 1 ? "" : "s"} left to review today.`
             : `${cardsRemaining} role${cardsRemaining === 1 ? "" : "s"} left to review today.`,
-        data: { type: "unfinished_deck" },
+        data: { type: "unfinished_deck", role: userType },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,

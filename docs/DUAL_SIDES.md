@@ -44,6 +44,7 @@ What in the current backend assumes one role, and the short version of this cont
 - The new side starts with `current_role` from the sponsor's job title and one current experience entry (job title + company). The bio starts empty on the new side; the original side keeps the old shared bio until it is edited.
 - Notification rows carry `ROLE`, and every push carries a lowercase `role` (`"applicant"` / `"sponsor"`). Notifications created before the second side existed only show on the original side.
 - Own-employer protection also blocks liking, waitlisting or requesting a sponsor for a job at your own employer (400 `"You can't engage with jobs at your own employer"`); those jobs are already left out of every feed and browse list.
+- **Three backend issues to fix before prod** (review of 2026-12-09, details in [`BACKEND_CHANGES_NEEDED.md` §AF](BACKEND_CHANGES_NEEDED.md)): a coworker's listing for another company isn't caught by the own-employer guard; the employer check fails open on a lookup error; and the per-side bio isn't what other people see.
 - The backend's seeder adds a dual-side test persona (`rachel.adler`, Duolingo). Its passwords are random and only the admin tooling uses them.
 
 
