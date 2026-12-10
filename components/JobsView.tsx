@@ -763,9 +763,19 @@ export function JobsView() {
         rateLimited: isRateLimited,
       });
 
+      // The server refuses a listing for another company (400 "You can
+      // only post roles at your own company", docs/BACKEND_CHANGES_NEEDED.md).
+      // The review step usually catches it first; this covers the rest.
+      const isOtherCompany = msg.toLowerCase().includes("your own company");
+
       if (isRateLimited) {
         showToast(
           "AI extraction limit reached. Try again in an hour, or paste a Greenhouse / Lever link (those skip AI).",
+          "error",
+        );
+      } else if (isOtherCompany) {
+        showToast(
+          `You can only post roles at ${sponsorCompany || "your company"}. Paste a link from its careers page.`,
           "error",
         );
       } else {
