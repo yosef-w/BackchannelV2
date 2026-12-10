@@ -629,5 +629,20 @@ export function groupRows(rows: ReferralRow[]) {
   };
 }
 
+/** The keys of the rows actually on screen — collapsed rows stay "new" so
+ * they still cascade in when their section is opened (ReferralsSections). */
+export function visibleRowKeys(
+  groups: ReturnType<typeof groupRows>,
+  waitingShown: ReferralRow[],
+  closedOpen: boolean,
+): string[] {
+  return [
+    ...groups.action,
+    ...groups.progress,
+    ...waitingShown,
+    ...(closedOpen ? groups.closed : []),
+  ].map((r) => r.key);
+}
+
 /** Who's on the other side, by first name — for row and strip copy. */
 export const otherFirstName = firstName;

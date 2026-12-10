@@ -7,7 +7,8 @@ import { trackResumeReuploaded } from "@/lib/analytics/mixpanel";
 import { Sentry } from "@/lib/sentry";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import * as DocumentPicker from "expo-document-picker";
-import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 // Matches the onboarding uploader's cap (ApplicantQuestionnaire.tsx) — this
 // screen had no size guard at all, so a résumé too large to realistically
@@ -23,6 +24,9 @@ const RESUME_MAX_SIZE_BYTES = 10 * 1024 * 1024;
 // ceiling and not a silent multiple of it — see the backend's
 // fix/resume-parse-timeout-race) plus room for upload/CDN/DB overhead.
 const REQUEST_CEILING_MS = 130_000;
+
+/** React Query cache key for the last-known résumé upload date. */
+const RESUME_UPDATED_KEY = ["resume", "lastUpdated"] as const;
 
 /**
  * The resume upload -> parse -> AI-classify -> refetch pipeline, extracted
@@ -40,8 +44,21 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
     "idle" | "uploading" | "analyzing" | "done" | "error"
   >("idle");
   const [resumeFieldsUpdated, setResumeFieldsUpdated] = useState<string[]>([]);
-  const [resumeLastUpdated, setResumeLastUpdated] = useState<string | null>(
-    null,
+  // The last-known upload date also lives in the React Query cache (cleared
+  // on sign-out and side switch), so a return visit to Account paints
+  // "Uploaded · Updated …" straight away instead of flashing "Not uploaded
+  // yet" while the status request below is in flight — the tab unmounts on
+  // blur, so this hook starts over on every visit.
+  const queryClient = useQueryClient();
+  const [resumeLastUpdated, setResumeLastUpdatedState] = useState<
+    string | null
+  >(() => queryClient.getQueryData<string | null>(RESUME_UPDATED_KEY) ?? null);
+  const setResumeLastUpdated = useCallback(
+    (value: string | null) => {
+      setResumeLastUpdatedState(value);
+      queryClient.setQueryData(RESUME_UPDATED_KEY, value);
+    },
+    [queryClient],
   );
   const [resumeUploadError, setResumeUploadError] = useState<string | null>(
     null,
@@ -98,7 +115,7 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       .catch((err) => {
         console.warn("[Resume] ⚠️ Could not fetch resume status:", err);
       });
-  }, [userType]);
+  }, [userType, setResumeLastUpdated]);
 
   // ── Resume helpers ──────────────────────────────────────────────────────────
 

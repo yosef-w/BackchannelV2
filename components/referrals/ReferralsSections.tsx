@@ -1,5 +1,5 @@
 import { ChevronRight, Handshake } from "@/components/ui/icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { Colors, Fonts } from "@/constants/theme";
+import { createSeenOnce } from "@/lib/seenOnce";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Avatar } from "../ui/Avatar";
 import { CompanyLogo } from "../ui/CompanyLogo";
@@ -16,10 +17,20 @@ import { StatusChip } from "../ui/StatusChip";
 import { formatInboxTime } from "../messages/InboxList";
 import { QuietAction } from "../matches/JobSheetKit";
 import { ReferralStageBar } from "./ReferralStageBar";
-import { groupRows, type ReferralRole, type ReferralRow } from "./referralRows";
+import {
+  groupRows,
+  visibleRowKeys,
+  type ReferralRole,
+  type ReferralRow,
+} from "./referralRows";
 
 /** How many "Waiting to hear back" rows show before "Show all". */
 const WAITING_PREVIEW = 3;
+
+// Rows that have already made their entrance this session. The tab unmounts
+// on blur, so without this every visit replayed the cascade over cached
+// rows and the list looked like it was reloading (lib/seenOnce.ts).
+const entered = createSeenOnce();
 const CTA_HIT_SLOP = hitSlopTo44(60, 27);
 
 interface ReferralsSectionsProps {
@@ -65,6 +76,16 @@ export function ReferralsSections({
   const [closedOpen, setClosedOpen] = useState(false);
   const [waitingOpen, setWaitingOpen] = useState(false);
 
+  const groups = groupRows(rows);
+  const waitingShown = waitingOpen
+    ? groups.waiting
+    : groups.waiting.slice(0, WAITING_PREVIEW);
+  const shownKeys = visibleRowKeys(groups, waitingShown, closedOpen);
+  // After every commit: whatever is on screen now has made its entrance.
+  useEffect(() => {
+    entered.markSeen(shownKeys);
+  });
+
   if (loading && rows.length === 0) {
     return (
       <View style={styles.loading}>
@@ -83,18 +104,18 @@ export function ReferralsSections({
     );
   }
 
-  const groups = groupRows(rows);
-  const waitingShown = waitingOpen
-    ? groups.waiting
-    : groups.waiting.slice(0, WAITING_PREVIEW);
-
   const renderRows = (list: ReferralRow[], offset = 0) =>
     list.map((row, i) => (
       <Animated.View
         key={row.key}
         // Same capped stagger as the inbox: the first screenful cascades,
-        // everything past it arrives together.
-        entering={FadeInDown.delay(Math.min(i + offset, 8) * 40)}
+        // everything past it arrives together. Only on a row's first
+        // showing this session — a return visit paints it in place.
+        entering={
+          entered.isNew(row.key)
+            ? FadeInDown.delay(Math.min(i + offset, 8) * 40)
+            : undefined
+        }
       >
         <RowView
           row={row}
