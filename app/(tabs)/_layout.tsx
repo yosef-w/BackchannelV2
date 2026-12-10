@@ -32,7 +32,8 @@ import {
   trackScreenViewed,
 } from "@/lib/analytics/mixpanel";
 import { Colors } from "@/constants/theme";
-import { DUAL_SIDES_ENABLED } from "@/constants/config";
+import { DUAL_SIDES_ENABLED, REFERRALS_TAB_ENABLED } from "@/constants/config";
+import { useReferralsActionCount } from "@/components/referrals/useReferralsActionCount";
 import { SideSwitchCover } from "@/components/sides/SideSwitchCover";
 import { SideSwitcherSheet } from "@/components/sides/SideSwitcherSheet";
 import {
@@ -317,6 +318,16 @@ export default function TabsLayout() {
     const interval = setInterval(fetchUnreadCount, 60_000);
     return () => clearInterval(interval);
   }, [isAuthenticated, shellFocused, fetchUnreadCount]);
+  // The count is per side (dual sides): this shell outlives a switch, so
+  // drop the old side's number and fetch the new one straight away rather
+  // than showing it until the next poll.
+  const countedSideRef = useRef(userType);
+  useEffect(() => {
+    if (countedSideRef.current === userType) return;
+    countedSideRef.current = userType;
+    setUnreadNotificationCount(0);
+    if (isAuthenticated) fetchUnreadCount();
+  }, [userType, isAuthenticated, fetchUnreadCount]);
 
   // ── Referral check-in system ─────────────────────────────────────────────
   const [showApplicantCheckIn, setShowApplicantCheckIn] = useState(false);
@@ -340,7 +351,19 @@ export default function TabsLayout() {
   // Inbox: threads with something unread — live from the inbox's own cache
   // once it's been opened (clears the instant a thread is read), a light
   // poll before that.
-  const unreadThreads = useUnreadThreadCount(userType, isAuthenticated);
+  const unreadThreads = useUnreadThreadCount(
+    userType,
+    isAuthenticated && !REFERRALS_TAB_ENABLED,
+  );
+  // Referrals tab: one badge — the rows under "Action needed", computed by
+  // the same builder as the list itself (useReferralsActionCount).
+  const referralsBadge = useReferralsActionCount(
+    userType,
+    isAuthenticated && REFERRALS_TAB_ENABLED,
+  );
+  const tabBadges = REFERRALS_TAB_ENABLED
+    ? { messages: referralsBadge }
+    : { matches: matchesBadge, messages: unreadThreads };
 
   const {
     referrals,
@@ -350,8 +373,12 @@ export default function TabsLayout() {
     staleReferralCount,
   } = useCheckInReferrals(userType, showApplicantCheckIn || showSponsorCheckIn);
 
-  const openCheckIn = useCallback(() => {
+  // A referral's own "Update" (list row, thread status strip) opens the
+  // sheet on just that referral; the header icon opens all of them.
+  const [checkInFocusId, setCheckInFocusId] = useState<string | null>(null);
+  const openCheckIn = useCallback((referralId?: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setCheckInFocusId(typeof referralId === "string" ? referralId : null);
     if (userType === "applicant") setShowApplicantCheckIn(true);
     else setShowSponsorCheckIn(true);
     trackCheckInModalOpened({
@@ -414,6 +441,15 @@ export default function TabsLayout() {
       setNotificationsOpen(false);
       setPublicProfileData(null);
       if (
+        REFERRALS_TAB_ENABLED &&
+        (type === "match" || type === "referral") &&
+        data.related_job_id &&
+        data.related_user_id
+      ) {
+        // The match or referral IS a conversation on the Referrals tab —
+        // open it, status strip and all, instead of a list.
+        navigateToMessages(data.related_job_id, data.related_user_id);
+      } else if (
         type === "match" ||
         type === "referral" ||
         // Interest + request types all surface on the Matches screen:
@@ -425,7 +461,9 @@ export default function TabsLayout() {
         type === "profile_like" ||
         type === "sponsor_request"
       ) {
-        router.navigate("/(tabs)/matches");
+        router.navigate(
+          REFERRALS_TAB_ENABLED ? "/(tabs)/messages" : "/(tabs)/matches",
+        );
       } else if (type === "message") {
         // Deep-link straight into the conversation the push named.
         const convId = data.related_conversation_id;
@@ -437,6 +475,7 @@ export default function TabsLayout() {
       } else if (type === "checkin_nudge") {
         // Local check-in cadence — open the sheet for the scheduled role.
         const pushRole = data.role as "applicant" | "sponsor" | undefined;
+        setCheckInFocusId(null);
         fetchReferralsForCheckIn();
         if (pushRole === "sponsor") setShowSponsorCheckIn(true);
         else setShowApplicantCheckIn(true);
@@ -447,7 +486,7 @@ export default function TabsLayout() {
       fetchUnreadCount();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, fetchUnreadCount],
+    [router, fetchUnreadCount, navigateToMessages],
   );
 
   useEffect(() => {
@@ -497,6 +536,17 @@ export default function TabsLayout() {
           | Record<string, string>
           | undefined;
         const type = data?.type;
+        // A push for the account's OTHER side (dual sides): this side's
+        // lists didn't change, but the switcher's "waiting" count did.
+        // Refresh it now rather than on the next minute's poll.
+        const target = roleForNotification(data);
+        const auth = useAuthStore.getState();
+        if (target && target !== auth.role && auth.roles.includes(target)) {
+          if (useSideSwitchStore.getState().serverSupportsSides) {
+            refetchSidesSummary();
+          }
+          return;
+        }
         if (
           type === "match" ||
           type === "referral" ||
@@ -509,7 +559,7 @@ export default function TabsLayout() {
       },
     );
     return () => received.remove();
-  }, [isAuthenticated, queryClient, fetchUnreadCount]);
+  }, [isAuthenticated, queryClient, fetchUnreadCount, refetchSidesSummary]);
 
   // ── Screen-view analytics ────────────────────────────────────────────────
   // The effective screen is the overlay when one is up, else the tab. This
@@ -578,7 +628,7 @@ export default function TabsLayout() {
             activeReferralCount={activeReferralCount}
             staleReferralCount={staleReferralCount}
             unreadNotificationCount={unreadNotificationCount}
-            onOpenCheckIn={openCheckIn}
+            onOpenCheckIn={() => openCheckIn()}
             onOpenNotifications={() => setNotificationsOpen(true)}
             sideLabel={hasBothSides && role ? sideLabel(role) : null}
             onOpenSideSwitcher={() => {
@@ -605,15 +655,21 @@ export default function TabsLayout() {
                 isThreadActive || overlayOpen ? null : (
                   <FloatingTabBar
                     {...props}
-                    badges={{ matches: matchesBadge, messages: unreadThreads }}
+                    badges={tabBadges}
                   />
                 )
               }
             >
               <Tabs.Screen name="home" options={{ title: "Feed" }} />
               <Tabs.Screen name="matches" options={{ title: "Matches" }} />
-              <Tabs.Screen name="jobs" options={{ title: "Jobs" }} />
-              <Tabs.Screen name="messages" options={{ title: "Inbox" }} />
+              <Tabs.Screen
+                name="jobs"
+                options={{ title: userType === "sponsor" ? "My Roles" : "Jobs" }}
+              />
+              <Tabs.Screen
+                name="messages"
+                options={{ title: REFERRALS_TAB_ENABLED ? "Referrals" : "Inbox" }}
+              />
               <Tabs.Screen name="profile" options={{ title: "Account" }} />
             </Tabs>
 
@@ -637,8 +693,20 @@ export default function TabsLayout() {
                     }}
                     onOpenTab={(tab) => {
                       setNotificationsOpen(false);
-                      router.navigate(`/(tabs)/${tab}`);
+                      router.navigate(
+                        REFERRALS_TAB_ENABLED && tab === "matches"
+                          ? "/(tabs)/messages"
+                          : `/(tabs)/${tab}`,
+                      );
                     }}
+                    onOpenRelationship={
+                      REFERRALS_TAB_ENABLED
+                        ? (jobId, userId) => {
+                            setNotificationsOpen(false);
+                            navigateToMessages(jobId, userId);
+                          }
+                        : undefined
+                    }
                   />
                 </ScreenContainer>
               </View>
@@ -688,6 +756,7 @@ export default function TabsLayout() {
         <ApplicantCheckInModal
           visible={showApplicantCheckIn}
           onDismiss={() => setShowApplicantCheckIn(false)}
+          focusReferralId={checkInFocusId}
           referrals={referrals as CheckInReferral[]}
           loading={referralsLoading}
           onSubmitted={() =>
@@ -697,6 +766,7 @@ export default function TabsLayout() {
         <SponsorCheckInModal
           visible={showSponsorCheckIn}
           onDismiss={() => setShowSponsorCheckIn(false)}
+          focusReferralId={checkInFocusId}
           referrals={referrals as SponsorCheckInReferral[]}
           loading={referralsLoading}
           onSubmitted={() =>

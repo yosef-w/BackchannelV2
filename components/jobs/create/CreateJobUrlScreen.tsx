@@ -73,7 +73,7 @@ export function CreateJobUrlScreen({
 
   return (
     <View style={styles.screen}>
-      <CreateJobStepHeader title="Add a Job" onClose={onClose} />
+      <CreateJobStepHeader title="Add a role" onClose={onClose} />
       {/* Keyboard avoidance is handled once at the flow root
           (CreateJobFlowScreen) — no per-screen KAV. */}
       <View style={styles.flex}>

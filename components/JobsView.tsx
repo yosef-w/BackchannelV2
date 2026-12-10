@@ -737,7 +737,7 @@ export function JobsView() {
         if (response.source === "llm") {
           setTimeout(() => {
             showToast(
-              "Auto-extracted by AI. Review the listing in My Jobs.",
+              "Auto-extracted by AI. Review the listing in My Roles.",
               "info",
             );
           }, 2700);
@@ -763,9 +763,19 @@ export function JobsView() {
         rateLimited: isRateLimited,
       });
 
+      // The server refuses a listing for another company (400 "You can
+      // only post roles at your own company", docs/BACKEND_CHANGES_NEEDED.md).
+      // The review step usually catches it first; this covers the rest.
+      const isOtherCompany = msg.toLowerCase().includes("your own company");
+
       if (isRateLimited) {
         showToast(
           "AI extraction limit reached. Try again in an hour, or paste a Greenhouse / Lever link (those skip AI).",
+          "error",
+        );
+      } else if (isOtherCompany) {
+        showToast(
+          `You can only post roles at ${sponsorCompany || "your company"}. Paste a link from its careers page.`,
           "error",
         );
       } else {
@@ -798,14 +808,14 @@ export function JobsView() {
       >
         <Animated.View entering={FadeInDown.duration(350)} style={styles.header}>
           <View style={styles.headerRow}>
-            {/* "Jobs" matches the bottom-nav label — the screen and the tab
-                that opens it should say the same thing. Create Listing is a
+            {/* Sponsors see this tab as "My Roles", so the title says roles too:
+                the screen and the tab that opens it should agree. Create Listing is a
                 compact header action now: sponsoring existing ATS listings
                 is the primary path, creating is the fallback (it keeps its
                 full-size button inside the empty states, where it IS the
                 primary action). */}
             <Text style={styles.title}>
-              The <Text style={styles.titleEm}>board.</Text>
+              Your <Text style={styles.titleEm}>roles.</Text>
             </Text>
             <TouchableOpacity
               style={styles.createAction}

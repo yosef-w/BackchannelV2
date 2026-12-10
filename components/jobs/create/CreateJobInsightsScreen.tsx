@@ -109,7 +109,7 @@ export function CreateJobInsightsScreen({
             {isPublishing ? (
               <ActivityIndicator color={Colors.paper} size="small" />
             ) : (
-              <Text style={styles.publishBtnText}>Publish Job</Text>
+              <Text style={styles.publishBtnText}>Publish role</Text>
             )}
           </TouchableOpacity>
           {!hasAnyInsight && !isPublishing && (

@@ -32,7 +32,31 @@ export const API_BASE_URL =
  *   gated features will be enforced. Set to true when you are ready to test
  *   or ship paid subscriptions.
  */
-export const PREMIUM_ENABLED = true;
+export const PREMIUM_ENABLED = false;
+
+/**
+ * APPLICANT_MARKETPLACE_ENABLED — the applicant's Jobs tab (browse + search
+ * every open role, ApplicantJobsBrowseView).
+ *
+ * The marketplace is mainly a Premium tool (acting on its roles is what Pro
+ * unlocks), so it ships with Premium: off at launch, back when Premium is.
+ * false — applicants don't get a Jobs tab; their app is the daily deck.
+ *   Sponsors always keep Jobs (it's where they manage their listings).
+ * Follows PREMIUM_ENABLED today; set it on its own if that ever changes.
+ */
+export const APPLICANT_MARKETPLACE_ENABLED = PREMIUM_ENABLED;
+
+/**
+ * REFERRALS_TAB_ENABLED — Matches and Inbox merged into one Referrals tab
+ * (docs/REFERRALS_TAB.md).
+ *
+ * true — one tab: every relationship (interest, conversation, referral) is
+ *   one row grouped by Action needed / In progress / Waiting / Closed, and
+ *   each conversation carries its referral status at the top.
+ * false — the old separate Matches and Inbox tabs, untouched.
+ * JS-only either way, so flipping it ships as an OTA update.
+ */
+export const REFERRALS_TAB_ENABLED = true;
 
 /**
  * SSO_ENABLED — Sign in with Apple / Google (docs/BACKEND_CHANGES_NEEDED.md §S)

@@ -125,6 +125,7 @@ import {
   SPONSOR_CARD_LAYOUT,
   SPONSOR_DECK_V2,
   getDailyLikeCap,
+  REFERRALS_TAB_ENABLED,
 } from "@/constants/config";
 import {
   DecisionPills,
@@ -461,11 +462,18 @@ export function HomeView({
           onMatchCreated?.();
         }
       } catch (err) {
-        // A gone/unsponsored card just drops out of the queue; a network
+        // A gone/unsponsored card just drops out of the queue, and so does
+        // one the server will never accept (a job at the person's own
+        // employer, for a sponsor on their job-search side); a network
         // failure leaves it held for a retry from the deck-done card.
         console.warn("[HomeView] Held like failed:", item.id, err);
         const msg = err instanceof Error ? err.message.toLowerCase() : "";
-        if (msg.includes("not found") || msg.includes("inactive") || msg.includes("404")) {
+        if (
+          msg.includes("not found") ||
+          msg.includes("inactive") ||
+          msg.includes("404") ||
+          msg.includes("own employer")
+        ) {
           sentIds.push(item.id);
         }
       }
@@ -2234,7 +2242,11 @@ export function HomeView({
                   );
                 }}
                 onViewMatches={() =>
-                  router.navigate("/(tabs)/matches")
+                  router.navigate(
+                    REFERRALS_TAB_ENABLED
+                      ? "/(tabs)/messages"
+                      : "/(tabs)/matches",
+                  )
                 }
               />
             </View>
@@ -2277,7 +2289,7 @@ export function HomeView({
                   activeOpacity={0.85}
                 >
                   <Text style={styles.sponsorEmptyPrimaryText}>
-                    Browse Jobs
+                    Browse roles
                   </Text>
                   <ChevronRight color={Colors.paper} size={18} strokeWidth={2.5} />
                 </TouchableOpacity>

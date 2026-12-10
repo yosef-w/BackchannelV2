@@ -245,7 +245,7 @@ export function JobMenuModal({
                   activeOpacity={0.7}
                 >
                   <Trash2 size={18} color={Colors.paper} strokeWidth={2} />
-                  <Text style={styles.actionPrimaryText}>Unsponsor Job</Text>
+                  <Text style={styles.actionPrimaryText}>Unsponsor role</Text>
                 </TouchableOpacity>
                 <View style={styles.quietRow}>
                   <QuietAction label="Replace Logo" onPress={onOpenLogoEditor} />

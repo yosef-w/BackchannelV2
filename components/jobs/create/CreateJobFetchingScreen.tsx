@@ -80,6 +80,7 @@ const JOB_SCRAPING_SCRIPT = `
               structured = {
                 title: item.title || null,
                 company: (item.hiringOrganization && item.hiringOrganization.name) || null,
+                companySource: 'posting',
                 location: locStr,
                 description: item.description || null,
                 employmentType: Array.isArray(item.employmentType)
@@ -107,6 +108,7 @@ const JOB_SCRAPING_SCRIPT = `
           structured = {
             title: ogTitle,
             company: ogSite,
+            companySource: 'site',
             location: null,
             description: ogDesc,
             employmentType: null,

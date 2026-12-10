@@ -7,6 +7,7 @@ import {
     getSponsoredJobs,
     getSponsorMatches,
     getSponsorRequests,
+    getCheckInHistory,
     getWaitlistedJobs,
     listReferrals,
 } from "@/lib/api";
@@ -41,6 +42,10 @@ export const matchesScreenKeys = {
   interestedApplicants: (u: string) =>
     [MATCHES_SCREEN_ROOT, "interestedApplicants", u] as const,
   referrals: (u: string) => [MATCHES_SCREEN_ROOT, "referrals", u] as const,
+  // Under the same root so every "something changed" invalidate (a
+  // check-in submitted, a referral made) refreshes the timeline too.
+  checkInHistory: (referralId: string) =>
+    [MATCHES_SCREEN_ROOT, "checkInHistory", referralId] as const,
 };
 
 /** Parse a skills field that may be a JSON array string or comma-separated. */
@@ -142,6 +147,9 @@ export interface Referral {
    * the other party has confirmed it too.
    */
   checkInStageIsLocal?: boolean;
+  /** ISO time the latest stage was reported, by either party — the
+   * backend's CHECKIN_UPDATED_AT. Null before the first check-in. */
+  checkInUpdatedAt?: string | null;
   /** ISO time of the last check-in submitted from THIS device (see
    * checkInStageCache.ts) — null when never checked in locally. */
   lastLocalCheckInAt?: string | null;
@@ -747,7 +755,12 @@ export const referralsQuery = (userType: string) => ({
           referralId,
           jobId: r.JOB_ID || r.job_id || "",
           applicantUserId: r.APPLICANT_USER_ID || r.applicant_user_id || "",
-          sponsorUserId: r.SPONSOR_USER_ID || r.sponsor_user_id || "",
+          // The applicant-side list names it SPONSOR_ID (the sponsor-side
+          // list omits it — the caller IS the sponsor). Reading only
+          // SPONSOR_USER_ID left this empty for every applicant, which
+          // broke pairing a referral with its conversation.
+          sponsorUserId:
+            r.SPONSOR_USER_ID || r.SPONSOR_ID || r.sponsor_user_id || "",
           status: r.STATUS || r.status || "REFERRED",
           referralNote: r.REFERRAL_NOTE || r.referral_note || null,
           createdAt: r.CREATED_AT || r.created_at || "",
@@ -781,6 +794,10 @@ export const referralsQuery = (userType: string) => ({
             !r.CHECKIN_STAGE &&
             !r.checkin_stage &&
             !!localStages[referralId],
+          // When the latest stage was reported, by either side (§N2 ships
+          // it alongside CHECKIN_STAGE). Null until the first check-in.
+          checkInUpdatedAt:
+            r.CHECKIN_UPDATED_AT || r.checkin_updated_at || null,
           // Device-local "when did I last check in" — keeps the stale
           // nudge from nagging right after the user just submitted.
           lastLocalCheckInAt: localTimes[referralId] || null,
@@ -789,6 +806,45 @@ export const referralsQuery = (userType: string) => ({
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       // 404 means no referrals yet — empty state, not an error.
+      if (msg.includes("404") || msg.toLowerCase().includes("not found"))
+        return [];
+      throw err;
+    }
+  },
+});
+
+/** One entry of a referral's check-in timeline (newest first). */
+export interface CheckInEvent {
+  stage: string;
+  role: "Applicant" | "Sponsor";
+  submittedBy: string;
+  note: string | null;
+  createdAt: string;
+}
+
+/**
+ * A referral's full check-in timeline — readable by both its applicant and
+ * its sponsor, so it answers "who moved this, and when" on the thread's
+ * status strip. One small request per opened thread; cached under the
+ * matchesScreen root so any check-in or referral invalidate refreshes it.
+ */
+export const checkInHistoryQuery = (referralId: string | null | undefined) => ({
+  queryKey: matchesScreenKeys.checkInHistory(referralId || "none"),
+  enabled: !!referralId,
+  staleTime: 60_000,
+  queryFn: async (): Promise<CheckInEvent[]> => {
+    try {
+      const res = await getCheckInHistory(referralId as string);
+      return (res.checkins || []).map((c) => ({
+        stage: c.STAGE,
+        role: c.ROLE,
+        submittedBy: c.SUBMITTED_BY,
+        note: c.NOTE,
+        createdAt: c.CREATED_AT,
+      }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // No check-ins yet (or the referral is gone) — just no timeline.
       if (msg.includes("404") || msg.toLowerCase().includes("not found"))
         return [];
       throw err;

@@ -1,4 +1,4 @@
-import { ChevronRight } from "@/components/ui/icons";
+import { ChevronRight, Lock } from "@/components/ui/icons";
 import React, { useEffect, useState } from "react";
 import {
     ScrollView,
@@ -13,6 +13,7 @@ import { JobPreviewCard } from "./JobPreviewCard";
 import { useKeyboardVisible } from "./useKeyboardVisible";
 import { useResponsive } from "@/lib/responsive";
 import { Colors, Fonts } from "@/constants/theme";
+import type { ListingCompanyCheck } from "./listingCompany";
 
 /** Below this width (iPhone SE and similar), a placeholder like "Full-time"
  * no longer fits comfortably in a half-row field once the row's 12px gap
@@ -36,6 +37,8 @@ interface CreateJobReviewScreenProps {
   /** True when the scrape found nothing — softens the framing so an empty
    * form doesn't read as a failure state. */
   wasAutoFilled: boolean;
+  /** Whether the pasted link is a role at the sponsor's own company. */
+  companyCheck: ListingCompanyCheck;
   onContinue: (fields: EditableJobFields) => void;
   onBack: () => void;
   onClose: () => void;
@@ -52,6 +55,7 @@ export function CreateJobReviewScreen({
   visible,
   initial,
   wasAutoFilled,
+  companyCheck,
   onContinue,
   onBack,
   onClose,
@@ -72,7 +76,10 @@ export function CreateJobReviewScreen({
   const set = (key: keyof EditableJobFields) => (value: string) =>
     setFields((prev) => ({ ...prev, [key]: value }));
 
-  const canContinue = fields.title.trim().length > 0 && fields.company.trim().length > 0;
+  const blocked = companyCheck.status !== "ok";
+  const canContinue =
+    !blocked && fields.title.trim().length > 0 && fields.company.trim().length > 0;
+  const company = fields.company.trim();
 
   return (
     <View style={styles.screen}>
@@ -93,6 +100,37 @@ export function CreateJobReviewScreen({
         >
           <JobPreviewCard fields={fields} pending={{}} />
 
+          {companyCheck.status === "other-company" && (
+            <View style={styles.notice} accessibilityRole="alert">
+              <Text style={styles.noticeTitle}>
+                {companyCheck.detectedCompany
+                  ? `This looks like a role at ${companyCheck.detectedCompany}.`
+                  : "This link looks like it's for another company."}
+              </Text>
+              <Text style={styles.noticeBody}>
+                You can only post roles at {company}. Paste a link from{" "}
+                {company}&apos;s careers page or job board.
+              </Text>
+              <TouchableOpacity
+                style={styles.noticeAction}
+                onPress={onBack}
+                accessibilityRole="button"
+                activeOpacity={0.85}
+              >
+                <Text style={styles.noticeActionText}>PASTE A DIFFERENT LINK</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          {companyCheck.status === "no-company" && (
+            <View style={styles.notice} accessibilityRole="alert">
+              <Text style={styles.noticeTitle}>Add your company first.</Text>
+              <Text style={styles.noticeBody}>
+                Roles are posted for the company you work at. Add it in
+                Account, under Edit profile, then come back to post this role.
+              </Text>
+            </View>
+          )}
+
           <Text style={styles.helperText}>
             {wasAutoFilled
               ? "Here's what we found. Fix anything that's off before it goes live."
@@ -106,13 +144,25 @@ export function CreateJobReviewScreen({
             onChangeText={set("title")}
             autoCapitalize="words"
           />
-          <Field
-            label="COMPANY"
-            required
-            value={fields.company}
-            onChangeText={set("company")}
-            autoCapitalize="words"
-          />
+          {/* Locked: a listing is always for the sponsor's own company. */}
+          {company ? (
+            <View style={styles.field}>
+              <View style={styles.fieldLabelRow}>
+                <Text style={styles.fieldLabel}>COMPANY</Text>
+              </View>
+              <View
+                style={[styles.input, styles.lockedInput]}
+                accessible
+                accessibilityLabel={`Company, ${company}, locked`}
+              >
+                <Text style={styles.lockedText}>{company}</Text>
+                <Lock color={Colors.muted} size={16} />
+              </View>
+              <Text style={styles.note}>
+                Roles are posted for the company you work at.
+              </Text>
+            </View>
+          ) : null}
           <Field
             label="LOCATION"
             value={fields.location}
@@ -253,6 +303,43 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   requiredStar: { fontSize: 13, color: Colors.danger, fontWeight: "700" },
+  lockedInput: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  lockedText: { fontSize: 15, color: Colors.body },
+  note: { fontSize: 12.5, color: Colors.muted, marginTop: 6, lineHeight: 17 },
+  // The "wrong company" stop: a ruled box in ink, with one way out.
+  notice: {
+    borderWidth: 1,
+    borderColor: Colors.ink,
+    borderRadius: 14,
+    padding: 16,
+    marginTop: 18,
+    gap: 6,
+  },
+  noticeTitle: {
+    fontFamily: Fonts.serif,
+    fontSize: 17,
+    color: Colors.ink,
+    lineHeight: 22,
+  },
+  noticeBody: { fontSize: 14, color: Colors.body, lineHeight: 20 },
+  noticeAction: {
+    alignSelf: "flex-start",
+    marginTop: 8,
+    backgroundColor: Colors.ink,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  noticeActionText: {
+    color: Colors.paper,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
   // Letterpress rule-line inputs; the multiline description stays a
   // bounded area (an underline can't hold a paragraph).
   input: {
