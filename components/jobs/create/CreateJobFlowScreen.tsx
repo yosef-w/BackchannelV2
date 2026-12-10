@@ -3,6 +3,7 @@ import { cleanJobText } from "@/components/jobs/jobTransforms";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { normalizeUrl } from "@/lib/validation";
 import { Colors } from "@/constants/theme";
+import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import React, { useEffect, useState } from "react";
 import {
     KeyboardAvoidingView,
@@ -20,6 +21,11 @@ import { promptAnswersToInsights } from "./jobPromptInsights";
 import { CreateJobFetchingScreen, type ScrapedJobData } from "./CreateJobFetchingScreen";
 import { CreateJobReviewScreen, type EditableJobFields } from "./CreateJobReviewScreen";
 import { CreateJobUrlScreen } from "./CreateJobUrlScreen";
+import {
+    checkListingCompany,
+    type CompanySource,
+    type ListingCompanyCheck,
+} from "./listingCompany";
 
 type Step = "url" | "fetching" | "review" | "insights";
 
@@ -87,6 +93,14 @@ export function CreateJobFlowScreen({
   const [scraped, setScraped] = useState<ScrapedJobData | null>(null);
   const [fields, setFields] = useState<EditableJobFields>(EMPTY_FIELDS);
   const [insightAnswers, setInsightAnswers] = useState<PromptAnswer[]>([]);
+  const [companyCheck, setCompanyCheck] = useState<ListingCompanyCheck>({ status: "ok" });
+  // A listing is always for the sponsor's own company (listingCompany.ts).
+  const ownCompany = useUserProfileStore(
+    (state) => state.data.professional.company,
+  );
+  const workEmail = useUserProfileStore(
+    (state) => state.data.personal.workEmail,
+  );
 
   // Reset to a clean slate every time the flow is (re)opened.
   useEffect(() => {
@@ -97,6 +111,7 @@ export function CreateJobFlowScreen({
       setScraped(null);
       setFields(EMPTY_FIELDS);
       setInsightAnswers([]);
+      setCompanyCheck({ status: "ok" });
     }
   }, [visible]);
 
@@ -109,9 +124,21 @@ export function CreateJobFlowScreen({
 
   const handleScraped = (data: ScrapedJobData) => {
     setScraped(data);
+    const source = data.structured?.companySource;
+    setCompanyCheck(
+      checkListingCompany({
+        ownCompany: ownCompany || "",
+        workEmail,
+        url: data.url || normalizedUrl,
+        scrapedCompany: data.structured?.company,
+        scrapedCompanySource:
+          source === "posting" || source === "site" ? (source as CompanySource) : null,
+      }),
+    );
     setFields({
       title: data.structured?.title || "",
-      company: data.structured?.company || "",
+      // Never the page's company: the listing is for the sponsor's own.
+      company: (ownCompany || "").trim(),
       location: data.structured?.location || "",
       salary: data.structured?.salary || "",
       type: formatEmploymentType(data.structured?.employmentType ?? null),
@@ -132,7 +159,9 @@ export function CreateJobFlowScreen({
       url: scraped?.url ?? normalizedUrl,
       structured: {
         title: fields.title || null,
-        company: fields.company || null,
+        // The sponsor's company, whatever the page said. The server
+        // enforces the same rule.
+        company: (ownCompany || "").trim() || null,
         location: fields.location || null,
         description: fields.description || null,
         employmentType: fields.type || null,
@@ -189,6 +218,7 @@ export function CreateJobFlowScreen({
               visible={step === "review"}
               initial={fields}
               wasAutoFilled={!!scraped?.structured}
+              companyCheck={companyCheck}
               onContinue={handleReviewContinue}
               onBack={() => setStep("url")}
               onClose={onClose}

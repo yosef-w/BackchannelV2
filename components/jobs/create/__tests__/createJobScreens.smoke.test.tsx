@@ -88,6 +88,7 @@ describe("CreateJobReviewScreen", () => {
     visible: true,
     initial,
     wasAutoFilled: false,
+    companyCheck: { status: "ok" } as const,
     onContinue: jest.fn(),
     onBack: jest.fn(),
     onClose: jest.fn(),
@@ -125,6 +126,42 @@ describe("CreateJobReviewScreen", () => {
     );
   });
 
+  it("shows the company locked, not as an editable field", () => {
+    const { getByLabelText, queryByDisplayValue } = render(
+      <CreateJobReviewScreen {...props} initial={{ ...initial, company: "Duolingo" }} />,
+    );
+    expect(getByLabelText("Company, Duolingo, locked")).toBeTruthy();
+    expect(queryByDisplayValue("Duolingo")).toBeNull();
+  });
+
+  it("stops a link for another company, with a way back", () => {
+    const { getByText } = render(
+      <CreateJobReviewScreen
+        {...props}
+        initial={{ ...initial, title: "PM", company: "Duolingo" }}
+        companyCheck={{ status: "other-company", detectedCompany: "Coursera" }}
+      />,
+    );
+    expect(getByText("This looks like a role at Coursera.")).toBeTruthy();
+    fireEvent.press(getByText("Continue"));
+    expect(props.onContinue).not.toHaveBeenCalled();
+    fireEvent.press(getByText("PASTE A DIFFERENT LINK"));
+    expect(props.onBack).toHaveBeenCalled();
+  });
+
+  it("asks for a company when the sponsor has none on file", () => {
+    const { getByText } = render(
+      <CreateJobReviewScreen
+        {...props}
+        initial={{ ...initial, title: "PM" }}
+        companyCheck={{ status: "no-company" }}
+      />,
+    );
+    expect(getByText("Add your company first.")).toBeTruthy();
+    fireEvent.press(getByText("Continue"));
+    expect(props.onContinue).not.toHaveBeenCalled();
+  });
+
   it("softens the copy when the scrape found nothing", () => {
     const { getByText } = render(<CreateJobReviewScreen {...props} />);
     expect(
@@ -149,7 +186,7 @@ describe("CreateJobInsightsScreen", () => {
 
   it("Publish fires onPublish", () => {
     const { getByText } = render(<CreateJobInsightsScreen {...props} />);
-    fireEvent.press(getByText("Publish Job"));
+    fireEvent.press(getByText("Publish role"));
     expect(props.onPublish).toHaveBeenCalledTimes(1);
   });
 
@@ -173,7 +210,7 @@ describe("CreateJobInsightsScreen", () => {
       <CreateJobInsightsScreen {...props} isPublishing />,
     );
     // Button label is replaced by a spinner while publishing.
-    expect(queryByText("Publish Job")).toBeNull();
+    expect(queryByText("Publish role")).toBeNull();
     expect(UNSAFE_root).toBeTruthy();
   });
 });

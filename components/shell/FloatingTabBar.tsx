@@ -37,6 +37,10 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { useShell } from "./ShellContext";
+import {
+  APPLICANT_MARKETPLACE_ENABLED,
+  REFERRALS_TAB_ENABLED,
+} from "@/constants/config";
 import { Colors } from "@/constants/theme";
 import { FontScale, Layout } from "@/lib/responsive";
 
@@ -52,14 +56,29 @@ const TAB_ITEMS: {
     strokeWidth: number;
   }>;
   label: string;
+  /** Label for sponsors when it differs (their Jobs tab is "My Roles"). */
+  sponsorLabel?: string;
   sponsorOnly?: boolean;
 }[] = [
   { name: "home", icon: Home, label: "Feed" },
   { name: "matches", icon: Star, label: "Matches" },
   // Jobs is no longer sponsor-only — applicants get a read-only
-  // browse/search view (ApplicantJobsBrowseView).
-  { name: "jobs", icon: Briefcase, label: "Jobs" },
+  // browse/search view (ApplicantJobsBrowseView). For sponsors the same
+  // route is where they manage the roles they own, so it reads "My Roles".
+  { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "My Roles" },
   { name: "messages", icon: MessageCircle, label: "Inbox" },
+  { name: "profile", icon: User, label: "Account" },
+];
+
+// Referrals tab (REFERRALS_TAB_ENABLED): Matches and Inbox are one tab,
+// in Matches' old second slot — it's the tab people come back for. It
+// keeps the conversation icon: their messages still live here, and the
+// label says what the tab is now for. The matches route stays registered
+// (it redirects here) but never gets a button.
+const REFERRALS_TAB_ITEMS: typeof TAB_ITEMS = [
+  { name: "home", icon: Home, label: "Feed" },
+  { name: "messages", icon: MessageCircle, label: "Referrals" },
+  { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "My Roles" },
   { name: "profile", icon: User, label: "Account" },
 ];
 
@@ -165,9 +184,17 @@ export function FloatingTabBar({
     opacity: 1 - Math.min(1, shell.navTranslateY.value / 120),
   }));
 
-  const visibleItems = TAB_ITEMS.filter(
-    (item) => !item.sponsorOnly || shell.userType === "sponsor",
-  );
+  const isSponsor = shell.userType === "sponsor";
+  const visibleItems = (REFERRALS_TAB_ENABLED ? REFERRALS_TAB_ITEMS : TAB_ITEMS)
+    .filter(
+      (item) =>
+        (!item.sponsorOnly || isSponsor) &&
+        // Applicants' Jobs tab is the marketplace, which ships with Premium.
+        (item.name !== "jobs" || isSponsor || APPLICANT_MARKETPLACE_ENABLED),
+    )
+    .map((item) =>
+      isSponsor && item.sponsorLabel ? { ...item, label: item.sponsorLabel } : item,
+    );
 
   const activeItem = visibleItems.find(
     (item) => state.routes[state.index]?.name === item.name,

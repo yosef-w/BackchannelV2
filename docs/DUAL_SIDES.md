@@ -4,7 +4,9 @@
 
 A sponsor can also look for their own next role. One account, two sides, one side on screen at a time.
 
-The app side is built behind `DUAL_SIDES_ENABLED` (`constants/config.ts`). **The backend side is not built.** This document is the contract the app was written against, for whoever implements it.
+The app side is built behind `DUAL_SIDES_ENABLED` (`constants/config.ts`) and is on `main`. **The backend side is built too** (backend PRs #209 and #211–#215, merged to `main` and deployed 2026-12-08) behind its own `DUAL_SIDES_ENABLED` environment variable, which is **off on dev and prod** as of 2026-12-08. This document is the contract both sides were written against.
+
+**The backend flag is the launch switch.** The app shows nothing until `GET /api/profile/` carries `ROLES`, and the backend only sends that with its flag on. Turning it on in production makes "Add a job search" appear for every sponsor on the current app, with no release. Turn it on in dev first and go through "Needs testing" below.
 
 ## Product rules
 
@@ -36,7 +38,15 @@ In a development build, when `POST /api/profile/roles/` fails, the app keeps the
 
 ## Backend contract
 
-What in the current backend assumes one role, and the short version of this contract for Nico, is in [`BACKEND_CHANGES_NEEDED.md` §AF](BACKEND_CHANGES_NEEDED.md). Checked against the backend's `origin/develop` on 2026-11-22: **none of this is built yet.**
+What in the current backend assumes one role, and the short version of this contract for Nico, is in [`BACKEND_CHANGES_NEEDED.md` §AF](BACKEND_CHANGES_NEEDED.md). Checked against the backend's `main` @ 510e498 on 2026-12-08: **all of it is built**, matching this contract, with these details worth knowing:
+
+- `POST /api/profile/roles/` returns **200** (same body) when the side already exists, and 201 when it creates it. The app treats both as success.
+- The new side starts with `current_role` from the sponsor's job title and one current experience entry (job title + company). The bio starts empty on the new side; the original side keeps the old shared bio until it is edited.
+- Notification rows carry `ROLE`, and every push carries a lowercase `role` (`"applicant"` / `"sponsor"`). Notifications created before the second side existed only show on the original side.
+- Own-employer protection also blocks liking, waitlisting or requesting a sponsor for a job at your own employer (400 `"You can't engage with jobs at your own employer"`); those jobs are already left out of every feed and browse list.
+- **Three backend issues to fix before prod** (review of 2026-12-09, details in [`BACKEND_CHANGES_NEEDED.md` §AF](BACKEND_CHANGES_NEEDED.md)): a coworker's listing for another company isn't caught by the own-employer guard; the employer check fails open on a lookup error; and the per-side bio isn't what other people see.
+- **Listings are for the sponsor's own company only** (decided 2026-12-09). The app locks the company on new listings and stops links for other companies. The server rule is [`BACKEND_CHANGES_NEEDED.md` §AG](BACKEND_CHANGES_NEEDED.md). This closes the most common way a coworker could see someone's interest.
+- The backend's seeder adds a dual-side test persona (`rachel.adler`, Duolingo). Its passwords are random and only the admin tooling uses them.
 
 
 ### 1. An account can hold both profiles
@@ -150,9 +160,9 @@ Account deletion keeps deleting the whole account and both profiles. Removing on
 | Sign out, then a different account signs in on the same phone | The sides start again from that login's role; nothing carries over. |
 | Backend does not support dual sides | No invitation, no switcher. The header is sent and ignored. |
 
-## Needs testing once the backend exists
+## Needs testing with the backend flag on
 
-These cannot be checked against today's backend:
+Do this on dev first (the app's `.env.development` points at prod by default; switch `EXPO_PUBLIC_API_BASE_URL` to the dev URL for this):
 
 - A real add, end to end, for both directions.
 - Both sides loading their own feed, matches and inbox after a switch.

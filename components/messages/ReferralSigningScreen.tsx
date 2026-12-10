@@ -8,6 +8,7 @@
 // The engine is unchanged from the old sheet: same submitReferral payload,
 // same four confidence checks, same analytics and onSubmitted contract.
 
+import { REFERRALS_TAB_ENABLED } from "@/constants/config";
 import {
   Briefcase,
   Check,
@@ -98,7 +99,9 @@ const INTRO_FRAMES = [
     icon: ClipboardCheck,
     title: "We prep the paperwork",
     body: (first: string) =>
-      `You'll get a ready-to-copy packet of ${first}'s details for your company's referral portal, saved in Matches → Referrals whenever you need it.`,
+      REFERRALS_TAB_ENABLED
+        ? `You'll get a ready-to-copy packet of ${first}'s details for your company's referral portal, saved in your conversation with ${first} whenever you need it.`
+        : `You'll get a ready-to-copy packet of ${first}'s details for your company's referral portal, saved in Matches → Referrals whenever you need it.`,
   },
 ] as const;
 
@@ -1031,18 +1034,25 @@ export function ReferralSigningScreen({
                   onCopied={(what) => showToast(`${what} copied.`, "success")}
                 />
                 <Text style={styles.savedHint}>
-                  Saved. Find this packet anytime in Matches → Referrals.
+                  {REFERRALS_TAB_ENABLED
+                    ? "Saved. Find this packet anytime under Details at the top of this conversation."
+                    : "Saved. Find this packet anytime in Matches → Referrals."}
                 </Text>
               </ScrollView>
               <View style={styles.footer}>
                 <PillButton label="Done" onPress={onClose} />
-                <QuietAction
-                  label="View in Referrals"
-                  onPress={() => {
-                    onClose();
-                    router.navigate("/(tabs)/matches");
-                  }}
-                />
+                {/* On the Referrals tab the packet lives in this very
+                    thread (its status strip's Details), so Done is the
+                    whole way back. */}
+                {!REFERRALS_TAB_ENABLED && (
+                  <QuietAction
+                    label="View in Referrals"
+                    onPress={() => {
+                      onClose();
+                      router.navigate("/(tabs)/matches");
+                    }}
+                  />
+                )}
               </View>
             </Animated.View>
           )}

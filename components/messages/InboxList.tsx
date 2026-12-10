@@ -53,7 +53,7 @@ const normalizeToUtc = (s: string): string => {
   return /Z$/i.test(t) || /[+-]\d{2}:?\d{2}$/.test(t) ? s : `${s}Z`;
 };
 
-const formatInboxTime = (timestamp: string) => {
+export const formatInboxTime = (timestamp: string) => {
   const date = new Date(normalizeToUtc(timestamp));
   const now = new Date();
   const diff = now.getTime() - date.getTime();

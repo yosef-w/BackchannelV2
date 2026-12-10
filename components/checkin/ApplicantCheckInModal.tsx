@@ -52,6 +52,11 @@ interface Props {
    * refresh its (React Query-cached) pipeline list to show the new stage.
    */
   onSubmitted?: () => void;
+  /**
+   * Open on just this referral — a row's or a thread's "Update". Falls
+   * back to the full stack if it isn't among the active referrals.
+   */
+  focusReferralId?: string | null;
 }
 
 /** Visual pipeline stages (in order). The terminal "Didn't move forward"
@@ -78,6 +83,7 @@ export function ApplicantCheckInModal({
   referrals,
   loading = false,
   onSubmitted,
+  focusReferralId,
 }: Props) {
   const showToast = useToastStore((s) => s.showToast);
 
@@ -95,9 +101,13 @@ export function ApplicantCheckInModal({
   }, [visible]);
 
   const items: StackCardItem[] = useMemo(() => {
-    const active = referrals.filter(
+    const live = referrals.filter(
       (r) => (r.status || "").toUpperCase() !== "WITHDRAWN",
     );
+    const focused = focusReferralId
+      ? live.filter((r) => r.referralId === focusReferralId)
+      : [];
+    const active = focused.length ? focused : live;
     return sortStaleFirst(active, checkInTimes).map((r) => {
       const d = daysSince(r.createdAt);
       const when =
@@ -114,7 +124,7 @@ export function ApplicantCheckInModal({
         stale: isStale(r, checkInTimes),
       };
     });
-  }, [referrals, checkInTimes]);
+  }, [referrals, checkInTimes, focusReferralId]);
 
   const sheetState = loading
     ? ("loading" as const)

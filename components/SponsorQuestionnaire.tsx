@@ -184,7 +184,7 @@ export function SponsorQuestionnaire({
   // ── Sponsor cold-start fix ────────────────────────────────────────────────
   // A brand-new sponsor otherwise exits onboarding onto an empty "Build your
   // deck" quest with zero applicants until they separately go find and
-  // sponsor a role in the Jobs tab. This can only happen AFTER registration
+  // sponsor a role in the My Roles tab. This can only happen AFTER registration
   // (not earlier in the flow, e.g. right after the company question) because
   // /api/jobs/browse/ requires auth and filters server-side by the sponsor's
   // now-saved COMPANY profile field — neither exists yet mid-questionnaire.
@@ -605,10 +605,10 @@ export function SponsorQuestionnaire({
       );
     } catch (err) {
       // Never trap onboarding on this — it's a bonus, not a requirement.
-      // They can sponsor a role from the Jobs tab any time.
+      // They can sponsor a role from the My Roles tab any time.
       console.warn("[SponsorQuestionnaire] Failed to sponsor role:", err);
       showToast(
-        "Couldn't sponsor that role right now. You can do it from the Jobs tab.",
+        "Couldn't sponsor that role right now. You can do it from My Roles.",
         "info",
       );
     } finally {
