@@ -82,6 +82,7 @@ import {
   type ThreadLike,
 } from "./referrals/referralRows";
 import { Layout } from "@/lib/responsive";
+import { createSeenOnce } from "@/lib/seenOnce";
 
 // React Query keys + shared query definitions, plus the Match/Referral/
 // JobOpportunity/SponsorRequest/InterestedApplicant/WaitlistedJob types and
@@ -109,6 +110,8 @@ export interface ReferralsListContext {
   onLoadMore: () => void;
   onEmptyAction: () => void;
 }
+
+const headerEntrance = createSeenOnce();
 
 export function MatchesView({
   userType = "sponsor",
@@ -173,6 +176,13 @@ export function MatchesView({
     activeModal?.kind === "referral" ? activeModal.referral : null;
   const [modalMode, setModalMode] = useState<"view" | "message">("view");
   const [message, setMessage] = useState("");
+  // The title slides in on the first visit of the session only — the tab
+  // unmounts on blur, and replaying it every time made the screen look like
+  // it was reloading (lib/seenOnce.ts).
+  const [animateHeader] = useState(() => headerEntrance.isNew(variant));
+  useEffect(() => {
+    headerEntrance.markSeen([variant]);
+  }, [variant]);
   // "See all" full-list screen for a MatchSection group that's over its row
   // cap. Only one role's sections are ever mounted at a time, so a single
   // piece of state (which group, for the current userType) is enough.
@@ -1235,7 +1245,10 @@ export function MatchesView({
             row/section here ran the full iPad width (690-980pt wide
             OpportunityRows, title far from its trailing CTA/chevron). */}
         <ScreenContainer variant="content">
-        <Animated.View entering={FadeInDown.duration(350)} style={styles.header}>
+        <Animated.View
+          entering={animateHeader ? FadeInDown.duration(350) : undefined}
+          style={styles.header}
+        >
           {/* Renamed from "Opportunities" to match the "Matches" bottom-nav
               label — the screen and the tab that opens it should say the
               same thing. */}
