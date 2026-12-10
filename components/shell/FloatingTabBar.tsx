@@ -1,9 +1,10 @@
-// FloatingTabBar — the glass bar (2026-08 "BG" redesign). A floating
-// capsule of frosted glass over the page: the page shows through, a
-// hairline of light runs along its top edge, and the active tab sits in a
-// soft well. Lighter than the content instead of heavier — the previous
-// solid-ink pill stacked a second black slab under the verdict bar and
-// carried the app's last drop shadow.
+// FloatingTabBar — the glass bar. A floating capsule of frosted glass over
+// the page: the page shows through, a hairline of light runs along its top
+// edge, and the active tab sits under a lens — a solid white pill that
+// glides between tabs (2026-12 "D·Glass", after iOS's Liquid Glass tab
+// bar). Every tab gets an equal slot and the lens fills its slot less an
+// even 5pt margin on all four sides, so it's the same size on "Feed" as on
+// "Referrals" and its corners run concentric with the capsule's.
 //
 // Still the custom tabBar of the (tabs) expo-router layout; still slides
 // off-screen while the user scrolls down on HomeView via the shell's
@@ -22,7 +23,7 @@ import {
 } from "@/components/ui/icons";
 import React, { useEffect, useRef, useState } from "react";
 import {
-  LayoutChangeEvent,
+  type LayoutChangeEvent,
   Platform,
   StyleSheet,
   Text,
@@ -42,9 +43,18 @@ import {
   REFERRALS_TAB_ENABLED,
 } from "@/constants/config";
 import { Colors } from "@/constants/theme";
-import { FontScale, Layout } from "@/lib/responsive";
+import { FontScale } from "@/lib/responsive";
 
-const BAR_HEIGHT = 62;
+import {
+  BAR_BORDER,
+  BAR_HEIGHT,
+  INNER_HEIGHT,
+  LENS_HEIGHT,
+  LENS_MARGIN,
+  ROW_PAD,
+  capsuleWidthFor,
+  lensFrame,
+} from "./tabBarGeometry";
 
 // Route name → tab chrome. Order here is the render order; must match the
 // Tabs.Screen declarations in app/(tabs)/_layout.tsx.
@@ -87,27 +97,16 @@ function TabItem({
   isActive,
   badge,
   onPress,
-  onMeasured,
 }: {
   item: (typeof TAB_ITEMS)[number];
   isActive: boolean;
   /** Count pill on the icon — "someone is waiting for you here". */
   badge?: number;
   onPress: () => void;
-  /** Reports this tab's own content-driven width/position (relative to the
-   * row) so the shared sliding indicator can size and place itself to
-   * exactly match — no more a fixed-width well that's narrower than a
-   * longer label like "Matches"/"Account". */
-  onMeasured: (name: string, x: number, width: number) => void;
 }) {
   const Icon = item.icon;
-  const handleLayout = (e: LayoutChangeEvent) => {
-    const { x, width } = e.nativeEvent.layout;
-    onMeasured(item.name, x, width);
-  };
   return (
     <TouchableOpacity
-      onLayout={handleLayout}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPress();
@@ -123,8 +122,8 @@ function TabItem({
       <View>
         <Icon
           color={isActive ? Colors.ink : Colors.body}
-          size={19}
-          strokeWidth={isActive ? 2.2 : 1.5}
+          size={20}
+          strokeWidth={isActive ? 2.2 : 1.6}
         />
         {/* The count pill — ink on glass, the header's pill language. */}
         {!!badge && badge > 0 && (
@@ -140,8 +139,8 @@ function TabItem({
       <Text
         style={[styles.label, isActive && styles.labelActive]}
         numberOfLines={1}
-        // Capped, not uncapped like body text — this 8.5pt label lives in a
-        // fixed 50pt-tall well (styles.tab) that can't grow with it. Without
+        // Capped, not uncapped like body text — this 10pt label lives in a
+        // fixed-height slot (styles.tab) that can't grow with it. Without
         // a cap, large Dynamic Type both clips the label AND (since the
         // capsule was previously a frozen SCREEN_WIDTH*0.9 — see below)
         // could push tabs outside the bar entirely.
@@ -158,10 +157,10 @@ type FloatingTabBarProps = BottomTabBarProps & {
   badges?: Partial<Record<string, number>>;
 };
 
-// Critically damped (dampingRatio 1): the pill glides to the new tab and
-// stops, no overshoot. Duration+dampingRatio config rather than raw
-// damping/stiffness/mass so the feel is easy to reason about.
-const INDICATOR_SPRING = { duration: 260, dampingRatio: 1 };
+// Lightly damped: the lens glides to the new tab and settles with the
+// faintest give, the way iOS's own lens moves. Duration + dampingRatio
+// rather than raw stiffness/mass so the feel is easy to reason about.
+const INDICATOR_SPRING = { duration: 340, dampingRatio: 0.82 };
 
 export function FloatingTabBar({
   state,
@@ -169,15 +168,6 @@ export function FloatingTabBar({
   badges,
 }: FloatingTabBarProps) {
   const shell = useShell();
-  // LIVE width, capped — the capsule used to be a hardcoded 90% of a
-  // Dimensions.get() snapshot taken once at import. Launching on an iPad in
-  // one orientation and rotating (or resizing in Split View / Stage
-  // Manager) left the capsule sized for the WRONG window: wider than the
-  // new one (tabs clipped outside it, some unreachable) or narrower. A live
-  // width fixes that; the cap keeps 5 tabs from spreading into a mostly-
-  // empty 900pt+ pill on a 13" iPad.
-  const { width: windowWidth } = useWindowDimensions();
-  const capsuleWidth = Math.min(windowWidth * 0.9, Layout.tabBarMaxWidth);
 
   const navAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: shell.navTranslateY.value }],
@@ -196,63 +186,59 @@ export function FloatingTabBar({
       isSponsor && item.sponsorLabel ? { ...item, label: item.sponsorLabel } : item,
     );
 
-  const activeItem = visibleItems.find(
+  // LIVE width (rotation, Split View, Stage Manager all resize the window),
+  // capped by capsuleWidthFor — see there.
+  const { width: windowWidth } = useWindowDimensions();
+  const capsuleWidth = capsuleWidthFor(windowWidth, visibleItems.length);
+
+  const activeIndex = visibleItems.findIndex(
     (item) => state.routes[state.index]?.name === item.name,
   );
 
-  // The sliding active-tab pill. Each TabItem reports its own
-  // content-driven layout on mount/resize; this glides between those
-  // measured positions instead of each tab popping its own background in
-  // and out. `measuredOnce` gates the very first placement so the pill
-  // snaps directly onto the initial tab rather than sliding in from 0.
-  const indicatorX = useSharedValue(0);
-  const indicatorWidth = useSharedValue(0);
-  const layoutsRef = useRef<Record<string, { x: number; width: number }>>({});
-  const measuredOnceRef = useRef(false);
-  const [layoutTick, setLayoutTick] = useState(0);
-
-  const handleTabMeasured = (name: string, x: number, width: number) => {
-    // `onLayout` isn't guaranteed to fire only when a tab's position
-    // genuinely changes — a re-render can trigger a redundant layout pass
-    // that reports the same (or a fractionally different, floating-point-
-    // noise) x/width. Bumping layoutTick unconditionally used to re-run the
-    // effect below every time, which could re-fire `withSpring` toward a
-    // target it was already at (or a hair off it) — invisible on its own,
-    // but stacked across several tabs re-measuring in the same frame it
-    // reads as the indicator jittering/re-settling instead of making one
-    // clean move. Only treat this as a real change worth reacting to.
-    const prev = layoutsRef.current[name];
-    if (prev && prev.x === x && prev.width === width) return;
-    layoutsRef.current[name] = { x, width };
-    setLayoutTick((t) => t + 1);
+  // The lens. Tabs are equal slots, so where it goes follows from the row's
+  // width alone — measured once per resize rather than per tab, which also
+  // retires the old per-tab onLayout race (several tabs re-measuring in one
+  // frame used to retarget the spring and read as jitter). The first
+  // placement snaps; every later one glides.
+  const [rowWidth, setRowWidth] = useState(0);
+  const handleRowLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    setRowWidth((prev) => (Math.abs(prev - w) < 0.5 ? prev : w));
   };
+  const lensX = useSharedValue(0);
+  const lensWidth = useSharedValue(0);
+  const lensVisible = useSharedValue(0);
+  const placedRef = useRef(false);
+  const lastRowWidthRef = useRef(0);
 
   useEffect(() => {
-    const layout = activeItem && layoutsRef.current[activeItem.name];
-    if (!layout) return;
-    if (!measuredOnceRef.current) {
-      indicatorX.value = layout.x;
-      indicatorWidth.value = layout.width;
-      measuredOnceRef.current = true;
-    } else if (
-      indicatorX.value !== layout.x ||
-      indicatorWidth.value !== layout.width
-    ) {
-      // Second guard, at the point of animating: even if handleTabMeasured
-      // let a tick through (a genuinely NEW measurement for some tab), only
-      // animate the indicator if that measurement actually moved it from
-      // where it currently sits — e.g. a non-active tab re-measuring
-      // shouldn't retarget an already-correctly-placed indicator.
-      indicatorX.value = withSpring(layout.x, INDICATOR_SPRING);
-      indicatorWidth.value = withSpring(layout.width, INDICATOR_SPRING);
+    const frame = lensFrame(rowWidth, visibleItems.length, activeIndex);
+    if (!frame) {
+      // A route with no tab button (e.g. the old Matches route, which
+      // redirects): no lens rather than one stranded on the wrong tab.
+      lensVisible.value = 0;
+      return;
     }
+    const resized = lastRowWidthRef.current !== rowWidth;
+    lastRowWidthRef.current = rowWidth;
+    lensVisible.value = 1;
+    if (!placedRef.current || resized) {
+      // First placement, or the window changed size: snap, don't slide
+      // across the bar for a change the user didn't make.
+      lensX.value = frame.x;
+      lensWidth.value = frame.width;
+      placedRef.current = true;
+      return;
+    }
+    lensX.value = withSpring(frame.x, INDICATOR_SPRING);
+    lensWidth.value = withSpring(frame.width, INDICATOR_SPRING);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeItem?.name, layoutTick]);
+  }, [activeIndex, rowWidth, visibleItems.length]);
 
   const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: indicatorX.value }],
-    width: indicatorWidth.value,
-    opacity: indicatorWidth.value > 0 ? 1 : 0,
+    transform: [{ translateX: lensX.value }],
+    width: lensWidth.value,
+    opacity: lensVisible.value,
   }));
 
   return (
@@ -275,7 +261,7 @@ export function FloatingTabBar({
         />
         <View style={styles.wash} pointerEvents="none" />
         <View style={styles.edgeLight} pointerEvents="none" />
-        <View style={styles.row}>
+        <View style={styles.row} onLayout={handleRowLayout}>
           <Animated.View
             style={[styles.indicator, indicatorStyle]}
             pointerEvents="none"
@@ -291,7 +277,6 @@ export function FloatingTabBar({
                 item={item}
                 isActive={isActive}
                 badge={badges?.[item.name]}
-                onMeasured={handleTabMeasured}
                 onPress={() => {
                   // Re-tapping the active tab is a no-op: nothing in the app
                   // listens for tabPress, and expo-router's stack would answer
@@ -334,19 +319,21 @@ const styles = StyleSheet.create({
     // computed from its contents' alpha every frame; with a BlurView
     // inside an overflow-hidden capsule it rendered as a smeared shadow
     // off to the side on tab changes.
-    borderWidth: 1,
-    borderColor: "rgba(10,10,10,0.12)",
+    borderWidth: BAR_BORDER,
+    borderColor: "rgba(10,10,10,0.1)",
   },
   blur: {
     borderRadius: BAR_HEIGHT / 2,
     overflow: "hidden",
   },
+  // A faintly warm grey glass rather than a white one: the lens is white,
+  // and white on white would vanish.
   wash: {
     ...StyleSheet.absoluteFill,
     backgroundColor:
       Platform.OS === "android"
-        ? "rgba(255,255,255,0.9)"
-        : "rgba(255,255,255,0.64)",
+        ? "rgba(240,240,236,0.94)"
+        : "rgba(236,236,231,0.62)",
   },
   // The hairline of light along the top edge — what makes glass read as
   // glass rather than as a translucent sheet.
@@ -362,45 +349,48 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-around",
-    paddingHorizontal: 6,
+    paddingHorizontal: ROW_PAD,
     position: "relative",
   },
-  // Content-driven width (no fixed size) — a longer label like "Matches"
-  // or "Account" simply takes more room, instead of overflowing a
-  // fixed-width well sized for the shortest label. `flexShrink` +
-  // `minWidth: 0` let a tab give up its own padding before the capsule's
-  // `overflow: "hidden"` clips it outright — the one width this capsule
-  // can get pinned to (Split View's ~320pt minimum) combined with a large
-  // Dynamic Type multiplier on 5 labels can otherwise exceed it.
+  // Equal slots — every tab owns the same share of the row, which is what
+  // lets the lens be one size everywhere (see lensFrame). The whole slot is
+  // the touch target. `minWidth: 0` lets a long label at a large Dynamic
+  // Type size ellipsize inside its slot instead of pushing its neighbours.
   tab: {
-    height: 50,
-    paddingHorizontal: 10,
+    flex: 1,
+    minWidth: 0,
+    height: INNER_HEIGHT,
+    paddingHorizontal: 4,
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
-    flexShrink: 1,
-    minWidth: 0,
   },
-  // The active tab's well — one shared pill that measures and glides to
-  // whichever tab is active (see indicatorX/indicatorWidth) instead of
-  // each tab toggling its own fixed-size background in and out.
+  // The lens: a solid white pill (opaque, so iOS draws its shadow from a
+  // path instead of re-deriving it from alpha every frame) that glides
+  // between slots. Height and top come from the geometry constants above;
+  // left/width are animated (lensX/lensWidth).
   indicator: {
     position: "absolute",
-    top: (BAR_HEIGHT - 50) / 2,
+    top: LENS_MARGIN,
     left: 0,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: "rgba(10,10,10,0.08)",
+    height: LENS_HEIGHT,
+    borderRadius: LENS_HEIGHT / 2,
+    backgroundColor: Colors.paper,
+    shadowColor: Colors.ink,
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   label: {
-    fontSize: 8.5,
-    fontWeight: "700",
-    letterSpacing: 0.8,
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 0.2,
     color: Colors.body,
   },
   labelActive: {
     color: Colors.ink,
+    fontWeight: "700",
   },
   badge: {
     position: "absolute",

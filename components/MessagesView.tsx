@@ -15,6 +15,7 @@ import {
 import { useAuthStore } from "@/stores/useAuthStore";
 import { Sentry } from "@/lib/sentry";
 import { useToastStore } from "@/stores/useToastStore";
+import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -196,7 +197,15 @@ export function MessagesView({
   onOpenCheckIn,
 }: MessagesViewProps) {
   // Store current user ID from profile API to determine which participant to show
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  // Seeded from the profile store (filled at sign-in by fetchFromBackend) so
+  // the cached conversations query is keyed — and paints — on the very first
+  // render. Waiting on the getBasicProfile() round trip below left the list
+  // keyed on nothing for a beat on every tab visit (the tabs unmount on
+  // blur), which read as the whole Referrals list reloading. The fetch still
+  // runs and corrects it if the store hasn't been filled yet.
+  const [currentUserId, setCurrentUserId] = useState<string | null>(
+    () => useUserProfileStore.getState().userId,
+  );
   const showToast = useToastStore((state) => state.showToast);
   const queryClient = useQueryClient();
 
