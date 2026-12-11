@@ -11,16 +11,9 @@ import {
 import { CreateJobStepHeader } from "./CreateJobStepHeader";
 import { JobPreviewCard } from "./JobPreviewCard";
 import { useKeyboardVisible } from "./useKeyboardVisible";
-import { useResponsive } from "@/lib/responsive";
-import { Colors, Fonts } from "@/constants/theme";
+import { JOB_TYPES, jobTypeValue } from "../mine/yourRoles";
+import { Colors, Fonts, Glass } from "@/constants/theme";
 import type { ListingCompanyCheck } from "./listingCompany";
-
-/** Below this width (iPhone SE and similar), a placeholder like "Full-time"
- * no longer fits comfortably in a half-row field once the row's 12px gap
- * and the field's own padding are subtracted — stack Salary/Type instead
- * of squeezing them side by side. The current iPhone SE is 375pt wide in
- * portrait — this needs to clear that, not sit just under it. */
-const NARROW_STACK_WIDTH = 400;
 
 export interface EditableJobFields {
   title: string;
@@ -45,7 +38,7 @@ interface CreateJobReviewScreenProps {
 }
 
 /**
- * Step 3 — the auto-filled (or blank) listing, fully editable before the
+ * Step 2 — the auto-filled (or blank) listing, fully editable before the
  * sponsor moves on. This is the "review" half of "review before you
  * commit": whatever the scrape got right stays, whatever it got wrong or
  * missed gets fixed here, in the same tap-a-field editor vocabulary as
@@ -62,12 +55,15 @@ export function CreateJobReviewScreen({
 }: CreateJobReviewScreenProps) {
   const [fields, setFields] = useState(initial);
   const keyboardVisible = useKeyboardVisible();
-  const { width } = useResponsive();
-  const stackSalaryType = width < NARROW_STACK_WIDTH;
+  // The description is the longest thing here and rarely needs fixing:
+  // folded to a line until asked for.
+  const [descOpen, setDescOpen] = useState(false);
 
   // Re-seed local edit state whenever a fresh scrape result arrives.
   useEffect(() => {
-    if (visible) setFields(initial);
+    if (!visible) return;
+    setFields(initial);
+    setDescOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, initial.title, initial.company]);
 
@@ -80,13 +76,15 @@ export function CreateJobReviewScreen({
   const canContinue =
     !blocked && fields.title.trim().length > 0 && fields.company.trim().length > 0;
   const company = fields.company.trim();
+  const desc = fields.description.trim();
+  const words = desc ? desc.split(/\s+/).length : 0;
 
   return (
     <View style={styles.screen}>
       <CreateJobStepHeader
-        title="Review the Listing"
-        step={3}
-        totalSteps={4}
+        title="Check the details"
+        step={2}
+        totalSteps={3}
         onBack={onBack}
         onClose={onClose}
       />
@@ -117,7 +115,7 @@ export function CreateJobReviewScreen({
                 accessibilityRole="button"
                 activeOpacity={0.85}
               >
-                <Text style={styles.noticeActionText}>PASTE A DIFFERENT LINK</Text>
+                <Text style={styles.noticeActionText}>Paste a different link</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -138,7 +136,7 @@ export function CreateJobReviewScreen({
           </Text>
 
           <Field
-            label="JOB TITLE"
+            label="Title"
             required
             value={fields.title}
             onChangeText={set("title")}
@@ -148,7 +146,7 @@ export function CreateJobReviewScreen({
           {company ? (
             <View style={styles.field}>
               <View style={styles.fieldLabelRow}>
-                <Text style={styles.fieldLabel}>COMPANY</Text>
+                <Text style={styles.fieldLabel}>Company</Text>
               </View>
               <View
                 style={[styles.input, styles.lockedInput]}
@@ -164,57 +162,61 @@ export function CreateJobReviewScreen({
             </View>
           ) : null}
           <Field
-            label="LOCATION"
+            label="Where"
             value={fields.location}
             onChangeText={set("location")}
             placeholder="e.g. New York, NY or Remote"
             autoCapitalize="words"
           />
-          {stackSalaryType ? (
-            <>
-              <Field
-                label="SALARY"
-                value={fields.salary}
-                onChangeText={set("salary")}
-                placeholder="e.g. $120k - $150k"
-              />
-              <Field
-                label="TYPE"
-                value={fields.type}
-                onChangeText={set("type")}
-                placeholder="Full-time"
-                autoCapitalize="words"
-              />
-            </>
-          ) : (
-            <View style={styles.row}>
-              <View style={styles.rowField}>
-                <Field
-                  label="SALARY"
-                  value={fields.salary}
-                  onChangeText={set("salary")}
-                  placeholder="e.g. $120k - $150k"
-                />
-              </View>
-              <View style={styles.rowField}>
-                <Field
-                  label="TYPE"
-                  value={fields.type}
-                  onChangeText={set("type")}
-                  placeholder="Full-time"
-                  autoCapitalize="words"
-                />
-              </View>
-            </View>
-          )}
           <Field
-            label="DESCRIPTION"
-            value={fields.description}
-            onChangeText={set("description")}
-            placeholder="What does this role involve?"
-            multiline
-            style={styles.descriptionInput}
+            label="Pay"
+            value={fields.salary}
+            onChangeText={set("salary")}
+            placeholder="e.g. $120k–$150k"
           />
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>Type</Text>
+            <View style={styles.chips}>
+              {JOB_TYPES.map((t) => {
+                const on = jobTypeValue(fields.type) === t.value;
+                return (
+                  <TouchableOpacity
+                    key={t.value}
+                    style={[styles.chip, on && styles.chipOn]}
+                    onPress={() => set("type")(on ? "" : t.label)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{t.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+          {descOpen ? (
+            <Field
+              label="Description"
+              value={fields.description}
+              onChangeText={set("description")}
+              placeholder="What does this role involve?"
+              multiline
+              style={styles.descriptionInput}
+            />
+          ) : (
+            <TouchableOpacity
+              style={styles.fold}
+              onPress={() => setDescOpen(true)}
+              accessibilityRole="button"
+              activeOpacity={0.85}
+            >
+              <View style={styles.flex}>
+                <Text style={styles.foldTitle}>Description</Text>
+                <Text style={styles.foldSub}>{words ? `${words} words` : "None yet"}</Text>
+              </View>
+              <Text style={styles.foldAction}>{words ? "Read or edit" : "Add"}</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
 
         <View style={[styles.footer, keyboardVisible && styles.footerKeyboard]}>
@@ -287,8 +289,6 @@ const styles = StyleSheet.create({
     marginBottom: 22,
     lineHeight: 19,
   },
-  row: { flexDirection: "row", gap: 12 },
-  rowField: { flex: 1 },
   field: { marginBottom: 20 },
   fieldLabelRow: {
     flexDirection: "row",
@@ -296,12 +296,37 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: 8,
   },
+  // Sentence-case labels; caps are for eyebrows.
   fieldLabel: {
-    fontSize: 11,
-    fontFamily: Fonts.sansBold,
-    color: Colors.muted,
-    letterSpacing: 1,
+    fontSize: 13,
+    fontFamily: Fonts.sansSemiBold,
+    color: Colors.body,
   },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+  chip: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: Glass.onPaper,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Glass.hairline,
+    justifyContent: "center",
+  },
+  chipOn: { backgroundColor: Colors.ink, borderColor: Colors.ink },
+  chipText: { fontFamily: Fonts.sansSemiBold, fontSize: 13.5, color: Colors.ink },
+  chipTextOn: { color: Colors.paper },
+  fold: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 18,
+    backgroundColor: Glass.group,
+    paddingVertical: 13,
+    paddingHorizontal: 15,
+  },
+  foldTitle: { fontFamily: Fonts.sansSemiBold, fontSize: 15, color: Colors.ink },
+  foldSub: { fontFamily: Fonts.sans, fontSize: 12.5, color: Colors.muted, marginTop: 1 },
+  foldAction: { fontFamily: Fonts.sansSemiBold, fontSize: 13.5, color: Colors.body },
   requiredStar: { fontSize: 13, color: Colors.danger, fontFamily: Fonts.sansBold },
   lockedInput: {
     flexDirection: "row",
@@ -336,9 +361,8 @@ const styles = StyleSheet.create({
   },
   noticeActionText: {
     color: Colors.paper,
-    fontSize: 12,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 0.8,
+    fontSize: 14,
+    fontFamily: Fonts.sansSemiBold,
   },
   // Letterpress rule-line inputs; the multiline description stays a
   // bounded area (an underline can't hold a paragraph).

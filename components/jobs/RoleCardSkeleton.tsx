@@ -1,33 +1,23 @@
-// RoleCardSkeleton — My Roles' loading state (2026-12): the role cards that
-// are about to land, drawn in shimmer (components/ui/Shimmer), instead of
-// a spinner and "Finding opportunities...". Same footprint as
-// roleCardStyles' card so nothing jumps when the list fills in.
+// RoleCardSkeleton — My Roles' loading state: the role cards that are about
+// to land (components/jobs/mine/YourRoleCard), drawn in shimmer. Same
+// footprint as the real card so nothing jumps when the list fills in.
 
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { ShimmerBlock, useShimmer } from "@/components/ui/Shimmer";
-import { roleCard } from "./roleCardStyles";
+import { Glass } from "@/constants/theme";
 
 export function RoleCardSkeleton({ count = 3 }: { count?: number }) {
   const p = useShimmer();
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading roles">
       {Array.from({ length: count }, (_, i) => (
-        <View key={i} style={[roleCard.card, styles.card]}>
-          <View style={roleCard.header}>
-            <ShimmerBlock progress={p} style={styles.logo} />
-            <View style={styles.text}>
-              <ShimmerBlock progress={p} style={styles.company} />
-              <ShimmerBlock progress={p} style={styles.title} />
-            </View>
-            <ShimmerBlock progress={p} style={styles.count} />
-          </View>
-          <View style={roleCard.tagsRow}>
-            <ShimmerBlock progress={p} style={[styles.tag, { width: 92 }]} />
-            <ShimmerBlock progress={p} style={[styles.tag, { width: 76 }]} />
-          </View>
-          <View style={[roleCard.footer, styles.footer]}>
-            <ShimmerBlock progress={p} style={styles.link} />
+        <View key={i} style={styles.card}>
+          <ShimmerBlock progress={p} style={styles.title} />
+          <ShimmerBlock progress={p} style={styles.meta} />
+          <View style={styles.bottom}>
+            <ShimmerBlock progress={p} style={styles.face} />
+            <ShimmerBlock progress={p} style={styles.line} />
           </View>
         </View>
       ))}
@@ -36,14 +26,17 @@ export function RoleCardSkeleton({ count = 3 }: { count?: number }) {
 }
 
 const styles = StyleSheet.create({
-  // No lift while loading — a shadow under a placeholder reads as content.
-  card: { shadowOpacity: 0, elevation: 0 },
-  logo: { width: 52, height: 52, borderRadius: 14 },
-  text: { flex: 1, gap: 8 },
-  company: { height: 11, width: "38%", borderRadius: 5 },
-  title: { height: 20, width: "78%", borderRadius: 6 },
-  count: { width: 30, height: 30, borderRadius: 8 },
-  tag: { height: 26, borderRadius: 13 },
-  footer: { justifyContent: "flex-end" },
-  link: { height: 13, width: 118, borderRadius: 6 },
+  card: {
+    backgroundColor: Glass.group,
+    borderRadius: 22,
+    paddingTop: 16,
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    marginBottom: 12,
+  },
+  title: { height: 20, width: "72%", borderRadius: 6 },
+  meta: { height: 11, width: "44%", borderRadius: 5, marginTop: 9 },
+  bottom: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 },
+  face: { width: 28, height: 28, borderRadius: 14 },
+  line: { height: 13, width: "56%", borderRadius: 6 },
 });

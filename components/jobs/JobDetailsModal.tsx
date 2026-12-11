@@ -6,17 +6,14 @@ import {
     ExternalLink,
     Info,
     MapPin,
-    Trash2,
     TrendingUp,
     Users,
-    Zap,
 } from "@/components/ui/icons";
 import type { Job } from "@/types/jobs";
 import { formatSalary } from "@/types/jobs";
 import { BlurView } from "expo-blur";
 import React from "react";
 import {
-    ActivityIndicator,
     Image,
       StyleSheet,
     Text,
@@ -40,12 +37,9 @@ import { sheetColumn, sheetMaxHeight } from "@/lib/responsive";
 interface JobDetailsModalProps {
   /** The browse/sponsored job whose detail is being viewed, or null when closed. */
   job: Job | null;
-  /** JOB_POSTINGS id currently being unsponsored (drives the spinner). */
-  isUnsponsoringId: string | null;
-  /** Resolve the JOB_POSTINGS id for a sponsored browse job — sponsoredJobs
-   * mapping lives in the caller's store. */
-  resolveJobPostingsId: (job: Job) => string;
-  onRemoveSponsorship: (jobPostingsId: string, job: Job) => void;
+  /** Your own role: opens the stop-sponsoring reasons (same path as the
+   * role menu, with Undo). */
+  onStopSponsoring: (job: Job) => void;
   onSponsor: (job: Job) => void;
   onClose: () => void;
 }
@@ -58,9 +52,7 @@ interface JobDetailsModalProps {
  */
 export function JobDetailsModal({
   job,
-  isUnsponsoringId,
-  resolveJobPostingsId,
-  onRemoveSponsorship,
+  onStopSponsoring,
   onSponsor,
   onClose,
 }: JobDetailsModalProps) {
@@ -318,52 +310,25 @@ export function JobDetailsModal({
               </View>
             )}
 
-            {/* Action Button */}
+            {/* Action — your own role: a quiet way to stop (the same
+                reason + Undo path as the role menu). Someone else's open
+                role: Sponsor. */}
             {job.isSponsored ? (
-              (() => {
-                const jobPostingsId = resolveJobPostingsId(job);
-                const isBusy = isUnsponsoringId === jobPostingsId;
-                return (
-                  <View style={styles.unsponsorBtnContainer}>
-                    <View style={styles.unsponsorBtn}>
-                      <Check color={Colors.ink} size={18} strokeWidth={3} />
-                      <Text style={styles.unsponsorBtnText}>
-                        Already Sponsoring
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[
-                        styles.unsponsorActiveBtn,
-                        (!jobPostingsId || isBusy) && { opacity: 0.4 },
-                      ]}
-                      activeOpacity={0.7}
-                      disabled={!jobPostingsId || isBusy}
-                      onPress={() => {
-                        if (!jobPostingsId || isBusy) return;
-                        onRemoveSponsorship(jobPostingsId, job);
-                      }}
-                    >
-                      {isBusy ? (
-                        <ActivityIndicator size="small" color={Colors.paper} />
-                      ) : (
-                        <>
-                          <Trash2 size={15} color={Colors.paper} />
-                          <Text style={styles.unsponsorActiveBtnText}>
-                            Remove Sponsorship
-                          </Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                );
-              })()
+              <TouchableOpacity
+                style={styles.stopLink}
+                onPress={() => onStopSponsoring(job)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <Text style={styles.stopLinkText}>Stop sponsoring</Text>
+              </TouchableOpacity>
             ) : (
               <TouchableOpacity
                 style={styles.applyBtnLarge}
                 onPress={() => onSponsor(job)}
+                accessibilityRole="button"
               >
-                <Zap color={Colors.paper} size={20} fill={Colors.paper} />
-                <Text style={styles.applyBtnLargeText}>Sponsor</Text>
+                <Text style={styles.applyBtnLargeText}>Sponsor this role</Text>
               </TouchableOpacity>
             )}
           </SheetScrollView>
@@ -374,6 +339,8 @@ export function JobDetailsModal({
 }
 
 const styles = StyleSheet.create({
+  stopLink: { alignSelf: "center", minHeight: 44, justifyContent: "center", paddingHorizontal: 16, marginTop: 12 },
+  stopLinkText: { fontFamily: Fonts.sansSemiBold, fontSize: 14.5, color: Colors.danger },
   // ── Desk rebrand: dossier ID row + flat hairline sections ─────────
   jobModalHero: {
     flexDirection: "row",
@@ -526,42 +493,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     alignItems: "center",
     justifyContent: "center",
-  },
-  unsponsorBtnContainer: {
-    alignItems: "center",
-    gap: 6,
-  },
-  unsponsorBtn: {
-    backgroundColor: Colors.paper,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    paddingVertical: 16,
-    borderRadius: 999,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    width: "100%",
-  },
-  unsponsorBtnText: {
-    color: Colors.ink,
-    fontSize: 16,
-    fontFamily: Fonts.sansBold,
-  },
-  unsponsorActiveBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: Colors.ink,
-    borderRadius: 999,
-    paddingVertical: 16,
-    width: "100%",
-  },
-  unsponsorActiveBtnText: {
-    color: Colors.paper,
-    fontSize: 15,
-    fontFamily: Fonts.sansBold,
   },
   applyBtnLarge: {
     backgroundColor: Colors.ink,

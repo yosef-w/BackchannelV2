@@ -233,6 +233,7 @@ export function CreateJobFetchingScreen({
     type: formatEmploymentType(scraped?.structured?.employmentType || null),
     logoUrl: null,
   };
+  const finishWithRef = useRef<(data: ScrapedJobData | null) => void>(() => {});
   const stillReading = !scraped;
   const foundNothing = !!scraped && !scraped.structured;
 
@@ -246,6 +247,20 @@ export function CreateJobFetchingScreen({
     );
   };
 
+  useEffect(() => {
+    finishWithRef.current = finishWith;
+  });
+
+  // No Continue to tap: once the read finishes, a short "Got it" beat and
+  // straight on to the details (a touch longer when nothing was found, so
+  // the line explaining it can be read). Held while the original posting
+  // is open.
+  useEffect(() => {
+    if (!visible || !scraped || showRawView) return;
+    const t = setTimeout(() => finishWithRef.current(scraped), scraped.structured ? 900 : 1800);
+    return () => clearTimeout(t);
+  }, [visible, scraped, showRawView]);
+
   if (!visible) return null;
 
   return (
@@ -254,9 +269,9 @@ export function CreateJobFetchingScreen({
           fields) — the transient machine action is narrated by the status
           line below, not the title. */}
       <CreateJobStepHeader
-        title="Review the Posting"
+        title="Check the details"
         step={2}
-        totalSteps={4}
+        totalSteps={3}
         onBack={onBack}
         onClose={onClose}
       />
@@ -286,7 +301,7 @@ export function CreateJobFetchingScreen({
               details on the next screen.
             </Text>
           ) : (
-            <Text style={styles.statusTextDone}>Got it. Take a look ↓</Text>
+            <Text style={styles.statusTextDone}>Got it.</Text>
           )}
         </View>
 
@@ -309,7 +324,7 @@ export function CreateJobFetchingScreen({
           >
             <Text style={styles.skipBtnText}>Skip the wait and fill it in myself</Text>
           </TouchableOpacity>
-        ) : (
+        ) : showRawView ? null : (
           <TouchableOpacity
             style={styles.continueBtn}
             onPress={() => finishWith(scraped)}
