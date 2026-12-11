@@ -3,6 +3,7 @@ import React, { useMemo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Animated, { FadeInUp } from "react-native-reanimated";
 import { ConfirmPop } from "@/components/cinema/ConfirmPop";
+import { DoorMark } from "@/components/brand/DoorMark";
 import { QuietAction } from "@/components/matches/JobSheetKit";
 import { HeldLikeTile } from "./HeldLikeTile";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
@@ -101,7 +102,15 @@ export function DeckDoneCard({
           center stage to the held cards). Silent pop: this card also
           shows passively when returning to a finished deck, so a haptic
           here would misfire. */}
-      {!showUpsell && <ConfirmPop size={64} haptic={null} />}
+      {/* The open door eases shut: nothing more today. Quiet on purpose,
+          since people can land here every day. */}
+      {!showUpsell && (
+        <ConfirmPop
+          size={64}
+          haptic={null}
+          icon={<DoorMark size={24} color={Colors.paper} mode="shut" delayMs={450} />}
+        />
+      )}
 
       {/* Context pill — makes the daily-allotment limit explicit */}
       <View style={styles.pill}>

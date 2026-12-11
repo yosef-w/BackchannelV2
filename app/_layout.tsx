@@ -2,6 +2,9 @@ import { AppToast } from "@/components/ui/AppToast";
 import { AppConfigGate } from "@/components/ui/AppConfigGate";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { PremiumCelebration } from "@/components/cinema/PremiumCelebration";
+import { LaunchDoor } from "@/components/cinema/LaunchDoor";
+import { HiredMomentHost } from "@/components/brand/HiredMoment";
+import { DoorPassageHost } from "@/components/brand/DoorPassage";
 import {
   identifyUser,
   initAnalytics,
@@ -83,9 +86,10 @@ function RootLayout() {
   // ui-redesign-v2 branch (commit 3b1bd30, June 2026), which is where this
   // fix comes from. Text renders in the system font for ~200ms on a true
   // cold start, then swaps to DM Sans / DM Serif Display; the in-app splash
-  // masks that window almost entirely. The brief flash is the accepted cost
-  // for reliable touches. A no-FOUT solution later should bundle the fonts
-  // at BUILD time via the expo-font config plugin — never runtime
+  // masks that window almost entirely (now fully: the launch door film,
+  // components/cinema/LaunchDoor.tsx, plays over it). The brief flash is
+  // the accepted cost for reliable touches. A no-FOUT solution later
+  // should bundle the fonts at BUILD time via the expo-font config plugin — never runtime
   // splash-screen choreography.
   useFonts({
     DMSerifDisplay_400Regular,
@@ -307,6 +311,20 @@ function RootLayout() {
                 RN Modal, so stack position is irrelevant; dormant while
                 PREMIUM_ENABLED is off (the pending flag can't be set). */}
             <PremiumCelebrationHost />
+
+            {/* "You're hired." — the door opens large on ink after an
+                applicant checks in as Hired. RN Modal, like the above. */}
+            <HiredMomentHost />
+
+            {/* Finishing sign-up: the door opens into Home. Covers the
+                onboarding → dashboard swap; clears itself (~2s). */}
+            <DoorPassageHost />
+
+            {/* Cold-start brand film: the closed B from the native launch
+                screen swings its door open into the logo. Last child so it
+                covers everything; unmounts itself when done (~3s, tap to
+                skip). Also hides the ~200ms font swap described above. */}
+            <LaunchDoor />
           </KeyboardProvider>
         </GestureHandlerRootView>
       </ThemeProvider>

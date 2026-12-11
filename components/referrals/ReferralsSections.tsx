@@ -1,4 +1,6 @@
-import { ChevronRight, Handshake } from "@/components/ui/icons";
+import { ChevronRight } from "@/components/ui/icons";
+import { EmptyDoor } from "@/components/brand/DoorPieces";
+import { useDoorArrival } from "@/components/brand/useDoorArrival";
 import * as Haptics from "expo-haptics";
 import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -132,6 +134,16 @@ export function ReferralsSections({
   useEffect(() => {
     entered.markSeen(shownKeys);
   });
+  // First referral after an empty screen: the sealed door opens first.
+  const arriving = useDoorArrival(
+    rows.length > 0 ? "content" : loading ? "other" : partialError ? "other" : "empty",
+  );
+
+  if (arriving) {
+    return (
+      <EmptyState role={role} partialError={false} onAction={onEmptyAction} opening />
+    );
+  }
 
   if (loading && rows.length === 0) {
     return <RowsSkeleton />;
@@ -512,10 +524,13 @@ function EmptyState({
   role,
   partialError,
   onAction,
+  opening = false,
 }: {
   role: ReferralRole;
   partialError: boolean;
   onAction: () => void;
+  /** The first referral just arrived: the door opens, then rows replace this. */
+  opening?: boolean;
 }) {
   if (partialError) {
     return (
@@ -530,7 +545,7 @@ function EmptyState({
   return (
     <View style={styles.empty}>
       <View style={styles.emptyIcon}>
-        <Handshake size={26} color={Colors.ink} strokeWidth={1.75} />
+        <EmptyDoor size={64} opening={opening} />
       </View>
       <Text style={styles.emptyTitle} accessibilityRole="header">
         Nothing here <Text style={styles.emptyTitleEm}>yet.</Text>
@@ -699,14 +714,8 @@ const styles = StyleSheet.create({
   inlineToggleText: { fontSize: 13, fontFamily: Fonts.sansBold, color: Colors.ink },
   loadMore: { alignItems: "center", marginVertical: 8 },
   empty: { alignItems: "center", paddingVertical: 56, paddingHorizontal: 32 },
+  // The sealed B: nothing here yet (components/brand/DoorPieces).
   emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: "center",
-    justifyContent: "center",
     marginBottom: 16,
   },
   // Empty states speak like Home's: a serif line with the italic trail-off,

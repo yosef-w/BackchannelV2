@@ -10,7 +10,7 @@
  * onSubmitted cache invalidation.
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   trackApplicantCheckInSubmitted,
   trackCheckInFailed,
@@ -20,6 +20,7 @@ import {
   submitApplicantCheckIn,
 } from "@/lib/api";
 import { useToastStore } from "@/stores/useToastStore";
+import { AFTER_SHEET_MS, useBrandMoments, type HiredInfo } from "@/lib/brandMoments";
 import {
   getLocalCheckInTimes,
   saveLocalCheckInStage,
@@ -86,6 +87,17 @@ export function ApplicantCheckInModal({
   focusReferralId,
 }: Props) {
   const showToast = useToastStore((s) => s.showToast);
+  const showHired = useBrandMoments((s) => s.showHired);
+
+  // Checking in as Hired earns the full-screen door moment, shown once
+  // this sheet has closed (two modals can't overlap on iOS).
+  const hiredRef = useRef<HiredInfo | null>(null);
+  const close = useCallback(() => {
+    const hired = hiredRef.current;
+    hiredRef.current = null;
+    onDismiss();
+    if (hired) setTimeout(() => showHired(hired), AFTER_SHEET_MS);
+  }, [onDismiss, showHired]);
 
   // Last locally-submitted check-in per referral — drives stale-first
   // ordering and the per-card "needs an update" tag.
@@ -135,7 +147,7 @@ export function ApplicantCheckInModal({
   return (
     <CheckInSheetShell
       visible={visible}
-      onClose={onDismiss}
+      onClose={close}
       state={sheetState}
       heightFraction={0.78}
       loadingText="Loading your referrals…"
@@ -185,9 +197,17 @@ export function ApplicantCheckInModal({
           // this update immediately — see checkInStageCache.ts for why this
           // is necessary until the backend returns stages on GET /api/referrals/.
           saveLocalCheckInStage(item.id, stage);
+          if (stage === "Hired") {
+            const r = referrals.find((x) => x.referralId === item.id);
+            hiredRef.current = {
+              role: r?.jobTitle ?? null,
+              company: r?.jobCompany ?? null,
+              sponsorFirstName: r?.sponsorFirstName ?? null,
+            };
+          }
           onSubmitted?.();
         }}
-        onDone={onDismiss}
+        onDone={close}
       />
     </CheckInSheetShell>
   );
