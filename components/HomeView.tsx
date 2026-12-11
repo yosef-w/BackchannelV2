@@ -2783,18 +2783,19 @@ export function HomeView({
                   ]}
                   pointerEvents="box-none"
                 >
-                  {/* The verdict bar — one hairline instrument, PASS on
-                      paper, the accept verb in ink. Verbs know the role
-                      and the card: CONNECT (sponsor), INTERESTED
-                      (applicant), WAITLIST (a role with no sponsor yet).
+                  {/* The decide control — a glass Pass circle and the
+                      accept verb as one ink pill (DecisionPills). Verbs
+                      know the role and the card: Connect (sponsor),
+                      Interested (applicant), Waitlist (a role with no
+                      sponsor yet).
                       Capped and centered (styles.verdictBarWrap) — on
                       iPad this control row would otherwise stretch to
                       ~1000pt+, same phone-only oversight ScreenContainer
                       fixes for reading columns elsewhere. */}
                   <View style={styles.verdictBarWrap}>
                     {applicantV2 ? (
-                      /* The same capsule the sponsor decides with — the
-                         accept verb knows the card: INTERESTED, or WAITLIST
+                      /* The same control the sponsor decides with — the
+                         accept verb knows the card: Interested, or Waitlist
                          for a role with no sponsor yet. */
                       <DecisionPills
                         passLabel="Pass"
@@ -2810,7 +2811,7 @@ export function HomeView({
                         }
                       />
                     ) : sponsorV2 ? (
-                      /* The letterpress capsule: PASS on paper, CONNECT in ink. */
+                      /* Glass Pass circle, Connect in ink. */
                       <DecisionPills
                         passLabel="Pass"
                         acceptLabel="Connect"

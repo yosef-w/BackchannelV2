@@ -1,14 +1,23 @@
 /**
- * DecisionPills — the letterpress Pass / Connect capsule:
- *   1. labels render as spaced caps, regardless of the casing passed in
- *   2. each segment calls its own handler, with its haptic
+ * DecisionPills — the split decide control (glass Pass circle, ink accept pill):
+ *   1. the accept verb renders in sentence case; Pass is a glyph with a label
+ *      for assistive tech, and only shows its word when the two stack
+ *   2. each control calls its own handler, with its haptic
  *   3. disabled blocks both
  */
 
 import { fireEvent, render } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 import React from "react";
+import { shouldStackForFontScale } from "@/lib/responsive";
 import { DecisionPills } from "../DecisionPills";
+
+// Drive the stacked (accessibility text size) layout directly.
+jest.mock("@/lib/responsive", () => ({
+  ...jest.requireActual("@/lib/responsive"),
+  shouldStackForFontScale: jest.fn(() => false),
+}));
+const stackMock = shouldStackForFontScale as jest.Mock;
 
 // lucide ships ES modules Jest can't parse; the icons add nothing here.
 jest.mock("@/components/ui/icons", () => {
@@ -37,13 +46,25 @@ function setup(disabled = false) {
   return { r, onPass, onAccept };
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  stackMock.mockReturnValue(false);
+});
 
 describe("DecisionPills", () => {
-  it("renders PASS and CONNECT in caps", () => {
+  it("renders the accept verb in sentence case and Pass as a glyph", () => {
     const { r } = setup();
-    expect(r.getByText("PASS")).toBeTruthy();
-    expect(r.getByText("CONNECT")).toBeTruthy();
+    expect(r.getByText("Connect")).toBeTruthy();
+    expect(r.queryByText("CONNECT")).toBeNull();
+    expect(r.queryByText("Pass")).toBeNull();
+    expect(r.getByLabelText("Pass on Priya")).toBeTruthy();
+  });
+
+  it("spells Pass out when the controls stack at accessibility sizes", () => {
+    stackMock.mockReturnValue(true);
+    const { r } = setup();
+    expect(r.getByText("Pass")).toBeTruthy();
+    expect(r.getByText("Connect")).toBeTruthy();
   });
 
   it("pass calls onPass with a light haptic only", () => {
