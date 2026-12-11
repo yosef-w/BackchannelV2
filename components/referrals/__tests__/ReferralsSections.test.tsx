@@ -1,6 +1,8 @@
 import React from "react";
-import { render } from "@testing-library/react-native";
-import { ReferralsSections } from "../ReferralsSections";
+import { fireEvent, render } from "@testing-library/react-native";
+import { ReferralsSections, resetReferralsSnoozes } from "../ReferralsSections";
+import { buildReferralRows } from "../referralRows";
+import type { InterestedSponsor } from "../../matches/matchesQueries";
 
 jest.mock("@/components/ui/icons", () => {
   const stub = () => null;
@@ -12,7 +14,6 @@ const base = {
   rows: [],
   partialError: false,
   onPressRow: jest.fn(),
-  onPressCta: jest.fn(),
   hasMore: false,
   loadingMore: false,
   onLoadMore: jest.fn(),
@@ -30,5 +31,94 @@ describe("ReferralsSections states", () => {
     expect(getByRole("header")).toBeTruthy();
     expect(getByText(/Nothing here/)).toBeTruthy();
     expect(getByRole("button", { name: "See today's roles" })).toBeTruthy();
+  });
+});
+
+const NOW = Date.parse("2026-12-08T12:00:00Z");
+const sponsor = (likeId: string, name: string): InterestedSponsor => ({
+  likeId,
+  userId: `u-${likeId}`,
+  likedAt: new Date(NOW - 86_400_000).toISOString(),
+  name,
+  firstName: name.split(" ")[0],
+  role: "Engineer",
+  company: "Stripe",
+  image: "",
+  jobTitle: "Designer",
+  jobCompany: "Stripe",
+});
+const rowsWith = (sponsors: InterestedSponsor[]) =>
+  buildReferralRows({
+    role: "applicant",
+    conversations: [
+      {
+        id: "c9",
+        status: "CLOSED",
+        otherParticipant: { id: "x", name: "Old Match", profileImageUrl: null },
+        unreadCount: 0,
+        jobContext: { jobId: "j9", jobTitle: "PM", company: "Ramp" },
+      },
+    ],
+    matches: [],
+    referrals: [],
+    interestedSponsors: sponsors,
+    now: NOW,
+  });
+
+describe("ReferralsSections queue", () => {
+  beforeEach(() => resetReferralsSnoozes());
+
+  it("leads with one Up next card whose button finishes the job", () => {
+    const onUpNextAction = jest.fn();
+    const { getByText, getByRole } = render(
+      <ReferralsSections
+        {...base}
+        loading={false}
+        rows={rowsWith([sponsor("a", "Maya Chen"), sponsor("b", "Sam Ruiz")])}
+        onUpNextAction={onUpNextAction}
+        onQuickCheckIn={jest.fn()}
+      />,
+    );
+    expect(getByText("Maya wants to refer you")).toBeTruthy();
+    expect(getByText("1 of 2")).toBeTruthy();
+    fireEvent.press(getByRole("button", { name: "Connect, Maya Chen" }));
+    expect(onUpNextAction).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "interest:a" }),
+      "connect",
+    );
+  });
+
+  it("Not now moves the card to the back; tapping a row brings it forward", () => {
+    const { getByText, getByRole, queryByText } = render(
+      <ReferralsSections
+        {...base}
+        loading={false}
+        rows={rowsWith([sponsor("a", "Maya Chen"), sponsor("b", "Sam Ruiz")])}
+        onUpNextAction={jest.fn()}
+        onQuickCheckIn={jest.fn()}
+      />,
+    );
+    fireEvent.press(getByRole("button", { name: "Not now, show Maya Chen later" }));
+    expect(getByText("Sam wants to refer you")).toBeTruthy();
+    expect(queryByText("Maya wants to refer you")).toBeNull();
+    fireEvent.press(getByRole("button", { name: /^Maya Chen/ }));
+    expect(getByText("Maya wants to refer you")).toBeTruthy();
+  });
+
+  it("caught up: says so, with one way to find more; closed hides behind a link", () => {
+    const { getByText, getByRole, queryByText } = render(
+      <ReferralsSections
+        {...base}
+        loading={false}
+        rows={rowsWith([])}
+        onUpNextAction={jest.fn()}
+        onQuickCheckIn={jest.fn()}
+      />,
+    );
+    expect(getByText(/caught up/)).toBeTruthy();
+    expect(getByRole("button", { name: "Find more sponsors" })).toBeTruthy();
+    expect(queryByText("Old Match")).toBeNull();
+    fireEvent.press(getByRole("button", { name: "Show 1 closed" }));
+    expect(getByText("Old Match")).toBeTruthy();
   });
 });

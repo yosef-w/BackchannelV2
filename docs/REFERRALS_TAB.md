@@ -13,30 +13,41 @@ One tab replaces Matches and Inbox. Every relationship (an interest, a conversat
 
 In the old layout, people had to check two tabs to answer one question: "where does this stand, and do I owe anyone something?" A match lived in Matches, the conversation in Inbox, and the referral's progress in a modal. Now one row answers that question, and the tab badge counts only what needs action.
 
-## The list
+## The list (queue redesign, 2026-12)
 
-Rows are grouped in this order:
+The tab is a queue, not a ledger. From the top:
 
-| Group | What lands here |
+| Piece | What it does |
 |---|---|
-| **Action needed** | Unread messages, new matches with no messages yet ("Say hello"), referrals that have gone quiet (no check-in for 7 days after being referred, 14 days while interviewing), interest waiting on you (sponsor requests, applicants or sponsors interested in you), and waitlisted roles where someone can now refer you. |
-| **In progress** | Live conversations and referrals that need nothing from you right now. |
+| **Momentum strip** | Three numbers. Applicants: Your move · In motion · Interviewing. Sponsors: Your move · Referred · Hired. |
+| **Up next card** | One person at a time from "Your move": who they are, what's going on in plain words, and the button that **finishes** it. "1 of N" dots, plus **Not now** (moves it to the back until the next app launch). |
+| **Also your move** | The rest of the queue. Tapping a row brings it up to the card. |
+| **In motion** | Matched or referred and moving; nothing to do. Tapping opens the thread as before. |
 | **Waiting to hear back** | Interest you've sent and waitlisted roles. Shows 3, then "Show all N". |
-| **Closed · N** | Unmatched conversations and finished referrals (hired, not selected, withdrawn). Collapsed by default. |
+| **Show N closed** | A quiet link. Unmatched conversations and finished referrals sit behind it. |
 
-Inside "Action needed", rows sort by urgency: unread, then new match, then a quiet referral. Every other group is newest first.
+When nothing is waiting, the card becomes "You're all caught up" with one button (applicant: Find more sponsors; sponsor: See today's applicants).
 
-Each row shows:
+"Your move" is the same set as the old "Action needed": unread messages, new matches with no messages yet, referrals that have gone quiet (7 days after being referred, 14 while interviewing), interest waiting on you, and waitlisted roles that now have a sponsor. Rows sort by urgency: interest and unread first, then new match, then quiet. Every other group is newest first.
 
-- the avatar or company logo
-- the name and the role
-- one line explaining why the row is there, or a quoted message preview
-- a compact four-step stage bar: Matched → Submitted → Interviewing → Outcome
-- one action pill (Update, View, Review) or a status chip
+Sections sit in soft grey cards (`Glass.group`) with hairlines only **between** rows, so a rule never sits on top of another rule.
 
-A long press (or the matching accessibility action) opens the referral details.
+Each row shows the avatar (gradient initials when there's no photo), the name, the role, and **one** plain status line (`row.what`), such as "Sent you a message", "Referred · with the hiring team" or "No update in 9 days". Rows in "Your move" end with the verb; other rows end with a chevron. A long press opens the referral details.
 
-**The tab badge is the number of rows in "Action needed"**, so the badge and the list always agree.
+### What the card's button does
+
+| Row | Button | What happens |
+|---|---|---|
+| A sponsor wants to refer you / an applicant wants your referral | **Connect** | Likes back right there. No profile to open first. Sponsors also see **Why they fit**: the applicant's skills that the role lists, what they're looking for, and where they are. |
+| An applicant asked you to sponsor a role | **Review** | Opens the sponsor-request sheet. It's a multi-step flow, so it can't be one tap. |
+| Unread message | **Reply** | Opens the thread. Sponsors who haven't referred yet also get **Refer {name}**, which opens the thread with the referral flow already up. |
+| New match, nobody has spoken | **Say hi** | Opens the thread with a suggested opener already typed. It's editable and is never sent automatically. |
+| Quiet referral | Status chips | One tap saves it: Still waiting / No change, Interviewing / Next round, Got an offer, It ended (Offer adds Hired). **More options** opens the full check-in sheet. |
+| A waitlisted role now has a sponsor | **Find it** | Goes to today's roles, where that sponsor can be connected with. |
+
+"How it works" (a glass pill in the header) opens a four-step sheet for each side and explains "Your move".
+
+**The tab badge is the number of rows in "Your move"**, so the badge and the list always agree.
 
 ## A conversation
 
@@ -54,7 +65,13 @@ Sponsors can also withdraw a referral from Details.
 | Piece | Where |
 |---|---|
 | Row building, grouping, stage and "gone quiet" rules (pure, unit tested) | `components/referrals/referralRows.ts` |
-| Grouped list UI | `components/referrals/ReferralsSections.tsx` |
+| Row kind / status line / verb (`kind`, `what`, `verb`) | `components/referrals/referralRows.ts` (`describeRow`, `stageWhat`) |
+| Up next copy, status chips, fit lines, queue order, momentum (pure, unit tested) | `components/referrals/upNext.ts` |
+| Up next card | `components/referrals/UpNextCard.tsx` |
+| One-tap check-in (same API, cache and analytics as the sheets) | `components/referrals/quickCheckIn.ts` |
+| "How it works" sheet | `components/referrals/HowItWorksSheet.tsx` |
+| Opener draft / open-the-referral-flow handoff to the thread | `components/messages/threadIntent.ts`, `components/messages/conversationStarters.ts` |
+| Queue list UI | `components/referrals/ReferralsSections.tsx` |
 | Stage bar | `components/referrals/ReferralStageBar.tsx` |
 | Status card inside a conversation | `components/referrals/ThreadStatusCard.tsx` |
 | Tab badge | `components/referrals/useReferralsActionCount.ts` |

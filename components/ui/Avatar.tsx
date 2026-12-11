@@ -2,10 +2,13 @@ import React from "react";
 import { ViewStyle } from "react-native";
 import { Colors } from "@/constants/theme";
 import { InitialTile } from "./InitialTile";
+import { avatarGradient, personInitials } from "./avatarGradient";
 
 /**
- * Renders a person's avatar photo, falling back to a black tile with their
- * first initial when there's no photo or it fails to load. Mirrors
+ * Renders a person's avatar photo, falling back to the name's muted
+ * gradient with white serif initials (avatarGradient) when there's no
+ * photo or it fails to load. Passing `backgroundColor` opts back into a
+ * flat tile with one initial. Mirrors
  * CompanyLogo's API so the two can sit side by side in the same list
  * (e.g. Matches rows, which show either a person or a company as the
  * leading element depending on row type) without visually clashing —
@@ -33,20 +36,23 @@ export function Avatar({
   name,
   size,
   borderRadius,
-  backgroundColor = Colors.ink,
+  backgroundColor,
   textColor = Colors.paper,
   initialFontSize,
   style,
 }: AvatarProps) {
+  const flat = backgroundColor != null;
   return (
     <InitialTile
       imageUrl={photoUrl}
       name={name}
       size={size}
       borderRadius={borderRadius ?? Math.round(size * 0.3)}
-      backgroundColor={backgroundColor}
+      backgroundColor={backgroundColor ?? Colors.ink}
+      gradient={flat ? undefined : avatarGradient(name)}
+      initials={flat ? undefined : personInitials(name)}
       textColor={textColor}
-      initialFontSize={initialFontSize ?? Math.round(size * 0.4)}
+      initialFontSize={initialFontSize ?? Math.round(size * (flat ? 0.4 : 0.36))}
       style={style}
       resizeMode="cover"
     />

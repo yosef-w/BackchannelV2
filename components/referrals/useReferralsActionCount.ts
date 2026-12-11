@@ -1,4 +1,4 @@
-// The Referrals tab badge: how many rows sit under "Action needed".
+// The Referrals tab badge: how many rows sit under "Your move".
 //
 // Built with the same buildReferralRows() the list uses, from the same
 // React Query entries, so the number on the tab is always exactly the

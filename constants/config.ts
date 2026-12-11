@@ -51,7 +51,7 @@ export const APPLICANT_MARKETPLACE_ENABLED = PREMIUM_ENABLED;
  * (docs/REFERRALS_TAB.md).
  *
  * true — one tab: every relationship (interest, conversation, referral) is
- *   one row grouped by Action needed / In progress / Waiting / Closed, and
+ *   one row grouped by Your move / In motion / Waiting / Closed, and
  *   each conversation carries its referral status at the top.
  * false — the old separate Matches and Inbox tabs, untouched.
  * JS-only either way, so flipping it ships as an OTA update.

@@ -205,6 +205,8 @@ export const Glass = {
   washAndroid: "rgba(240,240,236,0.97)",
   /** The tab bar's edge. */
   hairline: "rgba(10,10,10,0.1)",
+  /** Soft card fill for grouped rows sitting on paper (Referrals). */
+  group: "#F6F6F3",
   /** The white sliding lens's lift — the tab bar's active-tab shadow. */
   lensShadow: {
     shadowColor: "#0A0A0A",
