@@ -127,8 +127,14 @@ function JobBriefCardImpl({
   const [stripH, setStripH] = useState(STRIP_ESTIMATE);
   const cardHeight = heroPhotoHeight(openingMin, stripH, 0);
   const [panel, setPanel] = useState<{ w: number; h: number } | null>(null);
+  // Clear the status pill only when there is one; the report flag sits in
+  // the corner, outside the centred logo's reach.
+  const panelTop = statusLabel ? PANEL_TOP_STATUS : PANEL_TOP;
   const logoSize = panel
-    ? Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.min(panel.w, panel.h) - LOGO_MARGIN * 2))
+    ? Math.max(
+        LOGO_MIN,
+        Math.min(LOGO_MAX, Math.min(panel.w, panel.h - panelTop) - LOGO_MARGIN * 2),
+      )
     : Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.round(cardHeight * 0.24)));
   const tone = brandTone(facts.company);
 
@@ -188,7 +194,7 @@ function JobBriefCardImpl({
           ) : null}
 
           <View
-            style={styles.logoPanel}
+            style={[styles.logoPanel, { paddingTop: panelTop }]}
             onLayout={(e) => {
               const w = Math.round(e.nativeEvent.layout.width);
               const h = Math.round(e.nativeEvent.layout.height);
@@ -217,7 +223,7 @@ function JobBriefCardImpl({
             {facts.fitLine ? (
               <GlassTag text={facts.fitLine} tone={facts.fitStrong ? "go" : "amber"} />
             ) : null}
-            <Text style={styles.title} numberOfLines={fontScale > 1.3 ? 4 : 3}>
+            <Text style={styles.title} numberOfLines={fontScale > 1.3 ? 3 : 2}>
               {facts.title}
             </Text>
             {facts.subline ? <Text style={styles.subline}>{facts.subline}</Text> : null}
@@ -416,7 +422,12 @@ function JobBriefCardImpl({
 export const JobBriefCard = React.memo(JobBriefCardImpl);
 
 /** The logo tile's limits and its margin inside the panel. */
-const LOGO_MIN = 72;
+// The logo is what gives way on a short stage, so the card's content fits
+// the height it's given (stageLayout.heroPhotoHeight) like the applicant
+// card's does, instead of growing past it toward the pills.
+const LOGO_MIN = 56;
+const PANEL_TOP = 14;
+const PANEL_TOP_STATUS = 48;
 const LOGO_MAX = 220;
 const LOGO_MARGIN = 18;
 /** First-render guess for the measured way-in row. */
@@ -437,10 +448,8 @@ const styles = StyleSheet.create({
   },
   logoPanel: {
     flexGrow: 1,
-    minHeight: 150,
     alignItems: "center",
     justifyContent: "center",
-    paddingTop: 44,
   },
   // The tile floats off the plate on a long, soft shadow.
   logoLift: {
