@@ -6,8 +6,16 @@
 
 import { ChevronRight } from "@/components/ui/icons";
 import type { Job } from "@/types/jobs";
-import React from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  LayoutAnimation,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Avatar } from "@/components/ui/Avatar";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { SheetScrollView } from "@/components/ui/DismissibleSheet";
@@ -46,10 +54,37 @@ export function ReviewInterestSheet({
   const ordered = [...applicants.filter((a) => !isDone(a)), ...applicants.filter(isDone)];
   const waiting = ordered.filter((a) => !isDone(a)).length;
 
+  // Sized to what's in it (2026-12-11): it used to sit at a fixed 80% of
+  // the screen, so two people left a band of white under them. The header
+  // and the list each measure themselves and the sheet takes exactly that,
+  // up to the 80% cap, past which the list scrolls. An EXACT height,
+  // recomputed as content arrives — not content-sizing with a maxHeight,
+  // which wedged at its first size and clipped the list once it loaded.
+  const { height: windowH } = useWindowDimensions();
+  const [headerBottom, setHeaderBottom] = useState(0);
+  const [listH, setListH] = useState(0);
+  const measured = headerBottom > 0 && listH > 0;
+  const sheetH = measured
+    ? Math.ceil(headerBottom + LIST_GAP + listH + SHEET_BOTTOM_PAD)
+    : Math.round(windowH * 0.45);
+  useEffect(() => {
+    if (!job) {
+      setHeaderBottom(0);
+      setListH(0);
+    }
+  }, [job]);
+
   return (
-    <RoleSheet visible={!!job} onClose={onClose} heightFraction={0.8} scrollDismiss fixedHeight avoidKeyboard={false}>
+    <RoleSheet visible={!!job} onClose={onClose} heightFraction={0.8} scrollDismiss height={sheetH} avoidKeyboard={false}>
       {job && (
         <>
+          <View
+            onLayout={(e) => {
+              const { y, height } = e.nativeEvent.layout;
+              const bottom = Math.ceil(y + height);
+              setHeaderBottom((prev) => (prev === bottom ? prev : bottom));
+            }}
+          >
           <Text style={styles.eyebrow}>WANTS YOUR REFERRAL</Text>
           <Text style={styles.title} accessibilityRole="header" numberOfLines={3}>
             {job.title}
@@ -63,7 +98,20 @@ export function ReviewInterestSheet({
                   : `${waiting} waiting · ${applicants.length} asked in all`}
             </Text>
           )}
-          <SheetScrollView style={styles.list} showsVerticalScrollIndicator={false}>
+          </View>
+          <SheetScrollView
+            style={styles.list}
+            showsVerticalScrollIndicator={false}
+            onContentSizeChange={(_, h) => {
+              const next = Math.ceil(h);
+              if (Math.abs(listH - next) < 2) return;
+              // Grow or shrink smoothly when the list arrives.
+              if (listH > 0) {
+                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              }
+              setListH(next);
+            }}
+          >
             {isLoading ? (
               <View style={styles.center}>
                 <ActivityIndicator color={Colors.ink} />
@@ -143,6 +191,11 @@ export function ReviewInterestSheet({
     </RoleSheet>
   );
 }
+
+/** styles.list's marginTop. */
+const LIST_GAP = 8;
+/** RoleSheet's paddingBottom (36) — the home-indicator clearance. */
+const SHEET_BOTTOM_PAD = 36;
 
 const styles = StyleSheet.create({
   eyebrow: { fontFamily: Fonts.sansMedium, fontSize: 12, letterSpacing: 2, color: Colors.muted, marginTop: 4 },

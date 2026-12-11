@@ -14,7 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { Colors, Fonts, Glass } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Avatar } from "../ui/Avatar";
@@ -43,6 +43,9 @@ export interface UpNextCardProps {
   onCheckIn: (row: ReferralRow, chip: CheckInChip) => Promise<void>;
   /** Move this one to the back of the queue for now. */
   onNotNow?: (row: ReferralRow) => void;
+  /** It's here because they tapped it in "Also your move": it slides up
+   * into place, so the swap is seen rather than inferred. */
+  arrived?: boolean;
 }
 
 export function UpNextCard({
@@ -55,6 +58,7 @@ export function UpNextCard({
   onAction,
   onCheckIn,
   onNotNow,
+  arrived = false,
 }: UpNextCardProps) {
   const c = upNextContent(row, role, extras);
   const [sendingChip, setSendingChip] = useState<string | null>(null);
@@ -76,7 +80,11 @@ export function UpNextCard({
 
   return (
     <Animated.View
-      entering={FadeIn.duration(220)}
+      entering={
+        arrived
+          ? FadeInDown.duration(340)
+          : FadeIn.duration(220)
+      }
       style={styles.card}
       accessibilityLabel={`Up next, ${index + 1} of ${total}`}
     >
