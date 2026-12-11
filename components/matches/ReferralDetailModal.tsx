@@ -3,12 +3,10 @@ import { Colors } from "@/constants/theme";
 import { BlurView } from "expo-blur";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    KeyboardAvoidingView,
-    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
-} from "react-native";
+ View } from "react-native";
 import {
     DismissibleSheet,
     SheetScrollView,
@@ -86,8 +84,7 @@ export function ReferralDetailModal({
   }, [referral]);
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <View
       style={modalStyles.modalOverlay}
     >
       <TouchableOpacity
@@ -95,7 +92,7 @@ export function ReferralDetailModal({
         activeOpacity={1}
         onPress={onClose}
       >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+        <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
       </TouchableOpacity>
 
       <DismissibleSheet
@@ -248,14 +245,14 @@ export function ReferralDetailModal({
                   />
                 ) : (
                   <BarFooter
-                    button={{ label: "Got It", onPress: onClose }}
+                    button={{ label: "Got it", onPress: onClose }}
                   />
                 )}
               </>
             );
           })()}
       </DismissibleSheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

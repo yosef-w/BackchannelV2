@@ -31,7 +31,7 @@ import { CompanyLogo } from "../ui/CompanyLogo";
 import { StatusChip, type StatusTone } from "../ui/StatusChip";
 import { openExternalUrl } from "@/lib/openExternalUrl";
 import { hitSlopTo44, sheetColumn } from "@/lib/responsive";
-import { Colors, Fonts, Type } from "@/constants/theme";
+import { Colors, Fonts, Type, Glass } from "@/constants/theme";
 
 // expo-clipboard's NATIVE module may be missing from the running binary
 // (dev client / TestFlight build compiled before the package was linked).
@@ -921,7 +921,7 @@ export function PacketCard({
         accessibilityLabel="Copy the whole packet"
       >
         <Copy size={13} color={Colors.ink} strokeWidth={2.2} />
-        <Text style={g.packetCopyAllText}>Copy All</Text>
+        <Text style={g.packetCopyAllText}>Copy all</Text>
       </TouchableOpacity>
     </View>
   );
@@ -971,9 +971,7 @@ const g = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: Colors.paper,
-    borderWidth: 1,
-    borderColor: HAIRLINE,
+    backgroundColor: Glass.onPaper,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1139,7 +1137,7 @@ const g = StyleSheet.create({
     marginVertical: 8,
   },
   ticketLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 1.2,
     color: FAINT,
@@ -1271,6 +1269,8 @@ const g = StyleSheet.create({
   pillBtn: {
     backgroundColor: Colors.ink,
     borderRadius: 999,
+    // Same 54pt as every sheet's main button (2026-12 modal sweep).
+    minHeight: 54,
     paddingVertical: 14,
     paddingHorizontal: 24,
     flexDirection: "row",
@@ -1286,7 +1286,7 @@ const g = StyleSheet.create({
   pillBtnText: {
     fontFamily: Fonts.sansSemiBold,
     color: Colors.paper,
-    fontSize: 15,
+    fontSize: 16,
     letterSpacing: -0.2,
   },
   footer: {
@@ -1436,9 +1436,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: Colors.paper,
-    borderWidth: 1,
-    borderColor: HAIRLINE,
+    backgroundColor: Glass.onPaper,
     alignItems: "center",
     justifyContent: "center",
   },

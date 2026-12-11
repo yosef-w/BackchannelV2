@@ -29,9 +29,7 @@ import {
 import type { StatusTone } from "./StatusChip";
 import React, { useEffect, useState } from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -180,9 +178,11 @@ export function ProfileDetailSheet({
   // LIVE window height — a module-level Dimensions.get() snapshot froze at
   // launch and never re-measured after a rotation or Stage Manager resize.
   const { height: windowHeight } = useWindowDimensions();
+  // Fixed height: the profile loads after the sheet opens, and a
+  // content-sized sheet (min/max) wedges at its first size and clips what
+  // arrives — the same bug the My Roles review sheet had.
   const dynamicSheet: ViewStyle = {
-    minHeight: windowHeight * 0.65,
-    maxHeight: sheetMaxHeight(windowHeight, 0.9),
+    height: sheetMaxHeight(windowHeight, 0.9),
   };
 
   // Re-fetch on every open so stale data doesn't linger across separate
@@ -283,8 +283,7 @@ export function ProfileDetailSheet({
 
   return (
     <Modal visible={visible} transparent animationType="none">
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      <View
         style={styles.overlay}
       >
         <TouchableOpacity
@@ -293,7 +292,7 @@ export function ProfileDetailSheet({
           onPress={onDismiss}
         >
           <BlurView
-            intensity={30}
+            intensity={60}
             style={StyleSheet.absoluteFill}
             tint="dark"
           />
@@ -379,7 +378,7 @@ export function ProfileDetailSheet({
                         {sponsorCapabilities.financialReward && (
                           <View style={styles.capPill}>
                             <Text style={styles.capPillText}>
-                              Financial Reward
+                              Referral bonus
                             </Text>
                           </View>
                         )}
@@ -474,7 +473,7 @@ export function ProfileDetailSheet({
             </BarFooter>
           </View>
         </DismissibleSheet>
-      </KeyboardAvoidingView>
+      </View>
 
       <ReportUserSheet
         visible={reportSheetOpen}
@@ -534,7 +533,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   insightQ: {
-    fontSize: 10,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,

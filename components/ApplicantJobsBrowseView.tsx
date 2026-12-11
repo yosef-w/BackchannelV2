@@ -705,7 +705,7 @@ export function ApplicantJobsBrowseView() {
       // The sponsor request landed but the waitlist half didn't. Skipping
       // setRequestMessage here entirely (as a first pass at this fix did)
       // left NEITHER requestMessage NOR waitlistedIds reflecting anything —
-      // the sheet fell back to a fully enabled "Get a Sponsor" button with
+      // the sheet fell back to a fully enabled "Ask for a sponsor" button with
       // only a transient toast as the sole record the request ever landed,
       // inviting the user to tap it again and fire a second
       // requestSponsorForJob for the same job. Setting requestMessage (own
@@ -1038,8 +1038,8 @@ export function ApplicantJobsBrowseView() {
                   }}
                   button={{
                     label: selectedJob.IS_SPONSORED
-                      ? "Express Interest"
-                      : "Get a Sponsor",
+                      ? "Interested"
+                      : "Ask for a sponsor",
                     icon: selectedJob.IS_SPONSORED ? (
                       <Heart color={Colors.paper} size={16} strokeWidth={2.5} />
                     ) : undefined,
@@ -1105,7 +1105,7 @@ export function ApplicantJobsBrowseView() {
                       : undefined
                   }
                   button={{
-                    label: "Express Interest",
+                    label: "Interested",
                     icon: <Heart color={Colors.paper} size={16} strokeWidth={2.5} />,
                     loading: isRequesting,
                     spinnerOnLoading: true,
@@ -1134,7 +1134,7 @@ export function ApplicantJobsBrowseView() {
                           }
                   }
                   button={{
-                    label: "Get a Sponsor",
+                    label: "Ask for a sponsor",
                     loading: isRequesting,
                     spinnerOnLoading: true,
                     onPress: () =>
@@ -1259,7 +1259,7 @@ const styles = StyleSheet.create({
   },
   // The market's size, stated — doubles as the list's top rule.
   countLine: {
-    fontSize: 9.5,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 2,
     color: Colors.muted,
@@ -1312,7 +1312,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   sponsoredTagText: {
-    fontSize: 9,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 0.4,
     color: Colors.ink,

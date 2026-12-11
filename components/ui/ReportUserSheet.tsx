@@ -94,7 +94,7 @@ export function ReportUserSheet({
           activeOpacity={1}
           onPress={handleDismiss}
         >
-          <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+          <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
         </TouchableOpacity>
 
         <DismissibleSheet scrollDismiss onDismiss={handleDismiss} style={styles.sheet}>
@@ -145,7 +145,7 @@ export function ReportUserSheet({
           {isSubmitting ? (
             <ActivityIndicator size="small" color={Colors.paper} />
           ) : (
-            <Text style={styles.submitBtnText}>Report and Block</Text>
+            <Text style={styles.submitBtnText}>Report and block</Text>
           )}
         </TouchableOpacity>
         <TouchableOpacity
@@ -230,17 +230,15 @@ const styles = StyleSheet.create({
   },
   submitBtnText: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 15.5,
+    fontSize: 16,
     letterSpacing: -0.2,
     color: Colors.paper,
   },
+  // Quiet text, not a second boxed button — one filled shape per sheet.
   cancelBtn: {
-    height: 54,
-    borderRadius: 27,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },
-  cancelBtnText: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
+  cancelBtnText: { fontSize: 16, fontFamily: Fonts.sansSemiBold, color: Colors.body },
 });

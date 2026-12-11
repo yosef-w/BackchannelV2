@@ -2,12 +2,10 @@ import { getRelativeTime } from "@/utils/relativeTime";
 import { BlurView } from "expo-blur";
 import React from "react";
 import {
-    KeyboardAvoidingView,
-    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
-} from "react-native";
+ View } from "react-native";
 import {
     DismissibleSheet,
     SheetScrollView,
@@ -55,8 +53,7 @@ export function WaitlistedJobModal({
     Date.now() - new Date(job.waitlisted_at).getTime() >= NUDGE_COOLDOWN_MS;
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <View
       style={modalStyles.modalOverlay}
     >
       <TouchableOpacity
@@ -64,7 +61,7 @@ export function WaitlistedJobModal({
         activeOpacity={1}
         onPress={onClose}
       >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+        <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
       </TouchableOpacity>
 
       <DismissibleSheet
@@ -157,7 +154,7 @@ export function WaitlistedJobModal({
           </>
         )}
       </DismissibleSheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

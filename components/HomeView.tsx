@@ -1657,7 +1657,7 @@ export function HomeView({
               onMatchCreated?.();
               incrementSessionMatches();
               const matchName =
-                job.sponsorInfo?.name || job.company || "Your Sponsor";
+                job.sponsorInfo?.name || job.company || "Your sponsor";
               setMatchedUser({
                 name: matchName,
                 image: job.sponsorInfo?.image || "",

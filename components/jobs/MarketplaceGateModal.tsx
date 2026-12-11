@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   eyebrow: {
-    fontSize: 10,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 2.4,
     color: Colors.mutedOnInk,

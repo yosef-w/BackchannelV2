@@ -47,7 +47,7 @@ export function ReviewInterestSheet({
   const waiting = ordered.filter((a) => !isDone(a)).length;
 
   return (
-    <RoleSheet visible={!!job} onClose={onClose} heightFraction={0.8} scrollDismiss fixedHeight>
+    <RoleSheet visible={!!job} onClose={onClose} heightFraction={0.8} scrollDismiss fixedHeight avoidKeyboard={false}>
       {job && (
         <>
           <Text style={styles.eyebrow}>WANTS YOUR REFERRAL</Text>

@@ -67,7 +67,7 @@ export function JobDetailsModal({
         activeOpacity={1}
         onPress={onClose}
       >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+        <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
       </TouchableOpacity>
 
       <DismissibleSheet
@@ -143,7 +143,7 @@ export function JobDetailsModal({
               <View style={styles.detailSection}>
                 <View style={styles.detailSectionHeader}>
                   <Info size={16} color={Colors.ink} />
-                  <Text style={styles.detailSectionTitle}>Role Details</Text>
+                  <Text style={styles.detailSectionTitle}>Role details</Text>
                 </View>
                 <View style={styles.skillsRow}>
                   {!!job.workArrangement && (
@@ -170,7 +170,7 @@ export function JobDetailsModal({
                 <View style={styles.detailSectionHeader}>
                   <Briefcase size={16} color={Colors.ink} />
                   <Text style={styles.detailSectionTitle}>
-                    Core Responsibilities
+                    What you&apos;ll do
                   </Text>
                 </View>
                 <View style={styles.jobDetailCard}>
@@ -187,7 +187,7 @@ export function JobDetailsModal({
                 <View style={styles.detailSectionHeader}>
                   <TrendingUp size={16} color={Colors.ink} />
                   <Text style={styles.detailSectionTitle}>
-                    Required Skills
+                    Skills they want
                   </Text>
                 </View>
                 <SkillChips skills={job.skills} />
@@ -257,7 +257,7 @@ export function JobDetailsModal({
               <View style={styles.sponsorInfoCard}>
                 <View style={styles.sponsorCardHeader}>
                   <Users size={16} color={Colors.ink} />
-                  <Text style={styles.sponsorCardTitle}>Job Sponsors</Text>
+                  <Text style={styles.sponsorCardTitle}>Sponsors</Text>
                 </View>
                 <View style={{ gap: 12 }}>
                   {job.currentSponsors.map((sponsor, i) => (

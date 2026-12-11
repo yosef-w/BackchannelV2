@@ -281,14 +281,14 @@ const styles = StyleSheet.create({
   },
   cta: {
     marginTop: 16,
-    height: 52,
-    borderRadius: 26,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: Colors.ink,
     alignItems: "center",
     justifyContent: "center",
   },
   ctaOff: { backgroundColor: Colors.surface },
-  ctaText: { fontFamily: Fonts.sansSemiBold, fontSize: 15.5, color: Colors.paper },
+  ctaText: { fontFamily: Fonts.sansSemiBold, fontSize: 16, color: Colors.paper },
   ctaTextOff: { color: Colors.faint },
   foot: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.muted, textAlign: "center", marginTop: 9 },
 });

@@ -1,9 +1,7 @@
 import { BlurView } from "expo-blur";
 import React from "react";
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -52,8 +50,7 @@ export function JobSwitcherSheet({
   const { height: windowHeight } = useWindowDimensions();
   return (
     <Modal visible={visible} transparent animationType="none">
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      <View
         style={styles.overlay}
       >
         <TouchableOpacity
@@ -118,7 +115,7 @@ export function JobSwitcherSheet({
             })}
           </SheetScrollView>
         </DismissibleSheet>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

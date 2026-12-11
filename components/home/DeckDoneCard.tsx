@@ -567,8 +567,8 @@ const styles = StyleSheet.create({
   // gate sheet), distinct from this card's older squared buttons.
   unlockCta: {
     width: "100%",
-    height: 52,
-    borderRadius: 26,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: Colors.ink,
     alignItems: "center",
     justifyContent: "center",
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
   unlockCtaText: {
     fontFamily: Fonts.sansSemiBold,
     color: Colors.paper,
-    fontSize: 15.5,
+    fontSize: 16,
     letterSpacing: -0.2,
   },
   anchor: {
