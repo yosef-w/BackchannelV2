@@ -145,7 +145,7 @@ describe("CreateJobReviewScreen", () => {
     expect(getByText("This looks like a role at Coursera.")).toBeTruthy();
     fireEvent.press(getByText("Continue"));
     expect(props.onContinue).not.toHaveBeenCalled();
-    fireEvent.press(getByText("PASTE A DIFFERENT LINK"));
+    fireEvent.press(getByText("Paste a different link"));
     expect(props.onBack).toHaveBeenCalled();
   });
 
@@ -160,6 +160,32 @@ describe("CreateJobReviewScreen", () => {
     expect(getByText("Add your company first.")).toBeTruthy();
     fireEvent.press(getByText("Continue"));
     expect(props.onContinue).not.toHaveBeenCalled();
+  });
+
+  it("type is a chip, and the description stays folded until asked for", () => {
+    const filled = {
+      ...initial,
+      title: "iOS Engineer",
+      company: "Acme",
+      type: "Full Time",
+      description: "Build the app. Ship it weekly.",
+    };
+    const { getByText, queryByDisplayValue } = render(
+      <CreateJobReviewScreen {...props} initial={filled} wasAutoFilled />,
+    );
+    // "Full Time" from the page lands on the Full-time chip.
+    expect(getByText("Full-time")).toBeTruthy();
+    fireEvent.press(getByText("Contract"));
+    // Folded: a word count, not the paragraph.
+    expect(getByText("6 words")).toBeTruthy();
+    expect(queryByDisplayValue("Build the app. Ship it weekly.")).toBeNull();
+    fireEvent.press(getByText("Read or edit"));
+    expect(queryByDisplayValue("Build the app. Ship it weekly.")).toBeTruthy();
+
+    fireEvent.press(getByText("Continue"));
+    expect(props.onContinue).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "Contract" }),
+    );
   });
 
   it("softens the copy when the scrape found nothing", () => {
@@ -194,7 +220,8 @@ describe("CreateJobInsightsScreen", () => {
     const { getByText, queryByText, rerender } = render(
       <CreateJobInsightsScreen {...props} />,
     );
-    expect(getByText(/skip for now/i)).toBeTruthy();
+    expect(getByText("Publish without one")).toBeTruthy();
+    expect(queryByText(/later/i)).toBeNull();
 
     rerender(
       <CreateJobInsightsScreen
@@ -202,7 +229,7 @@ describe("CreateJobInsightsScreen", () => {
         answers={[{ question: "A TYPICAL WEEK HERE", answer: "Sprints" }]}
       />,
     );
-    expect(queryByText(/skip for now/i)).toBeNull();
+    expect(queryByText("Publish without one")).toBeNull();
   });
 
   it("publishing state disables the button (no double publish)", () => {

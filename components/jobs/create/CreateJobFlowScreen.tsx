@@ -66,16 +66,15 @@ const EMPTY_FIELDS: EditableJobFields = {
 /**
  * Create-a-job-from-URL, reimagined as a pushed full-screen flow (matching
  * the Account/Edit Profile family) instead of a chain of bottom sheets and
- * a full-screen browser. Four steps:
- *   1. Paste the link (CreateJobUrlScreen)
- *   2. Watch the listing build itself while we read the page
- *      (CreateJobFetchingScreen — WebView runs invisibly; a JobPreviewCard
- *      fills in field-by-field instead of a spinner)
- *   3. Review + fix anything the scrape got wrong (CreateJobReviewScreen)
- *   4. Add the insider insights only the sponsor can write, then publish
- *      (CreateJobInsightsScreen)
+ * a full-screen browser. Three steps, as the sponsor counts them:
+ *   1. Paste the link (CreateJobUrlScreen; the copied-link chip starts
+ *      reading in one tap)
+ *   2. Check the details — first the listing builds itself while we read
+ *      the page (CreateJobFetchingScreen, which moves on by itself when
+ *      done), then fix anything it got wrong (CreateJobReviewScreen)
+ *   3. Add your take, then publish (CreateJobInsightsScreen)
  *
- * All four steps share this one Modal — no more three separate modals with
+ * All the steps share this one Modal — no more three separate modals with
  * three different animation styles chained together.
  */
 export function CreateJobFlowScreen({
@@ -117,8 +116,10 @@ export function CreateJobFlowScreen({
 
   if (!visible) return null;
 
-  const handleUrlContinue = () => {
-    setNormalizedUrl(normalizeUrl(url.trim()));
+  const handleUrlContinue = (link?: string) => {
+    const next = link ?? url;
+    setUrl(next);
+    setNormalizedUrl(normalizeUrl(next.trim()));
     setStep("fetching");
   };
 

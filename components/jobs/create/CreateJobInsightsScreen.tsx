@@ -40,9 +40,9 @@ const MAX_JOB_ANSWER_LENGTH = 500;
  * system applicants use at signup, fed with job-flavored prompts ("YOU'LL
  * STRUGGLE HERE IF…"). Picking and answering happen in PromptsIntake's own
  * full-screen library/editor, so the keyboard never fights this screen for
- * space. Fully skippable — insights can always be added later from My
- * Sponsored — because a skippable step gets finished more often than one
- * that feels mandatory.
+ * space. Skippable ("Publish without one"), but honestly so: a take can't
+ * be added after publishing yet (no server read/edit for insights), so the
+ * copy never promises "later".
  */
 export function CreateJobInsightsScreen({
   visible,
@@ -61,9 +61,9 @@ export function CreateJobInsightsScreen({
   return (
     <View style={styles.screen}>
       <CreateJobStepHeader
-        title="Add Insider Insights"
-        step={4}
-        totalSteps={4}
+        title="Add your take"
+        step={3}
+        totalSteps={3}
         onBack={onBack}
         onClose={onClose}
       />
@@ -118,9 +118,7 @@ export function CreateJobInsightsScreen({
               onPress={onPublish}
               activeOpacity={0.7}
             >
-              <Text style={styles.skipBtnText}>
-                Skip for now and add these later
-              </Text>
+              <Text style={styles.skipBtnText}>Publish without one</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -163,7 +161,7 @@ export function CreateJobSuccessScreen({
           onPress={onDone}
           activeOpacity={0.85}
         >
-          <Text style={styles.publishBtnText}>View in My Sponsored</Text>
+          <Text style={styles.publishBtnText}>See it in your roles</Text>
         </TouchableOpacity>
       </View>
     </View>

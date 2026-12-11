@@ -1,0 +1,79 @@
+// RoleSheet — the one bottom-sheet shell every My Roles sheet uses
+// (sponsor, review, menu, stop): dark blur behind, swipe or tap outside to
+// close, keyboard-aware. One shell so the four read as one family.
+
+import { BlurView } from "expo-blur";
+import React from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  StyleSheet,
+  TouchableOpacity,
+  useWindowDimensions,
+  type ViewStyle,
+} from "react-native";
+import { DismissibleSheet } from "@/components/ui/DismissibleSheet";
+import { Colors, Radii } from "@/constants/theme";
+import { sheetColumn, sheetMaxHeight } from "@/lib/responsive";
+
+export function RoleSheet({
+  visible,
+  onClose,
+  children,
+  heightFraction = 0.88,
+  scrollDismiss = false,
+  style,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+  heightFraction?: number;
+  /** Pass true when the sheet's content is a SheetScrollView. */
+  scrollDismiss?: boolean;
+  style?: ViewStyle;
+}) {
+  const { height } = useWindowDimensions();
+  return (
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          activeOpacity={1}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        >
+          <BlurView intensity={50} style={StyleSheet.absoluteFill} tint="dark" />
+        </TouchableOpacity>
+        <DismissibleSheet
+          onDismiss={onClose}
+          scrollDismiss={scrollDismiss}
+          style={[
+            styles.sheet,
+            sheetColumn,
+            { maxHeight: sheetMaxHeight(height, heightFraction) },
+            ...(style ? [style] : []),
+          ]}
+        >
+          {children}
+        </DismissibleSheet>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: "flex-end" },
+  sheet: {
+    backgroundColor: Colors.paper,
+    borderTopLeftRadius: Radii.xl,
+    borderTopRightRadius: Radii.xl,
+    paddingTop: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 36,
+  },
+});
