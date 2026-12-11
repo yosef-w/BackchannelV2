@@ -51,9 +51,10 @@ describe("JobBriefCard", () => {
     expect(getByText("Senior Product Designer")).toBeTruthy();
     expect(getByText("Dana can refer you")).toBeTruthy();
     expect(getByText("YOUR WAY IN")).toBeTruthy();
-    // Where you stand: the glass tag on the hero, and the skills header.
+    // Where you stand: said once, on the hero's tag.
     expect(getByText("You have 2 of 3 skills they want")).toBeTruthy();
-    expect(getByText("WHERE YOU STAND · 2 OF 3 SKILLS")).toBeTruthy();
+    expect(getByText("SKILLS THEY WANT")).toBeTruthy();
+    expect(queryByText(/OF 3 SKILLS/)).toBeNull();
     expect(getByText("5+ years in product design")).toBeTruthy();
     expect(queryByText("The long description.")).toBeNull();
 

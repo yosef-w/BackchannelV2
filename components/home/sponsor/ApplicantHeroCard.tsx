@@ -44,9 +44,8 @@ interface ApplicantHeroCardProps {
    * the floating pills (stageLayout.heroPhotoHeight). A minHeight, so large
    * Dynamic Type grows the card instead of clipping the overlay. */
   height?: number;
-  /** Where this person stands for the role, as the glass tag ("Strong
-   * match · 4 of 5 for your role"). Omitted → "Strong match" when strength
-   * is strong, otherwise no tag. */
+  /** The glass tag on the photo ("Strong match"). Omitted → "Strong match"
+   * when strength is strong, otherwise no tag. */
   tagText?: string | null;
   tagTone?: "go" | "amber";
   /** A ConnectionStrip is joined under it: rounded top, square bottom. */

@@ -15,7 +15,7 @@ Each card has the same seven layers, top to bottom:
 |---|---|---|
 | Context chip | Status: Waitlisted / Sponsor requested / Applied | RoleChip: "Asked for …" / "Suggested for …" (role switcher) |
 | Dark hero | Company logo lit on a deep brand tone (`brandTone.ts`) | Full-bleed photo (Tori's hero) |
-| Glass tag (where you stand) | "You have 3 of 4 skills they want" | "Strong match · 4 of 5 for your role" |
+| Glass tag (where you stand) | "You have 3 of 4 skills they want" | "Strong match" (only when it is; the count lives in the strip below, once) |
 | Serif headline | Role title | Name |
 | Frosted 2×2 ledger | Salary · Where · Level · Type | Experience · Comp · Work style · Seeking |
 | ConnectionStrip (joined under the hero) | "Your way in · Daniel can refer you" → opens the sponsor's card. With no sponsor: "No sponsor yet · Ask, and we'll find you one" | "For your role · Fits 4 of 5 · level is a step up" + "Asked for your referral 2d ago" / "Hasn't asked yet. Connect invites them." Tapping it opens the fit table. |

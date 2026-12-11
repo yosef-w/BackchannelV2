@@ -2782,7 +2782,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         />
       ) : null}
       <View style={styles.accountGroup}>
-        <SoftGroup>
+        <SoftGroup flush>
           <SoftRow
             tile={false}
             icon={<Bell color={Colors.ink} size={18} strokeWidth={1.9} />}
@@ -3158,16 +3158,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.ink,
   },
+  // Title → rows is the same 10pt every other SoftGroup section uses (the
+  // group's own marginTop). It used to stack this marginBottom, a wrapper
+  // margin and SoftGroup's section margin: ~56pt of air under "Account".
   accountTitle: {
     marginTop: 30,
-    marginBottom: 10,
+    marginBottom: 0,
     fontFamily: Fonts.sansSemiBold,
     fontSize: 12,
     letterSpacing: 2,
     textTransform: "uppercase",
     color: Colors.muted,
   },
-  accountGroup: { marginTop: 10 },
+  accountGroup: {},
   logoutLink: {
     alignSelf: "center",
     marginTop: 26,
