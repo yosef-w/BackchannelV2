@@ -7,7 +7,7 @@ import { Bell, ChevronDown, ClipboardCheck } from "@/components/ui/icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Colors, Fonts } from "@/constants/theme";
+import { Colors, Fonts, Glass } from "@/constants/theme";
 import { FontScale } from "@/lib/responsive";
 
 interface TopBarProps {
@@ -132,9 +132,8 @@ export function TopBar({
   );
 }
 
-/** The tab bar's glass wash (rgba(236,236,231,0.62..0.7)) as it lands on
- * white — opaque, so the count pill's ring can match it exactly. */
-const GLASS_ON_PAPER = "#EFEFEB";
+/** Opaque, so the count pill's ring can match the button exactly. */
+const GLASS_ON_PAPER = Glass.onPaper;
 
 const styles = StyleSheet.create({
   topBar: {
@@ -210,7 +209,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(10,10,10,0.1)",
+    borderColor: Glass.hairline,
   },
   // Count pill on a header icon — says HOW MUCH is waiting, not just that
   // something is. Same black count-pill language as section headers on
@@ -231,7 +230,7 @@ const styles = StyleSheet.create({
   },
   headerCountPillText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
   },
 });

@@ -24,7 +24,7 @@ import { CharCounter } from "../ui/CharCounter";
 import { EditorScreen } from "./EditorScreen";
 import { SaveStatusPill } from "./SaveStatusPill";
 import { useAutosaveStatus } from "./useAutosaveStatus";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface Props {
   visible: boolean;
@@ -92,7 +92,7 @@ export function ResumeScreen({
     <EditorScreen
       visible={visible}
       onClose={onClose}
-      title="Edit Resume"
+      title="Edit résumé"
       headerRight={<SaveStatusPill status={status} />}
     >
       {professionalMissingCount > 0 && (
@@ -212,13 +212,13 @@ export function ResumeScreen({
 
 const styles = StyleSheet.create({
   progressContainer: { marginBottom: 24 },
-  progressText: { fontSize: 12, color: Colors.muted, marginBottom: 8, lineHeight: 17 },
+  progressText: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.muted, marginBottom: 8, lineHeight: 17 },
   // Hairline, matching the site's .nav-bar/.sec-bar 2px progress language.
   progressBar: { height: 2, backgroundColor: Colors.border, borderRadius: 1, overflow: "hidden" },
   progressFill: { height: "100%", backgroundColor: Colors.ink, borderRadius: 2 },
   groupLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -235,6 +235,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   emptyStateText: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     textAlign: "center",
@@ -252,11 +253,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginBottom: 12,
   },
-  addItemText: { fontSize: 14, fontWeight: "700", color: Colors.ink },
+  addItemText: { fontSize: 14, fontFamily: Fonts.sansBold, color: Colors.ink },
   field: { marginBottom: 24 },
   fieldLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.6,
     marginBottom: 10,
@@ -273,7 +274,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 12,
   },
-  fieldText: { flex: 1, fontSize: 14, color: Colors.ink, lineHeight: 20 },
+  fieldText: { flex: 1, fontFamily: Fonts.sans, fontSize: 14, color: Colors.ink, lineHeight: 20 },
   bioInput: {
     backgroundColor: Colors.offWhite,
     borderRadius: 12,
@@ -281,6 +282,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.ink,
     minHeight: 100,

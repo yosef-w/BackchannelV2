@@ -40,7 +40,7 @@ import {
   type SessionResults,
 } from "./checkInSession";
 import { StageTrack } from "./StageTrack";
-import { Colors, Type } from "@/constants/theme";
+import { Colors, Fonts, Type } from "@/constants/theme";
 
 const NOTE_MAX = 500;
 
@@ -720,7 +720,7 @@ const styles = StyleSheet.create({
   },
   positionText: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     textTransform: "uppercase",
@@ -760,17 +760,17 @@ const styles = StyleSheet.create({
   },
   overviewRowHeading: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   overviewRowSub: {
     fontSize: 12,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   overviewPending: {
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.body,
   },
   bulkBtn: {
@@ -794,13 +794,13 @@ const styles = StyleSheet.create({
   },
   subheading: {
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
   metaText: {
     fontSize: 13,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   stalePill: {
     marginTop: 8,
@@ -813,14 +813,14 @@ const styles = StyleSheet.create({
   },
   stalePillText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
     color: Colors.body,
   },
 
   promptText: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     textTransform: "uppercase",
@@ -835,7 +835,7 @@ const styles = StyleSheet.create({
   },
   noteToggleText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
   noteWrap: {
@@ -848,6 +848,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.ink,
     lineHeight: 20,
@@ -870,7 +871,7 @@ const styles = StyleSheet.create({
   },
   skipBtnText: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.body,
   },
   sendBtn: {
@@ -889,7 +890,7 @@ const styles = StyleSheet.create({
   sendBtnText: {
     color: Colors.paper,
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   sendBtnTextDisabled: {
     color: Colors.faint,
@@ -908,6 +909,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   recapSubtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     textAlign: "center",
@@ -935,7 +937,7 @@ const styles = StyleSheet.create({
   recapRowText: {
     flex: 1,
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   recapRowBadge: {
@@ -950,11 +952,11 @@ const styles = StyleSheet.create({
   recapRowBadgeText: {
     color: Colors.paper,
     fontSize: 11,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   recapRowSkipped: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.faint,
   },
   primaryBtn: {
@@ -970,6 +972,6 @@ const styles = StyleSheet.create({
   primaryBtnText: {
     color: Colors.paper,
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
 });

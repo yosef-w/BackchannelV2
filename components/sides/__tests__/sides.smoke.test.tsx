@@ -88,9 +88,9 @@ describe("AccountSideCard", () => {
         onAdd={jest.fn()}
       />,
     );
-    fireEvent.press(getByText("SPONSOR"));
+    fireEvent.press(getByText("Sponsor"));
     expect(onSwitch).not.toHaveBeenCalled();
-    fireEvent.press(getByText("JOB SEARCH"));
+    fireEvent.press(getByText("Job search"));
     expect(onSwitch).toHaveBeenCalledWith("Applicant");
   });
 });

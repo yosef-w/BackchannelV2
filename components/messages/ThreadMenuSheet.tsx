@@ -213,6 +213,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   unmatchSheetSubtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.muted,
     textAlign: "center",
@@ -267,7 +268,7 @@ const styles = StyleSheet.create({
   },
   reportReasonText: {
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   reportReasonTextSelected: {
@@ -280,6 +281,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 12,
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.ink,
     minHeight: 70,

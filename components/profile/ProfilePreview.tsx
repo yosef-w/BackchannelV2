@@ -165,7 +165,7 @@ function ApplicantSide(p: ProfilePreviewProps & { pub: PublicProfileResponse | n
         afterOpening={<StillDecision acceptLabel="Connect" />}
       />
       <Text style={[styles.footnote, { marginHorizontal: p.bleed }]}>
-        Sponsors also see which of their roles you're suggested for, on the
+        Sponsors also see which of their roles you&apos;re suggested for, on the
         photo. The buttons are for show.
       </Text>
     </>
@@ -213,7 +213,9 @@ function SponsorSide(p: ProfilePreviewProps & { pub: PublicProfileResponse | nul
     roles[0] ??
     null;
 
-  const facts = useMemo(() => {
+  // Cheap to build, so no memo: the compiler can't preserve one keyed on
+  // the whole props object anyway.
+  const facts = (() => {
     const base = picked ?? exampleRole(p.company);
     const sp = p.pub?.sponsor_profile;
     // You, as the job's sponsor — the same fields the browse API sends
@@ -241,7 +243,7 @@ function SponsorSide(p: ProfilePreviewProps & { pub: PublicProfileResponse | nul
       },
       null,
     );
-  }, [picked, p]);
+  })();
 
   return (
     <>

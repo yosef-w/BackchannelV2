@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
-import { Colors, Radii } from "@/constants/theme";
+import { Colors, Fonts, Radii } from "@/constants/theme";
 import { sheetMaxHeight } from "@/lib/responsive";
 
 /**
@@ -49,8 +49,8 @@ export const modalStyles = StyleSheet.create({
     gap: 8,
     marginBottom: 10,
   },
-  benefitText: { fontSize: 14, color: Colors.body, fontWeight: "500" },
-  jobSectionText: { fontSize: 14, color: Colors.body, lineHeight: 22 },
+  benefitText: { fontSize: 14, color: Colors.body, fontFamily: Fonts.sansMedium },
+  jobSectionText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.body, lineHeight: 22 },
 });
 
 /**

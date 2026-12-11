@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
   // .role-label — tiny uppercase eyebrow.
   cardEyebrow: {
     fontSize: 10,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     letterSpacing: 1.2,
     textTransform: "uppercase",
     color: Colors.faint,
@@ -250,6 +250,7 @@ const styles = StyleSheet.create({
   },
   // .role-desc
   cardDescription: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.body,
     lineHeight: 20,
@@ -263,7 +264,7 @@ const styles = StyleSheet.create({
   },
   cardCta: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
     letterSpacing: -0.1,
   },
@@ -275,7 +276,7 @@ const styles = StyleSheet.create({
   footerText: {
     fontSize: 11,
     color: Colors.faint,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     textTransform: "uppercase",
     letterSpacing: 1.5,
   },

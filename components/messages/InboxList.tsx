@@ -418,18 +418,18 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 3,
   },
-  name: { fontSize: 15, fontWeight: "700", color: Colors.ink, flexShrink: 1 },
+  name: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink, flexShrink: 1 },
   nameHidden: { color: Colors.muted },
   // Which role this thread is about — caps micro, the ledger-key voice.
   contextLine: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     textTransform: "uppercase",
     color: Colors.body,
     marginBottom: 2,
   },
-  time: { fontSize: 10, fontWeight: "800", color: Colors.faint },
+  time: { fontSize: 10, fontFamily: Fonts.sansBold, color: Colors.faint },
   // Their words, in the serif quote voice.
   preview: {
     fontFamily: Fonts.serifItalic,
@@ -443,7 +443,7 @@ const styles = StyleSheet.create({
   previewRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   rolesText: {
     fontSize: 9.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     color: Colors.muted,
   },
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
   subRowDotSpacer: { width: 7, marginRight: 11 },
   subRowRole: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     flexShrink: 1,
   },

@@ -298,18 +298,18 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 1,
   },
-  requiredStar: { fontSize: 13, color: Colors.danger, fontWeight: "700" },
+  requiredStar: { fontSize: 13, color: Colors.danger, fontFamily: Fonts.sansBold },
   lockedInput: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  lockedText: { fontSize: 15, color: Colors.body },
-  note: { fontSize: 12.5, color: Colors.muted, marginTop: 6, lineHeight: 17 },
+  lockedText: { fontFamily: Fonts.sans, fontSize: 15, color: Colors.body },
+  note: { fontFamily: Fonts.sans, fontSize: 12.5, color: Colors.muted, marginTop: 6, lineHeight: 17 },
   // The "wrong company" stop: a ruled box in ink, with one way out.
   notice: {
     borderWidth: 1,
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
     color: Colors.ink,
     lineHeight: 22,
   },
-  noticeBody: { fontSize: 14, color: Colors.body, lineHeight: 20 },
+  noticeBody: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.body, lineHeight: 20 },
   noticeAction: {
     alignSelf: "flex-start",
     marginTop: 8,
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
   noticeActionText: {
     color: Colors.paper,
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
   },
   // Letterpress rule-line inputs; the multiline description stays a
@@ -347,6 +347,7 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
     paddingHorizontal: 2,
     paddingVertical: 11,
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.ink,
   },
@@ -383,6 +384,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   continueBtnDisabled: { backgroundColor: Colors.border },
-  continueBtnText: { color: Colors.paper, fontSize: 15.5, fontWeight: "700" },
+  continueBtnText: { color: Colors.paper, fontSize: 15.5, fontFamily: Fonts.sansBold },
   continueBtnTextDisabled: { color: Colors.faint },
 });

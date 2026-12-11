@@ -24,7 +24,7 @@ import {
 } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import type { PromptCategory } from "@/constants/prompts";
-import { AndroidInputFix, Colors, Type } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts, Type } from "@/constants/theme";
 import { ScreenContainer } from "./ScreenContainer";
 import { hitSlopTo44 } from "@/lib/responsive";
 
@@ -385,6 +385,7 @@ export function PromptsIntake({
 
 const styles = StyleSheet.create({
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 16,
     color: Colors.body,
     lineHeight: 24,
@@ -417,7 +418,7 @@ const styles = StyleSheet.create({
   },
   promptBadgeText: {
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: 0.5,
   },
@@ -427,7 +428,7 @@ const styles = StyleSheet.create({
     gap: 18,
     paddingLeft: 12,
   },
-  filledAnswer: { fontSize: 16, color: Colors.ink, lineHeight: 22, fontWeight: "500" },
+  filledAnswer: { fontSize: 16, color: Colors.ink, lineHeight: 22, fontFamily: Fonts.sansMedium },
 
   // Empty slot
   emptySlot: {
@@ -450,7 +451,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyText: { flex: 1, fontSize: 16, fontWeight: "700", color: Colors.ink },
+  emptyText: { flex: 1, fontSize: 16, fontFamily: Fonts.sansBold, color: Colors.ink },
 
   addAnother: {
     flexDirection: "row",
@@ -459,13 +460,13 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 12,
   },
-  addAnotherText: { fontSize: 14, fontWeight: "600", color: Colors.body },
+  addAnotherText: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.body },
 
   progress: {
     marginTop: 8,
     fontSize: 14,
     color: Colors.faint,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     textAlign: "center",
   },
 
@@ -501,7 +502,7 @@ const styles = StyleSheet.create({
     height: 48,
     fontSize: 16,
     color: Colors.ink,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     paddingVertical: 0,
     ...AndroidInputFix,
   },
@@ -509,7 +510,7 @@ const styles = StyleSheet.create({
   category: { marginBottom: 24 },
   categoryTitle: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 1,
     marginBottom: 8,
@@ -524,12 +525,12 @@ const styles = StyleSheet.create({
   },
   promptRowText: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: 0.3,
     flex: 1,
   },
-  noResults: { fontSize: 15, color: Colors.muted, textAlign: "center", marginTop: 24 },
+  noResults: { fontFamily: Fonts.sans, fontSize: 15, color: Colors.muted, textAlign: "center", marginTop: 24 },
 
   // Answer editor
   editorSafe: { flex: 1, backgroundColor: Colors.paper },
@@ -551,14 +552,14 @@ const styles = StyleSheet.create({
   },
   editorBadgeText: {
     fontSize: 13,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: 0.5,
   },
   editorInput: {
     fontSize: 22,
     color: Colors.ink,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     lineHeight: 30,
     minHeight: 140,
     textAlignVertical: "top",
@@ -572,11 +573,11 @@ const styles = StyleSheet.create({
   changePromptBtn: { paddingVertical: 4 },
   changePromptText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     textDecorationLine: "underline",
   },
-  charCount: { fontSize: 13, color: Colors.faint, fontWeight: "500" },
+  charCount: { fontSize: 13, color: Colors.faint, fontFamily: Fonts.sansMedium },
   editorFooter: { paddingHorizontal: 28, paddingBottom: 16, paddingTop: 8 },
   // Matches the pill shape (radius = height/2) every other CTA in the
   // sign-up flow uses — this one was squared off (radius 16) before.
@@ -588,5 +589,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   saveBtnDisabled: { opacity: 0.3 },
-  saveBtnText: { color: Colors.paper, fontSize: 16, fontWeight: "700" },
+  saveBtnText: { color: Colors.paper, fontSize: 16, fontFamily: Fonts.sansBold },
 });

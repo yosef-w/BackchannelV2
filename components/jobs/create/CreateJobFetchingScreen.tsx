@@ -12,7 +12,7 @@ import { WebView } from "react-native-webview";
 import { CreateJobStepHeader } from "./CreateJobStepHeader";
 import { JobPreviewCard, type JobPreviewFields } from "./JobPreviewCard";
 import { hitSlopTo44 } from "@/lib/responsive";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 // iPadOS's WKWebView requests desktop-class sites by default (its default
 // user agent identifies as macOS Safari on iPad), which can hand the
@@ -420,14 +420,14 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 14,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     textAlign: "center",
     lineHeight: 20,
   },
   statusTextDone: {
     fontSize: 14,
     color: Colors.ink,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     textAlign: "center",
   },
   rawLinkRow: {
@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
   },
   rawLinkText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
   footer: {
@@ -457,7 +457,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  continueBtnText: { color: Colors.paper, fontSize: 15.5, fontWeight: "700" },
+  continueBtnText: { color: Colors.paper, fontSize: 15.5, fontFamily: Fonts.sansBold },
   skipBtn: {
     paddingVertical: 14,
     alignItems: "center",
@@ -465,7 +465,7 @@ const styles = StyleSheet.create({
   // Quiet link — the house secondary voice (no underline).
   skipBtnText: {
     fontSize: 13.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
   hiddenWebview: {
@@ -509,7 +509,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     color: Colors.body,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   rawViewNavGroup: { flexDirection: "row", alignItems: "center" },
 });

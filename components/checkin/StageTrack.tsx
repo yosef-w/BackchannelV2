@@ -22,7 +22,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { FontScale, hitSlopTo44 } from "@/lib/responsive";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface StageTrackProps {
   /** Pipeline stages in order (terminal value excluded — see terminalLabel). */
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 9.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     textAlign: "center",
     lineHeight: 12,
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
   },
   labelActive: {
     color: Colors.ink,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
   },
   labelMuted: {
     color: Colors.faint,
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   },
   terminalText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
     textDecorationLine: "underline",
   },

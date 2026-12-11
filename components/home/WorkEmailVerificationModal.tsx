@@ -438,6 +438,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   verifiedBeatSub: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     textAlign: "center",
@@ -449,6 +450,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   emailVerifSubtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.body,
     textAlign: "center",
@@ -456,7 +458,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   emailVerifAddress: {
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   emailVerifSpamHint: {
@@ -472,7 +474,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12.5,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     lineHeight: 17,
   },
   emailVerifInfoBox: {
@@ -484,6 +486,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   emailVerifInfoText: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     lineHeight: 20,
@@ -502,7 +505,7 @@ const styles = StyleSheet.create({
   emailVerifPrimaryBtnText: {
     color: Colors.paper,
     fontSize: 17,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   emailVerifSecondaryBtn: {
     height: 56,
@@ -512,16 +515,17 @@ const styles = StyleSheet.create({
   emailVerifSecondaryBtnText: {
     color: Colors.ink,
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   emailVerifStatusText: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     textAlign: "center",
     marginTop: 4,
     marginBottom: 4,
   },
   emailVerifStatusError: { color: Colors.danger },
-  emailVerifStatusSuccess: { color: Colors.ink, fontWeight: "600" },
+  emailVerifStatusSuccess: { color: Colors.ink, fontFamily: Fonts.sansSemiBold },
   emailVerifStatusInfo: { color: Colors.body },
   emailVerifTesterBtn: {
     height: 44,
@@ -532,7 +536,7 @@ const styles = StyleSheet.create({
   emailVerifTesterBtnText: {
     color: Colors.muted,
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
@@ -543,7 +547,7 @@ const styles = StyleSheet.create({
   emailVerifEditLink: {
     color: Colors.body,
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     textAlign: "center",
     marginTop: 6,
     marginBottom: 6,
@@ -555,7 +559,7 @@ const styles = StyleSheet.create({
   },
   emailVerifEditLabel: {
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.body,
     letterSpacing: 0.6,
     textTransform: "uppercase",
@@ -564,7 +568,7 @@ const styles = StyleSheet.create({
   emailVerifEditInput: {
     width: "100%",
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.ink,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -590,7 +594,7 @@ const styles = StyleSheet.create({
   emailVerifEditCancelText: {
     color: Colors.body,
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   emailVerifEditSave: {
     flex: 1,
@@ -603,6 +607,6 @@ const styles = StyleSheet.create({
   emailVerifEditSaveText: {
     color: Colors.paper,
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
 });

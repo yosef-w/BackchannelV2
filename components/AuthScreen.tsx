@@ -1066,7 +1066,7 @@ const styles = StyleSheet.create({
   inputGroup: {},
   label: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
     marginBottom: 8,
     marginLeft: 4,
@@ -1100,6 +1100,7 @@ const styles = StyleSheet.create({
     color: Colors.muted,
   },
   consentText: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 17,
     color: Colors.muted,
@@ -1108,7 +1109,7 @@ const styles = StyleSheet.create({
   },
   consentLink: {
     color: Colors.ink,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     textDecorationLine: "underline",
   },
   // The "you are here" affordance the PM flagged as missing — rendered by
@@ -1136,7 +1137,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     color: Colors.ink,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   forgotBtn: {
     alignSelf: "flex-end",
@@ -1148,7 +1149,7 @@ const styles = StyleSheet.create({
   forgotText: {
     fontSize: 14,
     color: Colors.body,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   submitButton: {
     backgroundColor: Colors.ink,
@@ -1166,7 +1167,7 @@ const styles = StyleSheet.create({
   submitButtonText: {
     color: Colors.paper,
     fontSize: 18,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   // "Sign up/in with email" — third pill on the method picker. Same
   // 50pt pill as the SSO buttons (they read as three equal options), with
@@ -1185,7 +1186,7 @@ const styles = StyleSheet.create({
   },
   emailButtonText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   modalOverlay: {
@@ -1224,7 +1225,7 @@ const styles = StyleSheet.create({
   modalSpamHint: {
     fontSize: 12.5,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     textAlign: "center",
     lineHeight: 17,
     marginBottom: 24,
@@ -1256,7 +1257,7 @@ const styles = StyleSheet.create({
   modalButtonText: {
     color: Colors.paper,
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   modalCancelBtn: {
     marginTop: 16,
@@ -1266,14 +1267,14 @@ const styles = StyleSheet.create({
   modalCancelText: {
     fontSize: 15,
     color: Colors.body,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   successPopWrap: {
     alignSelf: "center",
     marginBottom: 10,
   },
   emailHighlight: {
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
 });

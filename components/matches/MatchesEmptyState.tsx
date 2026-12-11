@@ -1,7 +1,7 @@
 import { Handshake } from "@/components/ui/icons";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface MatchesEmptyStateProps {
   userType: "applicant" | "sponsor";
@@ -56,8 +56,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 16,
   },
-  title: { fontSize: 17, fontWeight: "800", color: Colors.ink, marginBottom: 6 },
+  title: { fontSize: 17, fontFamily: Fonts.sansBold, color: Colors.ink, marginBottom: 6 },
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     textAlign: "center",
@@ -73,5 +74,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  actionText: { color: Colors.paper, fontSize: 14, fontWeight: "700" },
+  actionText: { color: Colors.paper, fontSize: 14, fontFamily: Fonts.sansBold },
 });

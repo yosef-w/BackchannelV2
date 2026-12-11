@@ -12,7 +12,7 @@ import {
     type StyleProp,
     type TextStyle,
 } from "react-native";
-import { AndroidInputFix, Colors } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts } from "@/constants/theme";
 import {
     AUTOCOMPLETE_RADIUS,
     autocompleteDropdownShell,
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   input: {
     width: "100%",
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.ink,
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
   },
   suggestionText: {
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.ink,
     flex: 1,
   },

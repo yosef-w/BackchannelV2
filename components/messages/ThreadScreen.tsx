@@ -476,7 +476,7 @@ if (!conversation) {
         >
           <MessageCircle color={Colors.faint} size={28} strokeWidth={2} />
         </View>
-        <Text style={{ fontSize: 14, fontWeight: "600", color: Colors.faint }}>
+        <Text style={{ fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.faint }}>
           Loading conversation…
         </Text>
       </View>
@@ -492,7 +492,7 @@ if (!conversation) {
         padding: 20,
       }}
     >
-      <Text style={{ fontSize: 16, color: Colors.body }}>
+      <Text style={{ fontFamily: Fonts.sans, fontSize: 16, color: Colors.body }}>
         Conversation not found
       </Text>
       <TouchableOpacity
@@ -514,7 +514,7 @@ if (!conversation) {
             fontSize: 15.5,
           }}
         >
-          Back to Messages
+          Back to messages
         </Text>
       </TouchableOpacity>
     </View>
@@ -528,13 +528,12 @@ return (
         <TouchableOpacity
           onPress={() => handleConversationSelect(null)}
           style={styles.backButton}
-          // backButton is ~40x40 (24 icon + 8 padding each side) — bump to
-          // Apple's 44pt minimum.
+          // backButton is 40x40 — bump to Apple's 44pt minimum.
           hitSlop={hitSlopTo44(40, 40)}
           accessibilityRole="button"
           accessibilityLabel="Back to messages"
         >
-          <ArrowLeft color={Colors.ink} size={24} />
+          <ArrowLeft color={Colors.ink} size={20} />
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.headerIdentity}
@@ -629,9 +628,9 @@ return (
                       // ~36pt tall, variable (text-driven) width — pad the
                       // vertical axis to 44 and leave width alone rather
                       // than guessing a fixed target.
-                      hitSlop={hitSlopTo44(999, 36)}
+                      hitSlop={hitSlopTo44(999, 38)}
                     >
-                      <UserCheck color={Colors.ink} size={20} />
+                      <UserCheck color={Colors.ink} size={17} />
                       <Text style={styles.headerReferText}>Refer</Text>
                     </TouchableOpacity>
                   );
@@ -641,8 +640,8 @@ return (
                 style={styles.headerMoreBtn}
                 onPress={() => setShowUnmatchMenu(true)}
                 activeOpacity={0.7}
-                // headerMoreBtn is 36x36.
-                hitSlop={hitSlopTo44(36, 36)}
+                // headerMoreBtn is 38x38.
+                hitSlop={hitSlopTo44(38, 38)}
                 accessibilityRole="button"
                 accessibilityLabel="Conversation options"
               >
@@ -705,31 +704,32 @@ return (
       >
         {messagesLoading ? (
           <View style={{ padding: 40, alignItems: "center" }}>
-            <Text style={{ color: Colors.muted, fontSize: 15 }}>
+            <Text style={{ color: Colors.muted, fontFamily: Fonts.sans, fontSize: 15 }}>
               Loading messages...
             </Text>
           </View>
         ) : messagesError ? (
           <View style={{ padding: 40, alignItems: "center" }}>
             <Text
-              style={{ color: Colors.danger, fontSize: 15, marginBottom: 8 }}
+              style={{ color: Colors.danger, fontFamily: Fonts.sans, fontSize: 15, marginBottom: 8 }}
             >
               Failed to load messages
             </Text>
             <Text
-              style={{ color: Colors.muted, fontSize: 13, textAlign: "center" }}
+              style={{ color: Colors.muted, fontFamily: Fonts.sans, fontSize: 13, textAlign: "center" }}
             >
               {messagesError}
             </Text>
           </View>
         ) : messages.length === 0 ? (
           <View style={{ padding: 28, alignItems: "center" }}>
-            <Text style={{ color: Colors.muted, fontSize: 15 }}>
+            <Text style={{ color: Colors.muted, fontFamily: Fonts.sans, fontSize: 15 }}>
               No messages yet
             </Text>
             <Text
               style={{
                 color: Colors.faint,
+                fontFamily: Fonts.sans,
                 fontSize: 13,
                 marginTop: 8,
                 marginBottom: 20,
@@ -941,10 +941,11 @@ return (
             />
           )}
           <View style={styles.inputArea}>
+          <View style={styles.composer}>
           <TextInput
             value={messageText}
             onChangeText={setMessageText}
-            placeholder="Write a message..."
+            placeholder="Write a message…"
             placeholderTextColor={Colors.muted}
             style={styles.textInput}
             multiline
@@ -979,6 +980,7 @@ return (
           >
             <Send color={Colors.paper} size={18} strokeWidth={2.5} />
           </TouchableOpacity>
+          </View>
           </View>
         </View>
       )}

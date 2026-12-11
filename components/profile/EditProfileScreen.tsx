@@ -33,7 +33,7 @@ import { PlacesAutocomplete } from "../ui/PlacesAutocomplete";
 import { EditorScreen } from "./EditorScreen";
 import { SaveStatusPill } from "./SaveStatusPill";
 import { useAutosaveStatus } from "./useAutosaveStatus";
-import { AndroidInputFix, Colors } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
 
 interface Props {
@@ -144,7 +144,7 @@ export function EditProfileScreen({
     <EditorScreen
       visible={visible}
       onClose={onClose}
-      title="Edit Profile"
+      title="Edit profile"
       headerRight={<SaveStatusPill status={status} />}
     >
       {personalMissingCount > 0 && (
@@ -215,7 +215,7 @@ export function EditProfileScreen({
       <LockedField
         label="EMAIL"
         value={email}
-        note="The email you log in with. Change it from Privacy & Security."
+        note="The email you log in with. Change it from Privacy & security."
       />
 
       {userType === "sponsor" && (
@@ -485,13 +485,13 @@ function LockedField({
 
 const styles = StyleSheet.create({
   progressContainer: { marginBottom: 24 },
-  progressText: { fontSize: 12, color: Colors.muted, marginBottom: 8, lineHeight: 17 },
+  progressText: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.muted, marginBottom: 8, lineHeight: 17 },
   // Hairline, matching the site's .nav-bar/.sec-bar 2px progress language.
   progressBar: { height: 2, backgroundColor: Colors.border, borderRadius: 1, overflow: "hidden" },
   progressFill: { height: "100%", backgroundColor: Colors.ink, borderRadius: 2 },
   groupLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -499,8 +499,8 @@ const styles = StyleSheet.create({
   },
   field: { marginBottom: 20 },
   fieldLabelRow: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 8 },
-  fieldLabel: { fontSize: 12, fontWeight: "800", color: Colors.muted, letterSpacing: 0.6 },
-  requiredStar: { fontSize: 13, color: Colors.danger, fontWeight: "700" },
+  fieldLabel: { fontSize: 12, fontFamily: Fonts.sansBold, color: Colors.muted, letterSpacing: 0.6 },
+  requiredStar: { fontSize: 13, color: Colors.danger, fontFamily: Fonts.sansBold },
   input: {
     backgroundColor: Colors.offWhite,
     borderRadius: 12,
@@ -508,6 +508,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.ink,
   },
@@ -535,8 +536,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     opacity: 0.6,
   },
-  lockedText: { fontSize: 15, color: Colors.ink },
-  note: { fontSize: 12, color: Colors.muted, marginTop: 4, fontStyle: "italic" },
+  lockedText: { fontFamily: Fonts.sans, fontSize: 15, color: Colors.ink },
+  note: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.muted, marginTop: 4, fontStyle: "italic" },
   tagsContainer: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
   tag: {
     flexDirection: "row",
@@ -547,7 +548,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  tagText: { fontSize: 13, fontWeight: "600", color: Colors.ink },
+  tagText: { fontSize: 13, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
   addTagRow: { flexDirection: "row", gap: 8 },
   tagInput: {
     flex: 1,
@@ -557,6 +558,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     paddingHorizontal: 14,
     paddingVertical: 10,
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.ink,
   },
@@ -579,5 +581,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   checkboxOn: { backgroundColor: Colors.ink, borderColor: Colors.ink },
-  checkboxLabel: { fontSize: 14, fontWeight: "600", color: Colors.ink },
+  checkboxLabel: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
 });

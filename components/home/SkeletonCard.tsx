@@ -17,27 +17,16 @@
 // A soft light sweeps across every block in step; Reduce Motion gets
 // static blocks.
 
-import React, { useEffect, useState } from "react";
-import {
-  Platform,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
-import Animated, {
-  Easing,
-  type SharedValue,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import React, { useState } from "react";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Colors, Spacing } from "@/constants/theme";
 import { shouldStackForFontScale } from "@/lib/responsive";
+import {
+  SHIMMER_ON_CARD as ON_CARD,
+  ShimmerBlock,
+  type ShimmerProgress,
+  useShimmer,
+} from "@/components/ui/Shimmer";
 import { QUIET_FILL } from "./sponsor/Eyebrow";
 import {
   FLOATING_NAV_CLEARANCE,
@@ -50,54 +39,28 @@ import {
 } from "./sponsor/stageLayout";
 
 const BASE = QUIET_FILL;
-/** Stubs drawn ON a card read lighter than the card itself. */
-const ON_CARD = "rgba(255,255,255,0.7)";
-const SWEEP_MS = 1400;
 /** JobBriefCard's "your way in" row as it usually measures: 14pt top pad
  * + eyebrow, title and one detail line (the real card measures it; this is
  * the common case, so the card lands within a few points). */
 const WAY_IN_HEIGHT = 70;
 
-/** One placeholder block with the travelling light. */
+/** The Home blocks sit on the deck's quiet fill. */
 function Block({
   progress,
   style,
   onCard = false,
 }: {
-  progress: SharedValue<number> | null;
-  style?: StyleProp<ViewStyle>;
+  progress: ShimmerProgress;
+  style?: React.ComponentProps<typeof ShimmerBlock>["style"];
   onCard?: boolean;
 }) {
-  const [w, setW] = useState(0);
-  const band = Math.max(80, w * 0.5);
-  const sweep = useAnimatedStyle(() => ({
-    transform: [{ translateX: -band + (progress?.value ?? 0) * (w + band) }],
-  }));
   return (
-    <View
-      style={[styles.block, { backgroundColor: onCard ? ON_CARD : BASE }, style]}
-      onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}
-    >
-      {progress && w > 0 ? (
-        <Animated.View style={[styles.band, { width: band }, sweep]}>
-          <Svg width={band} height="100%" preserveAspectRatio="none">
-            <Defs>
-              <LinearGradient id="skeletonSweep" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0} />
-                <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={0.6} />
-                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width={band} height="100%" fill="url(#skeletonSweep)" />
-          </Svg>
-        </Animated.View>
-      ) : null}
-    </View>
+    <ShimmerBlock progress={progress} style={style} onCard={onCard} color={onCard ? undefined : BASE} />
   );
 }
 
 /** Two rows of two cells, like the real stat grids. */
-function GridStub({ progress }: { progress: SharedValue<number> | null }) {
+function GridStub({ progress }: { progress: ShimmerProgress }) {
   return (
     <View style={styles.gridRows}>
       {[0, 1].map((r) => (
@@ -119,17 +82,7 @@ interface SkeletonCardProps {
 }
 
 export function SkeletonCard({ variant }: SkeletonCardProps) {
-  const reduceMotion = useReducedMotion();
-  const progress = useSharedValue(0);
-  useEffect(() => {
-    if (reduceMotion) return;
-    progress.value = withRepeat(
-      withTiming(1, { duration: SWEEP_MS, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      false,
-    );
-  }, [progress, reduceMotion]);
-  const p = reduceMotion ? null : progress;
+  const p = useShimmer();
 
   // Same stage math as the real cards.
   const { height: windowHeight, fontScale } = useWindowDimensions();
@@ -216,7 +169,6 @@ const styles = StyleSheet.create({
   // then the card's own 16pt gutters and 8pt top (heroWrap).
   root: { flex: 1, marginHorizontal: -Spacing.xxl },
   heroWrap: { paddingHorizontal: 16, paddingTop: 8 },
-  block: { overflow: "hidden", borderRadius: 6 },
   band: {
     backgroundColor: Colors.surface,
     paddingHorizontal: 20,

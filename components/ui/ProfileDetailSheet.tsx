@@ -43,7 +43,7 @@ import { BlurView } from "expo-blur";
 import { DismissibleSheet, SheetScrollView } from "./DismissibleSheet";
 import { ReportUserSheet } from "./ReportUserSheet";
 import { useToastStore } from "@/stores/useToastStore";
-import { Colors, Radii } from "@/constants/theme";
+import { Colors, Fonts, Radii } from "@/constants/theme";
 import { sheetMaxHeight } from "@/lib/responsive";
 
 export interface ProfileDetailSheetProps {
@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  capPillText: { fontSize: 11, fontWeight: "700", color: Colors.body },
+  capPillText: { fontSize: 11, fontFamily: Fonts.sansBold, color: Colors.body },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   // Light chips — chips are information, not the star; black is reserved
   // for display type and the CTA pill.
@@ -526,7 +526,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  darkChipText: { fontSize: 12, fontWeight: "700", color: Colors.ink },
+  darkChipText: { fontSize: 12, fontFamily: Fonts.sansBold, color: Colors.ink },
   // Flat blocks between hairlines, not tinted inset boxes.
   insightCard: {
     borderTopWidth: 1,
@@ -535,7 +535,7 @@ const styles = StyleSheet.create({
   },
   insightQ: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     marginBottom: 6,
@@ -543,14 +543,14 @@ const styles = StyleSheet.create({
   },
   insightA: {
     fontSize: 14,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.ink,
     lineHeight: 20,
   },
   fallbackText: {
     fontSize: 13,
     color: Colors.body,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     lineHeight: 19,
   },
 });

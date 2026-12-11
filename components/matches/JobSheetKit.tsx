@@ -956,7 +956,7 @@ const g = StyleSheet.create({
   // 12px floor per the section-header accessibility feedback.
   sectionTitle: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: FAINT,
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -997,7 +997,7 @@ const g = StyleSheet.create({
   },
   heroSub: {
     fontSize: 13.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: SUB,
     lineHeight: 19,
     marginTop: 5,
@@ -1009,7 +1009,7 @@ const g = StyleSheet.create({
   },
   heroFact: {
     fontSize: 12.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.muted,
     marginTop: 3,
   },
@@ -1028,7 +1028,7 @@ const g = StyleSheet.create({
   },
   sourceRowText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: SUB,
   },
   personAvatar: {
@@ -1068,7 +1068,7 @@ const g = StyleSheet.create({
     minWidth: 106,
     flexShrink: 0,
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1,
     color: FAINT,
     paddingTop: 2,
@@ -1107,7 +1107,7 @@ const g = StyleSheet.create({
   },
   hostRole: {
     fontSize: 12.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: SUB,
     marginTop: 2,
   },
@@ -1140,17 +1140,17 @@ const g = StyleSheet.create({
   },
   ticketLabel: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.2,
     color: FAINT,
     marginBottom: 2,
   },
   ticketTitle: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
-  ticketCompany: { fontSize: 12.5, fontWeight: "500", color: SUB, marginTop: 1 },
+  ticketCompany: { fontSize: 12.5, fontFamily: Fonts.sansMedium, color: SUB, marginTop: 1 },
 
   // ── Timeline ──────────────────────────────────────────────────────
   tlRow: { flexDirection: "row", minHeight: 44 },
@@ -1206,7 +1206,7 @@ const g = StyleSheet.create({
     color: Colors.ink,
     flexShrink: 1,
   },
-  tlSub: { fontSize: 12, fontWeight: "500", color: FAINT, marginLeft: 8 },
+  tlSub: { fontSize: 12, fontFamily: Fonts.sansMedium, color: FAINT, marginLeft: 8 },
 
   // ── Empty seat ────────────────────────────────────────────────────
   emptySeat: {
@@ -1241,7 +1241,7 @@ const g = StyleSheet.create({
   },
   emptySeatBody: {
     fontSize: 13,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: SUB,
     marginTop: 4,
     textAlign: "center",
@@ -1256,7 +1256,7 @@ const g = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  skillChipText: { fontSize: 12.5, fontWeight: "600", color: SUB },
+  skillChipText: { fontSize: 12.5, fontFamily: Fonts.sansSemiBold, color: SUB },
   skillMore: {
     borderWidth: 1,
     borderStyle: "dashed",
@@ -1265,7 +1265,7 @@ const g = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  skillMoreText: { fontSize: 12.5, fontWeight: "700", color: Colors.muted },
+  skillMoreText: { fontSize: 12.5, fontFamily: Fonts.sansBold, color: Colors.muted },
 
   // ── CTA / footer ──────────────────────────────────────────────────
   pillBtn: {
@@ -1316,18 +1316,18 @@ const g = StyleSheet.create({
   footerTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   footerTitle: {
     fontSize: 14,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     flexShrink: 1,
   },
-  footerSub: { fontSize: 12, fontWeight: "500", color: SUB, marginTop: 2 },
+  footerSub: { fontSize: 12, fontFamily: Fonts.sansMedium, color: SUB, marginTop: 2 },
   quietAction: {
     alignItems: "center",
     justifyContent: "center",
     marginTop: 12,
     paddingVertical: 6,
   },
-  quietActionText: { fontSize: 14, fontWeight: "600", color: Colors.muted },
+  quietActionText: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.muted },
   skelBar: {
     height: 12,
     borderRadius: 6,
@@ -1361,12 +1361,12 @@ const g = StyleSheet.create({
   },
   selectTitle: {
     fontSize: 15,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   selectDescription: {
     fontSize: 12,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: SUB,
     marginTop: 2,
     lineHeight: 17,
@@ -1398,14 +1398,14 @@ const g = StyleSheet.create({
     // mid-word inside a fixed box.
     minWidth: 86,
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: FAINT,
     letterSpacing: 0.8,
   },
   packetValue: {
     flex: 1,
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   packetCopyAll: {
@@ -1422,7 +1422,7 @@ const g = StyleSheet.create({
   },
   packetCopyAllText: {
     fontSize: 13,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
 });
@@ -1442,7 +1442,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  bodyText: { fontSize: 14, color: Colors.body, lineHeight: 22 },
+  bodyText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.body, lineHeight: 22 },
   // Zero-height + clipped: lays out (so onTextLayout still fires with the
   // real line count) without painting or taking up space.
   measureText: { height: 0, overflow: "hidden" },
@@ -1456,7 +1456,7 @@ const styles = StyleSheet.create({
   },
   readMoreText: {
     fontSize: 13,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   pulseDot: {

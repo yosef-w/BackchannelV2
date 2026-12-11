@@ -13,7 +13,7 @@
  * matches what Sentry's own ErrorBoundary is designed to do.
  */
 
-import { Colors, Radii, Spacing, Type } from "@/constants/theme";
+import { Colors, Fonts, Radii, Spacing, Type } from "@/constants/theme";
 import { RefreshCw } from "@/components/ui/icons";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     color: Colors.body,
     textAlign: "center",
     lineHeight: 21,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     marginBottom: 28,
   },
   button: {
@@ -79,5 +79,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 28,
   },
-  buttonText: { color: Colors.paper, fontSize: 15, fontWeight: "800" },
+  buttonText: { color: Colors.paper, fontSize: 15, fontFamily: Fonts.sansBold },
 });

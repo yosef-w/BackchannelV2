@@ -42,6 +42,7 @@ export const jobsModalStyles = StyleSheet.create({
   },
   modalMainTitle: { fontFamily: Fonts.serif, fontSize: 24, color: Colors.ink },
   modalSubTitle: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     lineHeight: 20,
@@ -56,7 +57,7 @@ export const jobsModalStyles = StyleSheet.create({
     width: "100%",
   },
   confirmBtnDisabled: { backgroundColor: Colors.border },
-  confirmBtnText: { color: Colors.paper, fontSize: 16, fontWeight: "700" },
+  confirmBtnText: { color: Colors.paper, fontSize: 16, fontFamily: Fonts.sansBold },
   insightsStepRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -65,7 +66,7 @@ export const jobsModalStyles = StyleSheet.create({
   },
   insightsStepLabel: {
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     marginLeft: 4,
   },
