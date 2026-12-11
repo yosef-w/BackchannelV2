@@ -23,7 +23,8 @@ import type { RoleContext } from "./model";
 
 interface RoleChipProps {
   role: RoleContext;
-  /** "Interested" (they liked this role) or "Suggested" (we matched them). */
+  /** "Asked for" (they asked for your referral on this role) or
+   * "Suggested for" (we matched them). Reads straight into the title. */
   label: string;
   onPress?: () => void;
 }
@@ -48,7 +49,7 @@ export function RoleChip({ role, label, onPress }: RoleChipProps) {
       hitSlop={6}
       accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={[
-        label === "Interested" ? "Interested in your role" : "Suggested for your role",
+        label === "Asked for" ? "Asked for your referral on" : "Suggested for your role",
         role.title,
         subline,
       ]
@@ -60,7 +61,7 @@ export function RoleChip({ role, label, onPress }: RoleChipProps) {
       <View style={[StyleSheet.absoluteFill, styles.tint]} />
       <LogoTile logoUrl={role.logoUrl} name={role.company} size={26} borderRadius={13} />
       <Text style={styles.text} numberOfLines={1} maxFontSizeMultiplier={FontScale.control}>
-        <Text style={styles.label}>{label} · </Text>
+        <Text style={styles.label}>{label} </Text>
         {role.title}
       </Text>
       {onPress ? <ChevronDown size={14} color={Colors.paper} strokeWidth={2.4} /> : null}

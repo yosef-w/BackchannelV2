@@ -48,7 +48,7 @@ export function AlreadyLikedOverlay({
           accessibilityRole="button"
           accessibilityLabel="Continue to next card"
         >
-          <Text style={styles.pillText}>CONTINUE →</Text>
+          <Text style={styles.pillText}>Continue</Text>
         </TouchableOpacity>
       </Animated.View>
     </View>
@@ -105,9 +105,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pillText: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 12,
-    letterSpacing: 1.8,
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 15,
     color: Colors.paper,
   },
 });

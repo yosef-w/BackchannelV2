@@ -77,6 +77,12 @@ export const Colors = {
   // 4.5:1 text-on-tint on `goLight`).
   go: "#15803D",
   goLight: "#EAF6EE", // strong-match badge fill
+  // Status dots on the dark Home hero (GlassTag): bright enough to read on
+  // ink, never used for text.
+  goOnInk: "#4ADE80",
+  amberOnInk: "#FBBF24",
+  // "Something's left to do" dot on paper (Home's gate line).
+  pending: "#F59E0B",
   // Achievement glyphs (the Figma's deep laurel red) — decorative only.
   laurel: "#9B1C1C",
 } as const;
