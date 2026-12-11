@@ -3,6 +3,8 @@ import { AppConfigGate } from "@/components/ui/AppConfigGate";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import { PremiumCelebration } from "@/components/cinema/PremiumCelebration";
 import { LaunchDoor } from "@/components/cinema/LaunchDoor";
+import { HiredMomentHost } from "@/components/brand/HiredMoment";
+import { DoorPassageHost } from "@/components/brand/DoorPassage";
 import {
   identifyUser,
   initAnalytics,
@@ -309,6 +311,14 @@ function RootLayout() {
                 RN Modal, so stack position is irrelevant; dormant while
                 PREMIUM_ENABLED is off (the pending flag can't be set). */}
             <PremiumCelebrationHost />
+
+            {/* "You're hired." — the door opens large on ink after an
+                applicant checks in as Hired. RN Modal, like the above. */}
+            <HiredMomentHost />
+
+            {/* Finishing sign-up: the door opens into Home. Covers the
+                onboarding → dashboard swap; clears itself (~2s). */}
+            <DoorPassageHost />
 
             {/* Cold-start brand film: the closed B from the native launch
                 screen swings its door open into the logo. Last child so it

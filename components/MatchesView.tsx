@@ -1,3 +1,4 @@
+import { DoorRefreshControl, DoorRefreshIndicator, useDoorRefresh } from "@/components/brand/DoorRefresh";
 import {
     trackApplicantLikedBack,
     trackMatchMessageTapped,
@@ -34,7 +35,6 @@ import {
 } from "@/components/home/MatchCelebrationModal";
 import {
     Modal,
-    RefreshControl,
     ScrollView,
     StyleSheet,
     Text,
@@ -523,6 +523,7 @@ export function MatchesView({
   // shared root refetches every section; awaiting it keeps the spinner up
   // until the lists actually settle.
   const [refreshing, setRefreshing] = useState(false);
+  const doorRefresh = useDoorRefresh(refreshing);
   const onRefresh = async () => {
     setRefreshing(true);
     try {
@@ -1346,8 +1347,10 @@ export function MatchesView({
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        onScroll={doorRefresh.onScroll}
+        scrollEventThrottle={16}
         refreshControl={
-          <RefreshControl
+          <DoorRefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
             tintColor={Colors.ink}
@@ -1510,6 +1513,7 @@ export function MatchesView({
         )}
         </ScreenContainer>
       </ScrollView>
+      <DoorRefreshIndicator state={doorRefresh} />
 
       {isReferralsTab && (
         <HowItWorksSheet

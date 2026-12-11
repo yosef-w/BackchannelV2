@@ -37,7 +37,12 @@ import {
   SSO_ENABLED,
   TERMS_URL,
 } from "@/constants/config";
-import { Colors, Fonts, Type } from "@/constants/theme";
+import { Colors, Fonts, Glass, Type } from "@/constants/theme";
+import {
+  LOGO_HEADER_CLEARANCE,
+  LOGO_HEADER_TOP,
+  LogoHeader,
+} from "@/components/brand/LogoHeader";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { clearOnboardingRegistered } from "@/utils/onboardingDraft";
@@ -467,6 +472,10 @@ export function AuthScreen({
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
+      {/* The welcome screen's header, at exactly its spot
+          (components/SplashScreen.tsx), so the logo doesn't move between
+          the two. */}
+      <LogoHeader />
       <SafeAreaView style={styles.safeArea}>
         {/* Navigation */}
         <View style={styles.topNav}>
@@ -508,7 +517,7 @@ export function AuthScreen({
                 <Text
                   style={[styles.segText, !isLogin && styles.segTextActive]}
                 >
-                  NEW HERE
+                  New here
                 </Text>
                 {!isLogin && <View style={styles.segUnderline} />}
               </TouchableOpacity>
@@ -521,7 +530,7 @@ export function AuthScreen({
                 hitSlop={hitSlopTo44(100, 28)}
               >
                 <Text style={[styles.segText, isLogin && styles.segTextActive]}>
-                  SIGN IN
+                  Sign in
                 </Text>
                 {isLogin && <View style={styles.segUnderline} />}
               </TouchableOpacity>
@@ -537,14 +546,37 @@ export function AuthScreen({
                 entering={FadeInDown.duration(350)}
                 style={styles.modeContent}
               >
-                <Text style={styles.welcomeEyebrow}>WELCOME BACK</Text>
                 <Text style={styles.titleCompact}>
-                  Good to see <Text style={styles.titleAccent}>you.</Text>
+                  Welcome <Text style={styles.titleAccent}>back.</Text>
                 </Text>
+                <Text style={styles.signInLede}>
+                  Sign in to pick up where you left off.
+                </Text>
+
+                {/* Apple first, the screen's one ink shape (Apple's button
+                    must be black or white); email is the soft option. */}
+                {showSso && (
+                  <>
+                    <SSOButtons
+                      onSuccess={handleSsoSuccess}
+                      onError={(error) =>
+                        showToast(
+                          error.message || "Sign-in failed. Please try again.",
+                          "error",
+                        )
+                      }
+                    />
+                    <View style={styles.divider}>
+                      <View style={styles.dividerLine} />
+                      <Text style={styles.dividerText}>or</Text>
+                      <View style={styles.dividerLine} />
+                    </View>
+                  </>
+                )}
 
                 <View style={styles.form}>
                   <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Email Address</Text>
+                    <Text style={styles.label}>Email</Text>
                     <View style={styles.inputWrapper}>
                       <FocusRing active={focusedField === "email"} />
                       <Mail color={Colors.faint} size={18} style={styles.inputIcon} />
@@ -614,35 +646,25 @@ export function AuthScreen({
                     disabled={loginMutation.isPending}
                     style={[
                       styles.submitButton,
+                      showSso && styles.submitButtonSoft,
                       loginMutation.isPending && { opacity: 0.7 },
                     ]}
                   >
                     {loginMutation.isPending ? (
-                      <ActivityIndicator color={Colors.paper} />
+                      <ActivityIndicator color={showSso ? Colors.ink : Colors.paper} />
                     ) : (
-                      <Text style={styles.submitButtonText}>Sign In</Text>
+                      <Text
+                        style={[
+                          styles.submitButtonText,
+                          showSso && styles.submitButtonTextSoft,
+                        ]}
+                      >
+                        {showSso ? "Sign in with email" : "Sign in"}
+                      </Text>
                     )}
                   </TouchableOpacity>
                 </View>
 
-                {showSso && (
-                  <>
-                    <View style={styles.divider}>
-                      <View style={styles.dividerLine} />
-                      <Text style={styles.dividerText}>OR CONTINUE WITH</Text>
-                      <View style={styles.dividerLine} />
-                    </View>
-                    <SSOButtons
-                      onSuccess={handleSsoSuccess}
-                      onError={(error) =>
-                        showToast(
-                          error.message || "Sign-in failed. Please try again.",
-                          "error",
-                        )
-                      }
-                    />
-                  </>
-                )}
               </Animated.View>
             ) : view === "picker" && showSso ? (
               /* ── New here — the pitch. Tall serif headline, the
@@ -722,12 +744,12 @@ export function AuthScreen({
 
               <View style={styles.form}>
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>First Name</Text>
+                  <Text style={styles.label}>First name</Text>
                   <View style={styles.inputWrapper}>
                     <FocusRing active={focusedField === "firstName"} />
                     <User color={Colors.faint} size={18} style={styles.inputIcon} />
                     <TextInput
-                      placeholder="First Name"
+                      placeholder="First name"
                       placeholderTextColor={Colors.muted}
                       value={firstName}
                       onChangeText={setFirstName}
@@ -742,12 +764,12 @@ export function AuthScreen({
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Last Name</Text>
+                  <Text style={styles.label}>Last name</Text>
                   <View style={styles.inputWrapper}>
                     <FocusRing active={focusedField === "lastName"} />
                     <User color={Colors.faint} size={18} style={styles.inputIcon} />
                     <TextInput
-                      placeholder="Last Name"
+                      placeholder="Last name"
                       placeholderTextColor={Colors.muted}
                       value={lastName}
                       onChangeText={setLastName}
@@ -762,7 +784,7 @@ export function AuthScreen({
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Email Address</Text>
+                  <Text style={styles.label}>Email</Text>
                   <View style={styles.inputWrapper}>
                     <FocusRing active={focusedField === "email"} />
                     <Mail color={Colors.faint} size={18} style={styles.inputIcon} />
@@ -823,7 +845,7 @@ export function AuthScreen({
                   activeOpacity={0.8}
                   style={styles.submitButton}
                 >
-                  <Text style={styles.submitButtonText}>Get Started</Text>
+                  <Text style={styles.submitButtonText}>Get started</Text>
                 </TouchableOpacity>
 
                 <SignupConsentNote />
@@ -846,7 +868,7 @@ export function AuthScreen({
             >
               {!forgotPasswordSent ? (
                 <>
-                  <Text style={styles.modalTitle}>Reset Password</Text>
+                  <Text style={styles.modalTitle}>Reset password</Text>
                   <Text style={styles.modalSubtitle}>
                     Enter your email and we&apos;ll send you a link to reset your
                     password.
@@ -856,7 +878,7 @@ export function AuthScreen({
                     <FocusRing active={focusedField === "forgotEmail"} />
                     <Mail color={Colors.faint} size={18} style={styles.inputIcon} />
                     <TextInput
-                      placeholder="Email Address"
+                      placeholder="Email"
                       placeholderTextColor={Colors.muted}
                       value={forgotPasswordEmail}
                       onChangeText={setForgotPasswordEmail}
@@ -904,7 +926,7 @@ export function AuthScreen({
                       icon={<Mail color={Colors.paper} size={26} />}
                     />
                   </View>
-                  <Text style={styles.modalTitle}>Check Your Email</Text>
+                  <Text style={styles.modalTitle}>Check your email</Text>
                   <Text style={styles.modalSubtitle}>
                     If an account exists for{"\n"}
                     <Text style={styles.emailHighlight}>
@@ -922,7 +944,7 @@ export function AuthScreen({
                     onPress={handleCloseForgotPasswordModal}
                     style={styles.modalButton}
                   >
-                    <Text style={styles.modalButtonText}>Got It</Text>
+                    <Text style={styles.modalButtonText}>Got it</Text>
                   </TouchableOpacity>
                 </>
               )}
@@ -962,9 +984,11 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
+  // Tall enough to clear the logo header; the back arrow lines up with it.
   topNav: {
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: LOGO_HEADER_TOP - 7,
+    minHeight: LOGO_HEADER_CLEARANCE,
   },
   backButton: {
     padding: 8,
@@ -1016,9 +1040,8 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   segText: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 12,
-    letterSpacing: 1.8,
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 15,
     color: Colors.muted,
   },
   segTextActive: {
@@ -1042,12 +1065,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingTop: 0,
     paddingBottom: 60,
-  },
-  welcomeEyebrow: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 10.5,
-    letterSpacing: 2.2,
-    color: Colors.muted,
   },
   titleCompact: {
     fontFamily: Fonts.serif,
@@ -1094,9 +1111,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.border,
   },
   dividerText: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 10,
-    letterSpacing: 1.8,
+    fontFamily: Fonts.sans,
+    fontSize: 14,
     color: Colors.muted,
   },
   consentText: {
@@ -1153,8 +1169,8 @@ const styles = StyleSheet.create({
   },
   submitButton: {
     backgroundColor: Colors.ink,
-    height: 60,
-    borderRadius: 30,
+    height: 54,
+    borderRadius: 27,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 10,
@@ -1166,8 +1182,25 @@ const styles = StyleSheet.create({
   },
   submitButtonText: {
     color: Colors.paper,
-    fontSize: 18,
-    fontFamily: Fonts.sansBold,
+    fontSize: 16,
+    fontFamily: Fonts.sansSemiBold,
+  },
+  // Sign-in by email when Apple/Google sit above it: the soft option.
+  submitButtonSoft: {
+    backgroundColor: Glass.onPaper,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  submitButtonTextSoft: {
+    color: Colors.ink,
+  },
+  signInLede: {
+    fontFamily: Fonts.sans,
+    fontSize: 16,
+    lineHeight: 23,
+    color: Colors.body,
+    marginTop: -12,
+    marginBottom: 22,
   },
   // "Sign up/in with email" — third pill on the method picker. Same
   // 50pt pill as the SSO buttons (they read as three equal options), with

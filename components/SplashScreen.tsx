@@ -23,15 +23,12 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackChannelLogo } from "@/assets/brand/BackChannelLogo";
+import { LOGO_HEADER_SIZE, LOGO_HEADER_TOP } from "@/components/brand/LogoHeader";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Colors, Fonts } from "@/constants/theme";
 import { useLaunchIntro } from "@/lib/launchIntro";
 import { useRouteFocused } from "@/lib/useRouteFocused";
 
-/** Header lockup width (pt). The film's hand-off scales to whatever this measures. */
-const HEADER_LOGO_W = 150;
-/** BackChannelLogo's `size` is its height; the lockup is 5.01407× as wide. */
-const HEADER_LOGO_SIZE = HEADER_LOGO_W / 5.01407;
 
 const RISE = 16;
 const STAGGER_MS = 90;
@@ -104,7 +101,7 @@ export const SplashScreen = ({ onGetStarted, onSignIn, holdsLaunch = false }: Sp
       <StatusBar barStyle="dark-content" />
 
       <View ref={headerRef} onLayout={offerHeader} style={styles.header} collapsable={false}>
-        <BackChannelLogo size={HEADER_LOGO_SIZE} color={Colors.ink} />
+        <BackChannelLogo size={LOGO_HEADER_SIZE} color={Colors.ink} />
       </View>
 
       <View style={styles.body}>
@@ -156,9 +153,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.paper,
   },
+  // Same spot as LogoHeader on the account screens, so the logo stays
+  // put between them; the launch film lands on whatever this measures.
   header: {
     alignSelf: "center",
-    marginTop: 40,
+    marginTop: LOGO_HEADER_TOP,
   },
   body: {
     flex: 1,

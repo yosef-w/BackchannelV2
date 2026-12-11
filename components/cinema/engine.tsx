@@ -185,7 +185,7 @@ export interface CinemaBeat {
   kind: CinemaBeatKind;
 }
 
-function fireBeat(kind: CinemaBeatKind): void {
+export function fireBeat(kind: CinemaBeatKind): void {
   switch (kind) {
     case 'tick':
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});

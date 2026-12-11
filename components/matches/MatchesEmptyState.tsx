@@ -1,4 +1,4 @@
-import { Handshake } from "@/components/ui/icons";
+import { EmptyDoor } from "@/components/brand/DoorPieces";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Colors, Fonts } from "@/constants/theme";
@@ -23,7 +23,7 @@ export function MatchesEmptyState({
   return (
     <View style={styles.container}>
       <View style={styles.iconCircle}>
-        <Handshake size={28} color={Colors.ink} strokeWidth={1.75} />
+        <EmptyDoor size={64} />
       </View>
       <Text style={styles.title}>Nothing here yet</Text>
       <Text style={styles.subtitle}>
@@ -46,14 +46,8 @@ const styles = StyleSheet.create({
     paddingVertical: 56,
     paddingHorizontal: 32,
   },
+  // The sealed B: nothing here yet (components/brand/DoorPieces).
   iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: "center",
-    justifyContent: "center",
     marginBottom: 16,
   },
   title: { fontSize: 17, fontFamily: Fonts.sansBold, color: Colors.ink, marginBottom: 6 },

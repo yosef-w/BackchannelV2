@@ -15,6 +15,7 @@
  * a fresh email from the Sign In screen's "Forgot password?" flow.
  */
 
+import { LOGO_HEADER_CLEARANCE, LogoHeader } from "@/components/brand/LogoHeader";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Lock, X } from "@/components/ui/icons";
 import { BroadcastMoment } from "@/components/cinema/BroadcastMoment";
@@ -130,7 +131,10 @@ export default function ResetPasswordRoute() {
     newPassword.length > 0 && confirmPassword.length > 0 && !submitting;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
+    {/* The welcome screen's logo, at its exact spot. */}
+    <LogoHeader />
+    <SafeAreaView style={styles.flex}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -244,6 +248,7 @@ export default function ResetPasswordRoute() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </View>
   );
 }
 
@@ -251,6 +256,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.paper },
   flex: { flex: 1 },
   scrollContent: {
+    paddingTop: LOGO_HEADER_CLEARANCE,
     flexGrow: 1,
     justifyContent: "center",
   },

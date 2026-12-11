@@ -1,3 +1,4 @@
+import { useBrandMoments } from "@/lib/brandMoments";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert } from "react-native";
@@ -124,6 +125,10 @@ export default function OnboardingScreen() {
     // longer visible. dismissAll() collapses the whole pre-auth stack back
     // to its root first, so nothing from the funnel survives into the
     // authenticated app.
+    // The door passage covers the swap: paper rises over this screen, the
+    // door opens and the camera walks through it into Home
+    // (components/brand/DoorPassage.tsx).
+    useBrandMoments.getState().startPassage();
     if (router.canDismiss()) router.dismissAll();
     router.replace({ pathname: "/dashboard", params: { mode: userType } });
   };
