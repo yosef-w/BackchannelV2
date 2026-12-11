@@ -1,4 +1,3 @@
-import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,7 +12,6 @@ import {
     Edit,
     FileText,
     GraduationCap,
-    Heart,
     ImageIcon,
     Lock,
     LogOut,
@@ -45,7 +43,6 @@ import {
   DUAL_SIDES_ENABLED,
   DUAL_SIDES_PREVIEW,
   PREMIUM_ENABLED,
-  SPONSOR_DECK_V2,
 } from "@/constants/config";
 import { AccountSideCard } from "@/components/sides/AccountSideCard";
 import { switchSide, useSideSwitchStore } from "@/lib/switchSide";
@@ -67,6 +64,7 @@ import {
 } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJobsStore } from "@/stores/useJobsStore";
+import { ProfilePreview } from "@/components/profile/ProfilePreview";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { shareInvite } from "@/lib/invite";
 import { contactSupport } from "@/lib/support";
@@ -96,12 +94,6 @@ import {
 import { EditorScreen } from "./profile/EditorScreen";
 import { ProfileActionSheet } from "./profile/ProfileActionSheet";
 import { PhotoFramingGuide } from "./profile/PhotoFramingGuide";
-import {
-  DecisionPills,
-  SponsorApplicantCard,
-  buildApplicantFacts,
-  buildFitSummary,
-} from "./home/sponsor";
 import { useResumePipeline } from "./profile/useResumePipeline";
 import { EditProfileScreen } from "./profile/EditProfileScreen";
 import { HubRow } from "./profile/HubRow";
@@ -113,12 +105,7 @@ import { ResumeScreen } from "./profile/ResumeScreen";
 import { PromptsIntake } from "./ui/PromptsIntake";
 import { normalizeLocation } from "@/utils/normalizeLocation";
 import { contentColumn, hitSlopTo44 } from "@/lib/responsive";
-import { ApplicantProfileCard } from "./home/ApplicantProfileCard";
 import { cardStyles } from "./home/cardStyles";
-import type {
-    EnrichedApplicantProfile,
-    ProfileDeckCard,
-} from "@/types/profiles";
 import { Colors, Fonts } from "@/constants/theme";
 
 interface ProfileViewProps {
@@ -2393,41 +2380,6 @@ export function ProfileView({ userType }: ProfileViewProps) {
               </View>
     ) : null;
 
-  // ── PREVIEW tab data — the live deck card, fed straight from this
-  // screen's own store-backed state. Same shapes the sponsor deck uses
-  // (ProfileDeckCard + EnrichedApplicantProfile), so the preview is the
-  // real component and can never drift from what sponsors actually see.
-  // Key "me" only needs to match between card and cache.
-  const previewCard: ProfileDeckCard = {
-    id: "me",
-    USER_ID: "me",
-    name,
-    location: profileData.location,
-    skills: expertise,
-    desiredRole: desiredRoles[0] || role || "",
-    bio,
-    prompts: profileInsights,
-    image: profileImage || "",
-    company: "",
-  };
-  const previewCache: Record<string, EnrichedApplicantProfile> = {
-    me: {
-      experiences: professionalExperiences,
-      education: educationEntries,
-      certifications,
-      languages,
-      achievements,
-      prompts: profileInsights,
-      bio,
-      skills: expertise,
-    },
-  };
-
-  // The v2 hero card's inputs, derived from the same preview data. Cheap and
-  // pure (no role → no fit rows), so computed inline like previewCard.
-  const previewFacts = buildApplicantFacts(previewCard, previewCache.me);
-  const previewFit = buildFitSummary(previewFacts, null);
-
   return (
     <ScrollView
       style={styles.container}
@@ -2459,137 +2411,26 @@ export function ProfileView({ userType }: ProfileViewProps) {
       </View>
 
       {profileTab === "preview" ? (
-        /* ── PREVIEW — the live card, exactly as the other side sees it ── */
-        <>
-          <View style={styles.liveBand}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveBandText}>
-              {userType === "applicant"
-                ? "LIVE · EXACTLY AS SPONSORS SEE IT"
-                : "LIVE · HOW APPLICANTS SEE YOU"}
-            </Text>
-          </View>
-          {userType === "applicant" ? (
-            <>
-              {SPONSOR_DECK_V2 ? (
-                <>
-                  {/* Sponsors now see the hero card, so that is what this
-                      previews — the same component, fed from this screen's
-                      own data. No role, so it stands on the applicant
-                      alone, exactly as it does for a sponsor with no
-                      active role. */}
-                  <SponsorApplicantCard
-                    facts={previewFacts}
-                    role={null}
-                    fit={previewFit}
-                    layout="hero"
-                    photoHeight={420}
-                    tail={20}
-                  />
-                  <View style={styles.previewDecision} pointerEvents="none">
-                    <DecisionPills
-                      acceptLabel="Connect"
-                      onPass={() => {}}
-                      onAccept={() => {}}
-                      disabled
-                    />
-                  </View>
-                </>
-              ) : (
-                <>
-                  <ApplicantProfileCard
-                    currentData={previewCard}
-                    fullProfileCache={previewCache}
-                    fullProfileLoading={false}
-                  />
-                  <View style={styles.ghostBar}>
-                    <View style={styles.ghostAct}>
-                      <X color={Colors.faint} size={20} strokeWidth={2} />
-                    </View>
-                    <View style={styles.ghostAct}>
-                      <Heart color={Colors.faint} size={20} strokeWidth={2} />
-                    </View>
-                  </View>
-                </>
-              )}
-              <Text style={styles.previewFootnote}>
-                The buttons are for show. This is your profile exactly as
-                sponsors see it.
-              </Text>
-            </>
-          ) : (
-            /* Sponsors appear on their roles' cards as the Vouch — render
-               that section with their real data. */
-            <>
-              <View style={cardStyles.vouchSection}>
-                <Text style={cardStyles.vouchStatement}>
-                  You put your{" "}
-                  <Text style={cardStyles.vouchStatementEm}>name</Text>
-                  {" on the roles you sponsor."}
-                </Text>
-                <View style={cardStyles.vouchIdRow}>
-                  {profileImage ? (
-                    <Image
-                      source={{ uri: profileImage }}
-                      style={cardStyles.vouchAvatar}
-                      contentFit="cover"
-                    />
-                  ) : (
-                    <View style={cardStyles.vouchAvatarFallback}>
-                      <Text style={cardStyles.vouchAvatarInitial}>
-                        {(name || "?")[0].toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={cardStyles.vouchName} numberOfLines={1}>
-                      {name}
-                    </Text>
-                    {!!(sponsorData.role || sponsorData.company) && (
-                      <Text style={cardStyles.vouchRole} numberOfLines={1}>
-                        {sponsorData.role}
-                        {sponsorData.role && sponsorData.company ? " · " : ""}
-                        {sponsorData.company}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-                {workEmailVerified && (
-                  <View style={cardStyles.vouchChipsRow}>
-                    <View
-                      style={[
-                        cardStyles.vouchChip,
-                        cardStyles.vouchChipFill,
-                      ]}
-                    >
-                      <Check color={Colors.paper} size={10} strokeWidth={3} />
-                      <Text style={cardStyles.vouchChipFillText}>
-                        VERIFIED
-                      </Text>
-                    </View>
-                  </View>
-                )}
-                {profileInsights
-                  .filter((i) => i.question && i.answer)
-                  .map((item) => (
-                    <View key={item.question} style={cardStyles.vouchQuote}>
-                      <Text style={cardStyles.vouchQuoteMark}>“</Text>
-                      <Text style={cardStyles.vouchQuoteText}>
-                        {item.answer}
-                      </Text>
-                      <Text style={cardStyles.kQuoteAttr} numberOfLines={2}>
-                        {item.question.toUpperCase()}
-                      </Text>
-                    </View>
-                  ))}
-              </View>
-              <Text style={styles.previewFootnote}>
-                This vouch appears on every role you sponsor, beneath the job
-                details.
-              </Text>
-            </>
-          )}
-        </>
+        /* ── PREVIEW — you, as the other side's deck shows you ── */
+        <ProfilePreview
+          userType={userType}
+          userId={profileStoreUserId}
+          bleed={PREVIEW_BLEED}
+          name={name}
+          photoUrl={profileImage || ""}
+          location={profileData.location}
+          bio={bio}
+          prompts={profileInsights}
+          skills={expertise}
+          desiredRole={desiredRoles[0] || role || ""}
+          experiences={professionalExperiences}
+          education={educationEntries}
+          certifications={certifications}
+          languages={languages}
+          achievements={achievements}
+          jobTitle={role}
+          company={company}
+        />
       ) : (
         <>
       <ProfileIdentityCard
@@ -2976,6 +2817,10 @@ function EditInsightsModal({
   );
 }
 
+/** The page column's side padding — the Preview cancels it so its card
+ * gets the deck's own 16pt gutters. */
+const PREVIEW_BLEED = 28;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -2986,7 +2831,7 @@ const styles = StyleSheet.create({
     // stretch the segmented control, ledger, HubRows, the outlined Log Out
     // button and the résumé cards to the full ~1024pt window width.
     ...contentColumn,
-    paddingHorizontal: 28,
+    paddingHorizontal: PREVIEW_BLEED,
     paddingTop: 20,
     paddingBottom: 140,
   },
@@ -3030,54 +2875,6 @@ const styles = StyleSheet.create({
   profileLedger: {
     marginTop: 20,
     marginBottom: 24,
-  },
-  // The disabled letterpress capsule under the previewed card.
-  previewDecision: { marginTop: 4, paddingHorizontal: 16, opacity: 0.9 },
-  // ── PREVIEW tab chrome ────────────────────────────────────────────
-  liveBand: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-    marginTop: 18,
-    marginBottom: 4,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.ink,
-  },
-  liveBandText: {
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.6,
-    color: Colors.muted,
-  },
-  ghostBar: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 18,
-    marginTop: 26,
-  },
-  ghostAct: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: Colors.faint,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  previewFootnote: {
-    fontSize: 12.5,
-    fontWeight: "500",
-    color: Colors.muted,
-    textAlign: "center",
-    lineHeight: 18,
-    marginTop: 14,
-    paddingHorizontal: 12,
   },
   blackBtn: {
     flexDirection: "row",

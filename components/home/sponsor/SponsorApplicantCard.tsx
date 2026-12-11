@@ -67,6 +67,10 @@ export interface SponsorApplicantCardProps {
    * the end of every layout — the one report affordance that never
    * collides with the opening (HomeView's floating flag skips "fit"). */
   onReport?: () => void;
+  /** Rendered between the opening and the record — the profile PREVIEW
+   * puts a still copy of the decision controls here, where they sit on the
+   * real screen (just under the card, above the tab bar). */
+  afterOpening?: React.ReactNode;
 }
 
 /** Space reserved under the last section for the floating decision pills. */
@@ -84,6 +88,7 @@ function SponsorApplicantCardImpl({
   onOpenRoleSwitcher,
   onViewProfile,
   onReport,
+  afterOpening,
 }: SponsorApplicantCardProps) {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // connector/fit are framed around the sponsor's role — without one, fall
@@ -173,6 +178,7 @@ function SponsorApplicantCardImpl({
   return (
     <View>
       {opening}
+      {afterOpening}
       {reveal && scrollY ? (
         <RevealOnScroll scrollY={scrollY}>{record}</RevealOnScroll>
       ) : (

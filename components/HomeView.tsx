@@ -42,7 +42,6 @@ import {
     type ProfileDeckCard,
     type PublicProfileUserData,
 } from "@/types/profiles";
-import type { PublicProfileResponse } from "@/lib/api";
 import { Image as ExpoImage } from "expo-image";
 import { useRouter } from "expo-router";
 import {
@@ -112,6 +111,10 @@ import { ReportUserSheet } from "./ui/ReportUserSheet";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { HOME_INTRO_PENDING_KEY, HomeIntro } from "./ui/HomeIntro";
 import { SentNote } from "./home/SentNote";
+import {
+  enrichedFromPublicProfile,
+  sponsorFromPublicProfile,
+} from "./home/sponsor/enrichedProfile";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { QuietAction } from "@/components/matches/JobSheetKit";
 import {
@@ -149,41 +152,6 @@ import {
   type HeldLike,
 } from "@/lib/heldLikes";
 import { Colors, Fonts, Spacing, Type } from "@/constants/theme";
-
-/** Parse a field that may be a JSON-encoded string, a real array, or absent. */
-function parseVariant<T>(v: string | T[] | null | undefined): T[] {
-  if (!v) return [];
-  if (typeof v === "string") {
-    try {
-      return JSON.parse(v) || [];
-    } catch {
-      return [];
-    }
-  }
-  return Array.isArray(v) ? v : [];
-}
-
-/** Like parseVariant for string lists, but also accepts a plain
- * comma-separated string ("Remote, Full-time") — WORK_PREFERENCES has
- * arrived in all three shapes across endpoints. */
-function parseStringList(v: string | string[] | null | undefined): string[] {
-  if (!v) return [];
-  if (Array.isArray(v)) {
-    return v.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean);
-  }
-  // Anything else (an object, a number) has no list to offer. The type says
-  // it can't arrive; a profile row proved otherwise and crashed the feed.
-  if (typeof v !== "string") return [];
-  const trimmed = v.trim();
-  if (trimmed.startsWith("[")) return parseStringList(parseVariant<string>(trimmed));
-  return trimmed.split(",").map((x) => x.trim()).filter(Boolean);
-}
-
-/** A finite number from a loose backend value ("7", "5+", 7), else null. */
-function looseNumber(v: unknown): number | null {
-  const n = typeof v === "number" ? v : typeof v === "string" ? parseFloat(v) : NaN;
-  return Number.isFinite(n) ? n : null;
-}
 
 interface HomeViewProps {
   userType: "applicant" | "sponsor";
@@ -1234,38 +1202,10 @@ export function HomeView({
       setFullProfileLoading(true);
       try {
         const pub = await getPublicProfile(String(userId));
-        const ap: Partial<
-          NonNullable<PublicProfileResponse["applicant_profile"]>
-        > = pub.applicant_profile || {};
+        // One mapping, shared with the Profile tab's Preview.
         setFullProfileCache((prev) => ({
           ...prev,
-          [userId]: {
-            experiences: parseVariant(ap.PROFESSIONAL_EXPERIENCES),
-            education: parseVariant(ap.EDUCATION_ENTRIES),
-            certifications: parseVariant(ap.CERTIFICATIONS),
-            languages: parseVariant(ap.LANGUAGES),
-            achievements: ap.ACHIEVEMENTS || "",
-            prompts: parseVariant(ap.INSIGHTS),
-            bio: pub.BIO || "",
-            skills: parseStringList(ap.SKILLS),
-            // Sponsor deck v2 — optional; most aren't shipped yet and read
-            // as null/[] until they are (the card omits those rows).
-            yearsExperience: looseNumber(ap.YEARS_EXPERIENCE),
-            currentRole: ap.CURRENT_ROLE || null,
-            workPreferences: parseStringList(ap.WORK_PREFERENCES),
-            targetComp:
-              ap.TARGET_COMP_MIN != null || ap.TARGET_COMP_MAX != null
-                ? {
-                    min: looseNumber(ap.TARGET_COMP_MIN),
-                    max: looseNumber(ap.TARGET_COMP_MAX),
-                    currency: ap.TARGET_COMP_CURRENCY || null,
-                  }
-                : null,
-            startAvailability: ap.START_AVAILABILITY || null,
-            level: ap.SENIORITY_LEVEL || null,
-            city: pub.CITY || null,
-            state: pub.STATE || null,
-          },
+          [userId]: enrichedFromPublicProfile(pub),
         }));
       } catch {
         // silent — feature degrades gracefully if backend call fails
@@ -1294,22 +1234,9 @@ export function HomeView({
       if (!userId || sponsorProfileCache[userId]) return;
       try {
         const pub = await getPublicProfile(String(userId));
-        const sp: Partial<
-          NonNullable<PublicProfileResponse["sponsor_profile"]>
-        > = pub.sponsor_profile || {};
         setSponsorProfileCache((prev) => ({
           ...prev,
-          [userId]: {
-            bio: pub.BIO || "",
-            insights: parseVariant(sp.INSIGHTS),
-            companiesCanReferTo: parseVariant(sp.COMPANIES_CAN_REFER_TO),
-            // WORK_EMAIL_VERIFIED isn't on the public-profile payload yet —
-            // see BACKEND_CHANGES_NEEDED.md §9. The badge stays hidden until
-            // the backend exposes it; reading both casings defensively.
-            verified:
-              pub.WORK_EMAIL_VERIFIED === true ||
-              sp.WORK_EMAIL_VERIFIED === true,
-          },
+          [userId]: sponsorFromPublicProfile(pub),
         }));
       } catch {
         // silent — the back face degrades to the thin sponsorInfo data

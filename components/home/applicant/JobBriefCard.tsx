@@ -56,6 +56,9 @@ export interface JobBriefCardProps {
    * opening is hidden at the top and fades in on scroll (RevealOnScroll),
    * as on the sponsor's card. */
   scrollY?: SharedValue<number>;
+  /** Rendered between the opening and the short read — the profile
+   * PREVIEW's still copy of the decision controls. */
+  afterOpening?: React.ReactNode;
 }
 
 // ── Disclosure row ────────────────────────────────────────────────────────
@@ -113,6 +116,7 @@ function JobBriefCardImpl({
   stageHeight = null,
   onReport,
   scrollY,
+  afterOpening,
 }: JobBriefCardProps) {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // Same stage math as the sponsor hero: the ink card gets what's left
@@ -288,6 +292,8 @@ function JobBriefCardImpl({
         </View>
 
       </View>
+
+      {afterOpening}
 
       {(() => {
         const read = (
