@@ -25,6 +25,14 @@
 // SKIP: a cold start from a notification tap or a link. The sealed B
 // just fades, since the person came for one specific screen.
 //
+// HAND-OFF to the welcome screen (signed out): instead of lifting away
+// at its resting frame, the film floods white out of the open doorway,
+// turns the logo ink and glides it into the welcome screen's header
+// (components/SplashScreen.tsx publishes that spot through
+// lib/launchIntro.ts). Removing the overlay then reveals the same pixels,
+// and the welcome copy rises in underneath. On the short cut the name
+// draws out beside the B during that glide.
+//
 // Same "quiet money" vocabulary as the other films (cinema/engine.tsx):
 // ink and paper, no glow or light effects. The full cut has two soft
 // haptic ticks (the latch, the name).
@@ -51,6 +59,7 @@ import { Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
+  interpolateColor,
   ReduceMotion,
   runOnJS,
   useAnimatedProps,
@@ -77,6 +86,8 @@ import {
 // shows a seam.
 export const LAUNCH_INK = Colors.ink;
 export const LAUNCH_IVORY = "#F4F1EA";
+/** The welcome screen's background: what floods out of the doorway. */
+export const LAUNCH_PAPER = Colors.paper;
 /** Width (pt) of the closed B on the native splash = app.json imageWidth. */
 export const SPLASH_MARK_WIDTH = 150;
 
@@ -112,15 +123,15 @@ const FULL: Cut = {
 };
 
 const SHORT: Cut = {
-  ms: 900,
+  ms: 950,
   crack: [0, 0.07],
-  door: [0.08, 0.62],
-  push: [0, 0.62],
+  door: [0.07, 0.6],
+  push: [0, 0.6],
   pushScale: 1.04,
   pull: null,
   name: null,
-  exit: [0.58, 1],
-  restAt: 0.58,
+  exit: [0.6, 1],
+  restAt: 0.6,
   beats: [],
 };
 
@@ -128,8 +139,12 @@ const SHORT: Cut = {
 const CRACK = 0.025;
 const SKIP_MS = 280;
 const REDUCED_HOLD_MS = 650;
+/** The hand-off into the welcome screen: flood, recolour, glide. */
+const HANDOFF_MS = 950;
+/** A point inside the open doorway, in mark units: where the light comes from. */
+const DOORWAY = { x: 77, y: 150 };
 /** Longest the overlay can stay, decision wait included. */
-const FAILSAFE_MS = FULL.ms + 2000;
+const FAILSAFE_MS = FULL.ms + HANDOFF_MS + 2000;
 /** The layout is sized for the biggest lean, and only ever scaled down. */
 const LAYOUT_SCALE = FULL.pushScale;
 
@@ -153,6 +168,11 @@ function LaunchDoorFilm({ onDone }: { onDone: () => void }) {
 
   const master = useSharedValue(0);
   const skipFade = useSharedValue(1);
+  /** 0…1 through the hand-off; stays 0 when the film just lifts away. */
+  const hand = useSharedValue(0);
+  /** Hand-off target: lockup centre and width, light origin and reach. */
+  const handoff = useSharedValue({ cx: 0, cy: 0, w: 1, ox: 0, oy: 0, r: 1 });
+  const [lightBar, setLightBar] = useState(true);
   const finishedRef = useRef(false);
 
   const finish = useCallback(() => {
@@ -197,6 +217,66 @@ function LaunchDoorFilm({ onDone }: { onDone: () => void }) {
     );
   }, [master, skipFade, finish]);
 
+  // Where the mark sits at the resting frame (full: in the lockup; short:
+  // alone at centre, leaned in), so the light starts inside its doorway.
+  const restMark = (c: Cut) => {
+    const w = c.pull ? markEndW : SPLASH_MARK_WIDTH * c.pushScale;
+    const left = c.pull ? screenW / 2 - lockupW / 2 : screenW / 2 - w / 2;
+    return { w, left, top: screenH / 2 - (w * aspect) / 2 };
+  };
+
+  const atRest = useCallback(() => {
+    const c = mode === "full" ? FULL : SHORT;
+    const header = useLaunchIntro.getState().welcomeHeader;
+    if (!header) {
+      master.set(
+        withTiming(
+          1,
+          {
+            duration: (1 - c.restAt) * c.ms,
+            easing: Easing.linear,
+            reduceMotion: ReduceMotion.Never,
+          },
+          (fin) => {
+            if (fin) runOnJS(finish)();
+          },
+        ),
+      );
+      return;
+    }
+    const m = restMark(c);
+    const k = m.w / MARK_VIEWBOX.width;
+    const ox = m.left + DOORWAY.x * k;
+    const oy = m.top + DOORWAY.y * k;
+    const r = Math.max(
+      Math.hypot(ox, oy),
+      Math.hypot(screenW - ox, oy),
+      Math.hypot(ox, screenH - oy),
+      Math.hypot(screenW - ox, screenH - oy),
+    );
+    handoff.set({
+      cx: header.x + header.w / 2,
+      cy: header.y + header.h / 2,
+      w: header.w,
+      ox,
+      oy,
+      r,
+    });
+    hand.set(
+      withTiming(
+        1,
+        { duration: HANDOFF_MS, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
+        (fin) => {
+          if (fin) runOnJS(finish)();
+        },
+      ),
+    );
+    // The status bar turns dark once the white has washed past it.
+    setTimeout(() => setLightBar(false), HANDOFF_MS * 0.45);
+    // restMark only reads layout values already in scope.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, master, hand, handoff, finish, screenW, screenH, lockupW, markEndW, aspect]);
+
   // ── Which cut ──
   useEffect(() => {
     let live = true;
@@ -223,7 +303,20 @@ function LaunchDoorFilm({ onDone }: { onDone: () => void }) {
       "worklet";
       if (fin) runOnJS(finish)();
     };
-    if (reduceMotion) {
+    if (!reduceMotion) {
+      // Play to the resting frame, then either hand off or lift away.
+      master.value = withTiming(
+        c.restAt,
+        {
+          duration: c.restAt * c.ms,
+          easing: Easing.linear,
+          reduceMotion: ReduceMotion.Never,
+        },
+        (fin) => {
+          if (fin) runOnJS(atRest)();
+        },
+      );
+    } else {
       master.value = c.restAt;
       master.value = withDelay(
         REDUCED_HOLD_MS,
@@ -237,18 +330,10 @@ function LaunchDoorFilm({ onDone }: { onDone: () => void }) {
           done,
         ),
       );
-    } else {
-      master.value = withTiming(
-        1,
-        {
-          duration: c.ms,
-          easing: Easing.linear,
-          reduceMotion: ReduceMotion.Never,
-        },
-        done,
-      );
     }
     return () => cancelAnimation(master);
+    // atRest is recreated with mode; listing it would restart the clock.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, master, reduceMotion, finish, fadeOut]);
 
   useCinemaHaptics(master, cut.beats);
@@ -265,16 +350,46 @@ function LaunchDoorFilm({ onDone }: { onDone: () => void }) {
   const name = cut.name;
   const exit = cut.exit;
 
+  // Ivory on ink → ink on paper as the light washes past the logo.
+  const tone = () => {
+    "worklet";
+    return settle(win(hand.value, 0.08, 0.75));
+  };
+
   const doorProps = useAnimatedProps(() => {
     const t = master.value;
     const k = CRACK * settle(win(t, crack[0], crack[1]));
-    return { d: doorPath(k + (1 - k) * swing(win(t, door[0], door[1]))) };
+    return {
+      d: doorPath(k + (1 - k) * swing(win(t, door[0], door[1]))),
+      fill: interpolateColor(tone(), [0, 1], [LAUNCH_IVORY, LAUNCH_INK]),
+    };
+  });
+  const wordProps = useAnimatedProps(() => ({
+    fill: interpolateColor(tone(), [0, 1], [LAUNCH_IVORY, LAUNCH_INK]),
+  }));
+
+  const floodStyle = useAnimatedStyle(() => {
+    const f = easeIn(win(hand.value, 0, 0.7));
+    const h = handoff.value;
+    return {
+      left: h.ox - h.r,
+      top: h.oy - h.r,
+      width: h.r * 2,
+      height: h.r * 2,
+      borderRadius: h.r,
+      opacity: f > 0 ? 1 : 0,
+      transform: [{ scale: Math.max(0.001, f * 1.02) }],
+    };
   });
 
   const markStyle = useAnimatedStyle(() => {
     const t = master.value;
     const lean = easeInOut(win(t, push[0], push[1]));
-    const back = pull ? easeInOut(win(t, pull[0], pull[1])) : 0;
+    // The short cut never pulls back on its own; on a hand-off it
+    // assembles the lockup during the glide instead.
+    const back = pull
+      ? easeInOut(win(t, pull[0], pull[1]))
+      : easeInOut(win(hand.value, 0, 0.8));
     const leaned = 1 + (pushScale - 1) * lean; // × splash size
     const shown = leaned + (endScale - leaned) * back;
     return {
@@ -285,20 +400,35 @@ function LaunchDoorFilm({ onDone }: { onDone: () => void }) {
     };
   });
 
+  const nameP = () => {
+    "worklet";
+    return name
+      ? settle(win(master.value, name[0], name[1]))
+      : settle(win(hand.value, 0.35, 1));
+  };
   const wordMaskStyle = useAnimatedStyle(() => {
-    const p = name ? settle(win(master.value, name[0], name[1])) : 0;
+    const p = nameP();
     return { width: wordW * p, opacity: Math.min(1, p * 1.6) };
   });
   const wordInnerStyle = useAnimatedStyle(() => {
-    const p = name ? settle(win(master.value, name[0], name[1])) : 0;
+    const p = nameP();
     return { transform: [{ translateX: (1 - p) * -14 }] };
   });
 
   const stageStyle = useAnimatedStyle(() => {
     const e = easeIn(win(master.value, exit[0], exit[1]));
+    // Hand-off glide: the assembled lockup (centred, lockupW wide) moves
+    // to the welcome header's centre and size.
+    const g = easeInOut(win(hand.value, 0, 0.85));
+    const h = handoff.value;
+    const s = 1 + (h.w / lockupW - 1) * g;
     return {
       opacity: 1 - e,
-      transform: [{ translateY: -10 * e }, { scale: 1 + 0.035 * e }],
+      transform: [
+        { translateX: (h.cx - screenW / 2) * g },
+        { translateY: (h.cy - screenH / 2) * g - 10 * e },
+        { scale: s * (1 + 0.035 * e) },
+      ],
     };
   });
   const overlayStyle = useAnimatedStyle(() => {
@@ -313,8 +443,9 @@ function LaunchDoorFilm({ onDone }: { onDone: () => void }) {
       accessibilityLabel="BackChannel"
       accessibilityHint="Tap to skip the intro"
     >
-      <StatusBar style="light" />
+      <StatusBar style={lightBar ? "light" : "dark"} />
       <Pressable style={StyleSheet.absoluteFill} onPress={fadeOut}>
+        <Animated.View style={[styles.flood, floodStyle]} />
         <Animated.View style={[StyleSheet.absoluteFill, stageStyle]}>
           <Animated.View
             style={[
@@ -355,7 +486,12 @@ function LaunchDoorFilm({ onDone }: { onDone: () => void }) {
                 height={wordH}
                 viewBox={`${WORD_BOX.x} ${WORD_BOX.y} ${WORD_BOX.w} ${WORD_BOX.h}`}
               >
-                <Path d={LOCKUP_WORD} fill={LAUNCH_IVORY} fillRule="evenodd" />
+                <AnimatedPath
+                  animatedProps={wordProps}
+                  d={LOCKUP_WORD}
+                  fill={LAUNCH_IVORY}
+                  fillRule="evenodd"
+                />
               </Svg>
             </Animated.View>
           </Animated.View>
@@ -405,6 +541,10 @@ const styles = StyleSheet.create({
   },
   mark: {
     position: "absolute",
+  },
+  flood: {
+    position: "absolute",
+    backgroundColor: LAUNCH_PAPER,
   },
   wordMask: {
     position: "absolute",

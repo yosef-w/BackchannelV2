@@ -1,24 +1,42 @@
-import React, { useEffect, useState } from 'react';
-import { SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+// The welcome screen: what a signed-out person lands on.
+//
+// Redesigned 2026-12-11 to continue the launch door film instead of
+// starting over after it: on a cold start the film floods white out of
+// the logo's doorway and glides the logo into this screen's header
+// (components/cinema/LaunchDoor.tsx). This screen publishes where its
+// header logo sits (lib/launchIntro.ts → welcomeHeader) so the film can
+// land on exactly those pixels, then the copy and buttons rise in once
+// the film has cleared. The name therefore appears once, as the real
+// logo; the old typed "BackChannel." and the drifting ghost cards are gone.
+//
+// One ink shape on the surface (the main button); sign-in is a quiet link.
+
+import React, { useCallback, useEffect, useRef } from "react";
+import { StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Animated, {
-  cancelAnimation,
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
-  withTiming
-} from 'react-native-reanimated';
-import { useRouteFocused } from '@/lib/useRouteFocused';
-import { useLaunchIntro } from '@/lib/launchIntro';
-import { Colors, Fonts } from '@/constants/theme';
-import { PressableScale } from '@/components/ui/PressableScale';
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BackChannelLogo } from "@/assets/brand/BackChannelLogo";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { Colors, Fonts } from "@/constants/theme";
+import { useLaunchIntro } from "@/lib/launchIntro";
+import { useRouteFocused } from "@/lib/useRouteFocused";
 
-// The site's hero typewriter (index.html): "BackChannel." types itself out
-// with a blinking cursor that fades once typing settles.
-const BRAND_TEXT = 'BackChannel.';
-const TYPE_START_DELAY_MS = 900;
-const TYPE_INTERVAL_MS = 75;
+/** Header lockup width (pt). The film's hand-off scales to whatever this measures. */
+const HEADER_LOGO_W = 150;
+/** BackChannelLogo's `size` is its height; the lockup is 5.01407× as wide. */
+const HEADER_LOGO_SIZE = HEADER_LOGO_W / 5.01407;
+
+const RISE = 16;
+const STAGGER_MS = 90;
+const RISE_MS = 560;
+const settle = Easing.bezier(0.22, 1, 0.36, 1);
 
 interface SplashScreenProps {
   onGetStarted: () => void;
@@ -28,283 +46,107 @@ interface SplashScreenProps {
    * login short of walking the full new-user funnel.
    */
   onSignIn: () => void;
+  /**
+   * True once auth has loaded and this screen is the one the launch will
+   * stay on (signed out). Only then does it offer its header to the film:
+   * a signed-in launch is about to be redirected to Home, and the film
+   * must lift away over that instead.
+   */
+  holdsLaunch?: boolean;
 }
 
-// ── Ghost card layer ────────────────────────────────────────────────────
-// "Living product tease" (Hinge-style): real-looking job cards drift
-// almost imperceptibly behind the headline — showing what the app IS
-// before sign-up without competing with the type. The content is REAL
-// (plausible titles, companies, chips) rather than skeleton bars, but set
-// entirely in muted/faint grays: from a distance it's texture, and only
-// when the eye lands on a card does it resolve into an actual job.
-// Restraint rules: no motion beyond the one slow drift per card, no color
-// darker than Colors.muted, pointerEvents off, and everything stays clear
-// of the headline's center band.
-
-interface GhostCardSpec {
-  top?: number;
-  bottom?: number;
-  left?: number;
-  right?: number;
-  rotate: string;
-  scale: number;
-  driftY: number;
-  driftX: number;
-  durationMs: number;
-  opacity: number;
-  // Content — invented-but-plausible (no real company names on a
-  // marketing surface).
-  monogram: string;
-  title: string;
-  company: string;
-  chips: string[];
-  /** Shown on the most visible card only — the product's differentiator,
-   * whispered: a tiny avatar + "N sponsors inside" row. */
-  sponsorsNote?: string;
+function useRise(on: boolean, index: number) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (!on) return;
+    p.set(withDelay(index * STAGGER_MS, withTiming(1, { duration: RISE_MS, easing: settle })));
+  }, [on, index, p]);
+  return p;
 }
 
-const GHOST_CARDS: GhostCardSpec[] = [
-  // Upper-left, most visible — carries the sponsors note.
-  {
-    top: 90, left: -24, rotate: '-7deg', scale: 1,
-    driftY: -14, driftX: 6, durationMs: 11000, opacity: 0.8,
-    monogram: 'M', title: 'Senior Product Designer',
-    company: 'Meridian Labs · Remote', chips: ['$130–160k', 'Design'],
-    sponsorsNote: '3 sponsors inside',
-  },
-  // Upper-right, peeking off the edge.
-  {
-    top: 170, right: -70, rotate: '5deg', scale: 0.92,
-    driftY: -10, driftX: -8, durationMs: 14000, opacity: 0.65,
-    monogram: 'A', title: 'Backend Engineer',
-    company: 'Atlas Health · NYC', chips: ['Python', '$150k+'],
-  },
-  // (A third, lower-left card was tried and cut — the footer's
-  // whitespace reads better clean, and two cards keep the tease in one
-  // glance-zone at the top.)
-];
+function Rise({ p, children, style }: { p: SharedValue<number>; children: React.ReactNode; style?: object }) {
+  const anim = useAnimatedStyle(() => ({
+    opacity: p.value,
+    transform: [{ translateY: (1 - p.value) * RISE }],
+  }));
+  return <Animated.View style={[style, anim]}>{children}</Animated.View>;
+}
 
-function GhostCard({ spec }: { spec: GhostCardSpec }) {
-  const drift = useSharedValue(0);
-  const appear = useSharedValue(0);
-  // Splash is the root of the pushed-not-replaced funnel, so it stays
-  // mounted under choose-role / intro / onboarding / sign-in. Only drift
-  // while actually on screen — UI-thread only, no haptics, but no reason
-  // to burn battery under four other screens either.
+export const SplashScreen = ({ onGetStarted, onSignIn, holdsLaunch = false }: SplashScreenProps) => {
+  const insets = useSafeAreaInsets();
   const isFocused = useRouteFocused();
-  // Held until the launch door animation clears (see lib/launchIntro.ts).
+  // On a cold start this screen mounts UNDER the launch film. The copy
+  // waits for it to clear, so it rises in when it can actually be seen.
   const introDone = useLaunchIntro((s) => s.done);
+  const setWelcomeHeader = useLaunchIntro((s) => s.setWelcomeHeader);
+
+  const headerRef = useRef<View>(null);
+  const offerHeader = useCallback(() => {
+    if (!holdsLaunch || !isFocused || useLaunchIntro.getState().done) return;
+    headerRef.current?.measureInWindow((x, y, w, h) => {
+      if (w > 0 && h > 0) setWelcomeHeader({ x, y, w, h });
+    });
+  }, [holdsLaunch, isFocused, setWelcomeHeader]);
 
   useEffect(() => {
-    if (!isFocused || !introDone) return;
-    appear.value = withDelay(500, withTiming(1, { duration: 1400 }));
-    drift.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: spec.durationMs }),
-        withTiming(0, { duration: spec.durationMs }),
-      ),
-      -1,
-    );
-    return () => {
-      cancelAnimation(drift);
-      cancelAnimation(appear);
-    };
-  }, [appear, drift, spec.durationMs, isFocused, introDone]);
+    offerHeader();
+    if (!holdsLaunch || !isFocused) setWelcomeHeader(null);
+  }, [offerHeader, holdsLaunch, isFocused, setWelcomeHeader]);
+  useEffect(() => () => setWelcomeHeader(null), [setWelcomeHeader]);
 
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: appear.value * spec.opacity,
-    transform: [
-      { translateY: drift.value * spec.driftY },
-      { translateX: drift.value * spec.driftX },
-      { rotate: spec.rotate },
-      { scale: spec.scale },
-    ],
-  }));
+  const headline = useRise(introDone, 0);
+  const subline = useRise(introDone, 1);
+  const primary = useRise(introDone, 2);
+  const secondary = useRise(introDone, 3);
 
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles.ghostCard,
-        {
-          top: spec.top,
-          bottom: spec.bottom,
-          left: spec.left,
-          right: spec.right,
-        },
-        animStyle,
-      ]}
-    >
-      <View style={styles.ghostHeader}>
-        <View style={styles.ghostLogo}>
-          <Text style={styles.ghostMonogram}>{spec.monogram}</Text>
-        </View>
-        <View style={styles.ghostHeaderText}>
-          <Text style={styles.ghostTitle} numberOfLines={1}>
-            {spec.title}
-          </Text>
-          <Text style={styles.ghostCompany} numberOfLines={1}>
-            {spec.company}
-          </Text>
-        </View>
-      </View>
-      <View style={styles.ghostPillRow}>
-        {spec.chips.map((chip) => (
-          <View key={chip} style={styles.ghostPill}>
-            <Text style={styles.ghostPillText}>{chip}</Text>
-          </View>
-        ))}
-      </View>
-      {spec.sponsorsNote && (
-        <View style={styles.ghostSponsorRow}>
-          <View style={styles.ghostSponsorAvatar} />
-          <Text style={styles.ghostSponsorText}>{spec.sponsorsNote}</Text>
-        </View>
-      )}
-    </Animated.View>
-  );
-}
-
-export const SplashScreen = ({ onGetStarted, onSignIn }: SplashScreenProps) => {
-  const titleOpacity = useSharedValue(0);
-  const titleScale = useSharedValue(0.98);
-  const buttonOpacity = useSharedValue(0);
-  const buttonTranslateY = useSharedValue(15);
-  const cursorOpacity = useSharedValue(0);
-
-  const [typedCount, setTypedCount] = useState(0);
-  const typingDone = typedCount >= BRAND_TEXT.length;
-  // On a cold start this screen mounts UNDER the launch door animation
-  // (components/cinema/LaunchDoor.tsx). Every entrance below waits for it
-  // to clear, so the headline, typewriter and buttons play when they can
-  // actually be seen instead of finishing behind the door.
-  const introDone = useLaunchIntro((s) => s.done);
-
-  useEffect(() => {
-    if (!introDone) return;
-    // Smooth, elegant entrance
-    titleOpacity.value = withTiming(1, { duration: 1500 });
-    titleScale.value = withTiming(1, { duration: 1500 });
-
-    buttonOpacity.value = withDelay(1000, withTiming(1, { duration: 800 }));
-    buttonTranslateY.value = withDelay(1000, withTiming(0, { duration: 800 }));
-  }, [buttonOpacity, buttonTranslateY, titleOpacity, titleScale, introDone]);
-
-  // Typewriter: after a beat, type the brand name character by character.
-  // Interval-driven so a returning user being auto-routed away (splash.tsx
-  // redirects once auth loads) just unmounts and cleans up mid-word.
-  useEffect(() => {
-    if (!introDone) return;
-    let interval: ReturnType<typeof setInterval> | undefined;
-    const start = setTimeout(() => {
-      interval = setInterval(() => {
-        setTypedCount((n) => {
-          if (n >= BRAND_TEXT.length) {
-            if (interval) clearInterval(interval);
-            return n;
-          }
-          return n + 1;
-        });
-      }, TYPE_INTERVAL_MS);
-    }, TYPE_START_DELAY_MS);
-    return () => {
-      clearTimeout(start);
-      if (interval) clearInterval(interval);
-    };
-  }, [introDone]);
-
-  // Cursor: appears with typing, blinks a few times after the word lands,
-  // then fades out for good — same choreography as the site's hero.
-  useEffect(() => {
-    if (!introDone) return;
-    if (!typingDone) {
-      cursorOpacity.value = withDelay(
-        TYPE_START_DELAY_MS - 200,
-        withTiming(1, { duration: 150 }),
-      );
-      return;
-    }
-    cursorOpacity.value = withSequence(
-      withRepeat(
-        withSequence(
-          withTiming(0, { duration: 400 }),
-          withTiming(1, { duration: 400 }),
-        ),
-        3,
-      ),
-      withTiming(0, { duration: 300 }),
-    );
-  }, [typingDone, cursorOpacity, introDone]);
-
-  const titleStyle = useAnimatedStyle(() => ({
-    opacity: titleOpacity.value,
-    transform: [{ scale: titleScale.value }],
-  }));
-
-  const buttonStyle = useAnimatedStyle(() => ({
-    opacity: buttonOpacity.value,
-    transform: [{ translateY: buttonTranslateY.value }],
-  }));
-
-  const cursorStyle = useAnimatedStyle(() => ({
-    opacity: cursorOpacity.value,
-  }));
-
-  return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Ghost job cards drifting behind everything. */}
-      {GHOST_CARDS.map((spec, i) => (
-        <GhostCard key={i} spec={spec} />
-      ))}
-
-      <View style={styles.centerContent}>
-        <Animated.View style={[styles.brandWrapper, titleStyle]}>
-          {/* Matches the marketing site's hero exactly (index.html):
-              "Welcome to" in plain serif ink, the brand name itself as
-              the italic muted-gray accent — the site's own convention
-              for the highlighted word in a headline. */}
-          <Text style={styles.brandName}>
-            Welcome to{"\n"}
-            <Text style={styles.brandSerif}>
-              {BRAND_TEXT.slice(0, typedCount)}
-            </Text>
-            {/* Thin caret bar, matching the site's .cursor (3px × 0.85em)
-                — an inline View inside Text baseline-aligns with the
-                glyphs, unlike a block character which reads too heavy. */}
-            <Animated.View style={[styles.cursor, cursorStyle]} />
-          </Text>
-
-          <Text style={styles.tagline}>
-            Get referred. Get hired. Get ahead.
-          </Text>
-        </Animated.View>
+      <View ref={headerRef} onLayout={offerHeader} style={styles.header} collapsable={false}>
+        <BackChannelLogo size={HEADER_LOGO_SIZE} color={Colors.ink} />
       </View>
 
-      <SafeAreaView style={styles.footer}>
-        <Animated.View style={[styles.buttonContainer, buttonStyle]}>
+      <View style={styles.body}>
+        <Rise p={headline}>
+          <Text style={styles.headline} accessibilityRole="header">
+            Get referred.{"\n"}Get hired.{"\n"}
+            <Text style={styles.headlineAccent}>Get ahead.</Text>
+          </Text>
+        </Rise>
+        <Rise p={subline}>
+          <Text style={styles.subline}>
+            People inside the companies you want vouch for you, directly. No cold applications.
+          </Text>
+        </Rise>
+      </View>
+
+      <View style={styles.footer}>
+        <Rise p={primary}>
           <PressableScale
             pressedScale={0.97}
             onPress={onGetStarted}
             style={styles.button}
             accessibilityRole="button"
           >
-            <Text style={styles.buttonText}>Get Connected</Text>
+            <Text style={styles.buttonText}>Get connected</Text>
           </PressableScale>
+        </Rise>
+        <Rise p={secondary}>
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={onSignIn}
             style={styles.signInLink}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Already have an account? Sign in"
           >
             <Text style={styles.signInLinkText}>
               Already have an account?{" "}
               <Text style={styles.signInLinkHighlight}>Sign in</Text>
             </Text>
           </TouchableOpacity>
-        </Animated.View>
-      </SafeAreaView>
+        </Rise>
+      </View>
     </View>
   );
 };
@@ -314,192 +156,72 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.paper,
   },
-  // ── Ghost card skeleton ──────────────────────────────────────────────
-  // Whisper-gray abstraction of the app's real job cards: logo tile, two
-  // text bars, two chips. All surface/border tones — never darker — so
-  // the serif headline stays unchallenged.
-  ghostCard: {
-    position: 'absolute',
-    width: 210,
-    backgroundColor: Colors.paper,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: 16,
-    shadowColor: Colors.ink,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.04,
-    shadowRadius: 14,
-    elevation: 2,
+  header: {
+    alignSelf: "center",
+    marginTop: 40,
   },
-  ghostHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 12,
-  },
-  ghostLogo: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Serif monogram in the logo tile — reads as a company mark.
-  ghostMonogram: {
-    fontFamily: Fonts.serif,
-    fontSize: 17,
-    color: Colors.muted,
-  },
-  ghostHeaderText: { flex: 1, gap: 2 },
-  // Real content, but never darker than muted — texture from afar,
-  // legible up close.
-  ghostTitle: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 13,
-    color: Colors.muted,
-  },
-  ghostCompany: {
-    fontFamily: Fonts.sans,
-    fontSize: 11,
-    color: Colors.faint,
-  },
-  ghostPillRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  ghostPill: {
-    borderRadius: 999,
-    backgroundColor: Colors.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  ghostPillText: {
-    fontFamily: Fonts.sansMedium,
-    fontSize: 10,
-    color: Colors.muted,
-  },
-  // The whispered differentiator: tiny avatar dot + "N sponsors inside".
-  ghostSponsorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    marginTop: 12,
-    paddingTop: 11,
-    borderTopWidth: 1,
-    borderTopColor: Colors.surface,
-  },
-  ghostSponsorAvatar: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  ghostSponsorText: {
-    fontFamily: Fonts.sansMedium,
-    fontSize: 10.5,
-    color: Colors.muted,
-  },
-  centerContent: {
+  body: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 40,
-    // Nudge the brand block below true center — optically it sat high
-    // against the CTA-weighted bottom. (Static transform here, not on
-    // brandWrapper, whose animated style would override it.)
-    transform: [{ translateY: 24 }],
+    justifyContent: "center",
+    paddingHorizontal: 30,
+    paddingBottom: 24,
   },
-  brandWrapper: {
-    alignItems: 'center',
-  },
-  // "Welcome to" — matches the site's .hero-title (serif, ink, tight
-  // line-height, negative tracking).
-  brandName: {
+  headline: {
     fontFamily: Fonts.serif,
-    fontSize: 42,
+    fontSize: 46,
+    lineHeight: 49,
+    letterSpacing: -0.6,
     color: Colors.ink,
-    letterSpacing: -0.8,
-    textAlign: 'center',
-    // Same clipping guard as the footer labels below — negative tracking
-    // + an italic nested segment can render wider than iOS measures.
-    paddingHorizontal: 8,
+    // iOS clips a Text to its measured width; the italic line can render
+    // a hair wider than measured.
+    paddingRight: 8,
   },
-  // "BackChannel." — the italic muted-gray accent, matching the site's
-  // .hero-title em rule exactly (color: var(--muted), font-style: italic).
-  brandSerif: {
+  headlineAccent: {
     fontFamily: Fonts.serifItalic,
     color: Colors.muted,
   },
-  // Typewriter caret — the site's .cursor: a thin muted bar (~3px wide,
-  // 0.85em tall), not a block glyph.
-  cursor: {
-    width: 3,
-    height: 30,
-    borderRadius: 1.5,
-    backgroundColor: Colors.muted,
-    marginLeft: 3,
-  },
-  // Matches the site's .hero-body (light weight, body-gray, relaxed
-  // line-height).
-  tagline: {
-    fontFamily: Fonts.sansLight,
-    fontSize: 16,
-    lineHeight: 24,
-    color: Colors.body,
-    textAlign: 'center',
+  subline: {
     marginTop: 20,
+    fontFamily: Fonts.sans,
+    fontSize: 16.5,
+    lineHeight: 25,
+    color: Colors.body,
+    maxWidth: 340,
   },
   footer: {
-    alignItems: 'center',
-    paddingBottom: 60,
+    paddingHorizontal: 24,
+    paddingBottom: 12,
+    gap: 8,
   },
-  buttonContainer: {
-    width: '100%',
-    alignItems: 'center',
-  },
-  // Matches the site's primary-button convention (ink background, paper
-  // text — .submit-btn/.modal-btn-primary/.export-btn all share this).
   button: {
-    width: '65%',
-    maxWidth: 320,
-    height: 56,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: Colors.ink,
-    borderRadius: 28,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 20,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  buttonText: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 16,
+    color: Colors.paper,
+    paddingHorizontal: 8,
   },
   signInLink: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    marginBottom: 44,
+    minHeight: 44,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  // Both labels below carry a little horizontal padding on the Text
-  // itself: iOS clips a Text to its MEASURED width, and two things here
-  // measure a hair narrower than they render — negative letterSpacing on
-  // the button label, and the bold nested "Sign in" span (mixed-weight
-  // nested text measures against the parent's metrics). Without the
-  // padding the final glyph's ink gets shaved at the right edge.
+  // Padding on the Text itself: the bold nested "Sign in" measures a hair
+  // narrower than it renders, and iOS would shave its last glyph.
   signInLinkText: {
     fontFamily: Fonts.sans,
-    fontSize: 14,
+    fontSize: 15,
     color: Colors.muted,
-    textAlign: 'center',
+    textAlign: "center",
     paddingHorizontal: 6,
   },
   signInLinkHighlight: {
     fontFamily: Fonts.sansBold,
     color: Colors.ink,
-  },
-  buttonText: {
-    fontFamily: Fonts.sansSemiBold,
-    color: Colors.paper,
-    fontSize: 16,
-    letterSpacing: -0.2,
-    paddingHorizontal: 8,
   },
 });

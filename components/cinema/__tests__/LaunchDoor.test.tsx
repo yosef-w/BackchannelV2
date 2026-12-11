@@ -25,7 +25,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockedResolve.mockImplementation(() => Promise.resolve("short"));
   (markFullFilmPlayed as jest.Mock).mockClear();
-  useLaunchIntro.setState({ done: false });
+  useLaunchIntro.setState({ done: false, welcomeHeader: null });
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -42,7 +42,7 @@ describe("LaunchDoor", () => {
   it("removes itself via the failsafe even if the animation never reports back", () => {
     const { queryByLabelText } = render(<LaunchDoor />);
     act(() => {
-      jest.advanceTimersByTime(6000);
+      jest.advanceTimersByTime(7000);
     });
     expect(useLaunchIntro.getState().done).toBe(true);
     expect(queryByLabelText("BackChannel")).toBeNull();
@@ -78,11 +78,23 @@ describe("LaunchDoor", () => {
     expect(markFullFilmPlayed).not.toHaveBeenCalled();
   });
 
+  it("hands off into the welcome header and still clears itself", async () => {
+    useLaunchIntro.setState({ welcomeHeader: { x: 121, y: 99, w: 150, h: 30 } });
+    mockedResolve.mockImplementation(() => Promise.resolve("full"));
+    const { queryByLabelText } = render(<LaunchDoor />);
+    await act(async () => {});
+    act(() => {
+      jest.advanceTimersByTime(4500);
+    });
+    expect(useLaunchIntro.getState().done).toBe(true);
+    expect(queryByLabelText("BackChannel")).toBeNull();
+  });
+
   it("accepts a tap to skip without throwing", () => {
     const { getByLabelText } = render(<LaunchDoor />);
     fireEvent.press(getByLabelText("BackChannel"));
     act(() => {
-      jest.advanceTimersByTime(6000);
+      jest.advanceTimersByTime(7000);
     });
     expect(useLaunchIntro.getState().done).toBe(true);
   });

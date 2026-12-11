@@ -13,14 +13,34 @@
 
 import { create } from "zustand";
 
+/** Where the welcome screen's header logo sits, in window points. */
+export interface WelcomeHeaderRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 interface LaunchIntroState {
   done: boolean;
   finish: () => void;
+  /**
+   * Set by the welcome screen while it's the screen this launch will stay
+   * on (signed out, focused). When the film reaches its resting frame and
+   * this is set, it hands off: white floods out of the doorway and the
+   * logo glides into exactly this spot, so lifting the overlay reveals the
+   * same pixels. Null (signed in, auth still loading): the film just lifts
+   * and fades as usual.
+   */
+  welcomeHeader: WelcomeHeaderRect | null;
+  setWelcomeHeader: (rect: WelcomeHeaderRect | null) => void;
 }
 
 export const useLaunchIntro = create<LaunchIntroState>((set) => ({
   done: false,
   finish: () => set({ done: true }),
+  welcomeHeader: null,
+  setWelcomeHeader: (welcomeHeader) => set({ welcomeHeader }),
 }));
 
 // ── Which cut plays ─────────────────────────────────────────────────────
