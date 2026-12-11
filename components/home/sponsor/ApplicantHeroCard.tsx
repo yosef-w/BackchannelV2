@@ -29,7 +29,8 @@ import { Check, Flag } from "@/components/ui/icons";
 import { Colors, Fonts } from "@/constants/theme";
 import { FontScale, hitSlopTo44 } from "@/lib/responsive";
 import { joinFacts } from "../dossierFacts";
-import type { ApplicantFacts, StatCell } from "./model";
+import type { ApplicantFacts, RoleContext, StatCell } from "./model";
+import { RoleChip } from "./RoleChip";
 import { heroPhotoPosition } from "./photoFraming";
 import { HERO_MIN } from "./stageLayout";
 
@@ -47,6 +48,12 @@ interface ApplicantHeroCardProps {
   joined?: boolean;
   /** Report affordance on the photo's top-right corner (scrim flag). */
   onReport?: () => void;
+  /** The role this card is for, as a glass chip on the photo's top-left
+   * (RoleChip). Omitted → no chip. */
+  role?: RoleContext | null;
+  /** "Interested" / "Suggested" — the chip's lead word. */
+  roleLabel?: string;
+  onOpenRoleSwitcher?: () => void;
 }
 
 export function ApplicantHeroCard({
@@ -56,6 +63,9 @@ export function ApplicantHeroCard({
   height = HERO_MIN,
   joined = false,
   onReport,
+  role = null,
+  roleLabel = "Suggested",
+  onOpenRoleSwitcher,
 }: ApplicantHeroCardProps) {
   const { fontScale } = useWindowDimensions();
   const photo = (facts.photoUrl || "").trim();
@@ -89,6 +99,7 @@ export function ApplicantHeroCard({
     .join(". ");
 
   return (
+    <View>
     <View
       style={[styles.card, { minHeight: height }, joined ? styles.cardJoined : styles.cardAlone]}
       accessible
@@ -207,10 +218,19 @@ export function ApplicantHeroCard({
         ) : null}
       </View>
     </View>
+    {/* Outside the card's grouped a11y element so it stays reachable. */}
+    {role ? (
+      <View style={styles.chipAnchor} pointerEvents="box-none">
+        <RoleChip role={role} label={roleLabel} onPress={onOpenRoleSwitcher} />
+      </View>
+    ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Top-left, clear of the report flag (14 + 30 + a gap) on the right.
+  chipAnchor: { position: "absolute", top: 14, left: 14, right: 58 },
   // Same dark scrim circle HomeView's floating report flag uses, so it
   // reads on any photo.
   flag: {

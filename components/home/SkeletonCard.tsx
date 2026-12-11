@@ -1,272 +1,138 @@
-import React, { useEffect } from "react";
-import { ScrollView, View } from "react-native";
+// SkeletonCard — the Home deck's loading placeholder, shaped like the card
+// that's about to land (2026-12): the tall photo card with its name, subline
+// and frosted stat grid stubs, then the first lines of the record. A soft
+// light sweeps across every block in step, instead of grey rectangles
+// blinking — the old version was also still the retired dossier layout
+// (square ID photo + ledger), so loading looked like a different app.
+//
+// Reduce Motion: static blocks, no sweep.
+
+import React, { useEffect, useState } from "react";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
+  Easing,
+  type SharedValue,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
-  withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { Colors } from "@/constants/theme";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { Spacing } from "@/constants/theme";
 import { contentColumn } from "@/lib/responsive";
 
-/**
- * Shimmering placeholder shown while a profile/job card is loading.
- * Extracted from HomeView verbatim — it was already fully self-contained
- * (no props, no dependency on HomeView state).
- */
-export function SkeletonCard() {
-  const opacity = useSharedValue(0.3);
-  useEffect(() => {
-    opacity.value = withRepeat(
-      withSequence(
-        withTiming(0.7, { duration: 800 }),
-        withTiming(0.3, { duration: 800 }),
-      ),
-      -1,
-      true,
-    );
-  }, []);
-  const shimmerStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+const BASE = "#EDEDEA";
+const ON_PHOTO = "rgba(255,255,255,0.6)";
+const SWEEP_MS = 1400;
 
+/** One placeholder block with the travelling light. */
+function Block({
+  progress,
+  style,
+  onPhoto = false,
+}: {
+  progress: SharedValue<number> | null;
+  style?: StyleProp<ViewStyle>;
+  onPhoto?: boolean;
+}) {
+  const [w, setW] = useState(0);
+  const band = Math.max(80, w * 0.5);
+  const sweep = useAnimatedStyle(() => ({
+    transform: [{ translateX: -band + (progress?.value ?? 0) * (w + band) }],
+  }));
   return (
-    // flex:1 + alignSelf:"stretch" fills fullEmptyContainer top-to-bottom and
-    // edge-to-edge, defeating its justifyContent:"center"/alignItems:"center".
-    // paddingTop/paddingBottom mirror profileScrollContent so the skeleton hero
-    // lands at the exact same Y position as a real profile's hero avatar.
-    <ScrollView
-      style={{ flex: 1, alignSelf: "stretch" }}
-      contentContainerStyle={{ paddingTop: 4, paddingBottom: 120 }}
-      showsVerticalScrollIndicator={false}
-      scrollEnabled={false}
+    <View
+      style={[styles.block, { backgroundColor: onPhoto ? ON_PHOTO : BASE }, style]}
+      onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}
     >
-      {/* Same reading-column cap as the real card (ApplicantProfileCard /
-          JobCardContent's contentColumn) — otherwise the skeleton's
-          percentage-based stub widths balloon wider than the loaded card
-          on iPad, which is its own layout jump on top of the shape one. */}
-      <View style={contentColumn}>
-      {/* ── Hero — dossier ID block (square photo + identity lines) ── */}
-      <View style={{ paddingTop: 12 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          {/* 96×96 square ID photo */}
-          <Animated.View
-            style={[
-              {
-                width: 96,
-                height: 96,
-                borderRadius: 18,
-                backgroundColor: Colors.border,
-              },
-              shimmerStyle,
-            ]}
-          />
-          <View style={{ flex: 1 }}>
-            {/* Name shimmer */}
-            <Animated.View
-              style={[
-                {
-                  backgroundColor: Colors.border,
-                  width: "78%",
-                  height: 24,
-                  borderRadius: 6,
-                },
-                shimmerStyle,
-              ]}
-            />
-            {/* Sub-line shimmer */}
-            <Animated.View
-              style={[
-                {
-                  backgroundColor: Colors.border,
-                  width: "55%",
-                  height: 14,
-                  borderRadius: 4,
-                  marginTop: 9,
-                },
-                shimmerStyle,
-              ]}
-            />
-          </View>
-        </View>
-
-        {/* Ledger rows — key stub + value stub between hairlines */}
-        <View
-          style={{
-            marginTop: 18,
-            borderTopWidth: 1,
-            borderTopColor: Colors.border,
-          }}
-        >
-          {([62, 78, 70] as number[]).map((w, i) => (
-            <View
-              key={i}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 14,
-                paddingVertical: 13,
-                borderBottomWidth: 1,
-                borderBottomColor: Colors.border,
-              }}
-            >
-              <Animated.View
-                style={[
-                  {
-                    backgroundColor: Colors.border,
-                    width: 84,
-                    height: 11,
-                    borderRadius: 4,
-                  },
-                  shimmerStyle,
-                ]}
-              />
-              <Animated.View
-                style={[
-                  {
-                    backgroundColor: Colors.border,
-                    width: `${w}%` as const,
-                    height: 13,
-                    borderRadius: 4,
-                    flexShrink: 1,
-                  },
-                  shimmerStyle,
-                ]}
-              />
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {/* ── ABOUT section ────────────────────────────────────────── */}
-      <View style={{ paddingVertical: 18 }}>
-        {/* Section label */}
-        <Animated.View
-          style={[
-            {
-              backgroundColor: Colors.border,
-              width: "28%",
-              height: 11,
-              borderRadius: 4,
-              marginBottom: 10,
-            },
-            shimmerStyle,
-          ]}
-        />
-        {/* 3 body-text lines */}
-        <View style={{ gap: 8 }}>
-          <Animated.View
-            style={[
-              { backgroundColor: Colors.border, height: 15, borderRadius: 4 },
-              shimmerStyle,
-            ]}
-          />
-          <Animated.View
-            style={[
-              { backgroundColor: Colors.border, height: 15, borderRadius: 4 },
-              shimmerStyle,
-            ]}
-          />
-          <Animated.View
-            style={[
-              {
-                backgroundColor: Colors.border,
-                width: "70%",
-                height: 15,
-                borderRadius: 4,
-              },
-              shimmerStyle,
-            ]}
-          />
-        </View>
-      </View>
-
-      {/* ── Divider ──────────────────────────────────────────────── */}
-      <View
-        style={{ height: 1, backgroundColor: Colors.border, marginVertical: 4 }}
-      />
-
-      {/* ── INSIGHTS section — flat quote bands, no boxed card (the
-          shadowed insight cards retired with the 2026-08 rebrand; the
-          real INSIGHTS section is a serif quote mark + text lines, same
-          voice as the hero pull-quote). ── */}
-      <View style={{ paddingVertical: 18, gap: 18 }}>
-        <Animated.View
-          style={[
-            {
-              backgroundColor: Colors.border,
-              width: "32%",
-              height: 11,
-              borderRadius: 4,
-            },
-            shimmerStyle,
-          ]}
-        />
-        {/* 2 flat quote-band placeholders */}
-        {[0, 1].map((i) => (
-          <View key={i} style={{ gap: 8 }}>
-            <Animated.View
-              style={[
-                {
-                  backgroundColor: Colors.border,
-                  width: "94%",
-                  height: 15,
-                  borderRadius: 4,
-                },
-                shimmerStyle,
-              ]}
-            />
-            <Animated.View
-              style={[
-                {
-                  backgroundColor: Colors.border,
-                  width: "60%",
-                  height: 15,
-                  borderRadius: 4,
-                },
-                shimmerStyle,
-              ]}
-            />
-          </View>
-        ))}
-      </View>
-
-      {/* ── Divider ──────────────────────────────────────────────── */}
-      <View
-        style={{ height: 1, backgroundColor: Colors.border, marginVertical: 4 }}
-      />
-
-      {/* ── TOP SKILLS chips ─────────────────────────────────────── */}
-      <View style={{ paddingVertical: 18 }}>
-        <Animated.View
-          style={[
-            {
-              backgroundColor: Colors.border,
-              width: "30%",
-              height: 11,
-              borderRadius: 4,
-              marginBottom: 10,
-            },
-            shimmerStyle,
-          ]}
-        />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {([70, 90, 60, 80, 75] as number[]).map((w, i) => (
-            <Animated.View
-              key={i}
-              style={[
-                {
-                  backgroundColor: Colors.border,
-                  width: w,
-                  height: 30,
-                  borderRadius: 999,
-                },
-                shimmerStyle,
-              ]}
-            />
-          ))}
-        </View>
-      </View>
-      </View>
-    </ScrollView>
+      {progress && w > 0 ? (
+        <Animated.View style={[styles.band, { width: band }, sweep]}>
+          <Svg width={band} height="100%" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="skeletonSweep" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0} />
+                <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={onPhoto ? 0.5 : 0.65} />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width={band} height="100%" fill="url(#skeletonSweep)" />
+          </Svg>
+        </Animated.View>
+      ) : null}
+    </View>
   );
 }
+
+export function SkeletonCard() {
+  const reduceMotion = useReducedMotion();
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    progress.value = withRepeat(
+      withTiming(1, { duration: SWEEP_MS, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      false,
+    );
+  }, [progress, reduceMotion]);
+  const p = reduceMotion ? null : progress;
+
+  return (
+    <View
+      style={styles.root}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading"
+    >
+      <View style={[contentColumn, styles.column]}>
+        {/* The photo card, with the identity and stat-grid stubs where the
+            real card puts them (bottom-up, over the photo). */}
+        <View style={styles.photo}>
+          <Block progress={p} style={StyleSheet.absoluteFill} />
+          <View style={styles.photoBottom}>
+            <Block progress={p} onPhoto style={styles.name} />
+            <Block progress={p} onPhoto style={styles.subline} />
+            <Block progress={p} onPhoto style={styles.grid} />
+          </View>
+        </View>
+        <Block progress={p} style={styles.eyebrow} />
+        <Block progress={p} style={styles.line} />
+        <Block progress={p} style={[styles.line, styles.lineShort]} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Same footprint as the real card: the page's padding cancelled, then the
+  // card's own 16pt gutters (SponsorApplicantCard / JobBriefCard heroWrap).
+  root: {
+    flex: 1,
+    alignSelf: "stretch",
+    marginHorizontal: -Spacing.xxl,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    // Ends the stubs above the floating tab bar, like the real card.
+    paddingBottom: 30,
+  },
+  column: { flex: 1 },
+  block: { overflow: "hidden", borderRadius: 6 },
+  band: { position: "absolute", top: 0, bottom: 0, left: 0 },
+  // Fills the room it has, within the real photo card's floor and cap.
+  photo: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 220,
+    maxHeight: 508,
+    borderRadius: 24,
+    overflow: "hidden",
+    justifyContent: "flex-end",
+  },
+  photoBottom: { padding: 20, gap: 8 },
+  name: { height: 30, width: "62%", borderRadius: 8 },
+  subline: { height: 14, width: "44%" },
+  grid: { height: 104, borderRadius: 16, marginTop: 10 },
+  eyebrow: { height: 11, width: "28%", marginTop: 28, marginLeft: 4 },
+  line: { height: 15, marginTop: 14, marginHorizontal: 4 },
+  lineShort: { width: "70%", marginTop: 8 },
+});

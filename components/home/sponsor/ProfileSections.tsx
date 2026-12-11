@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/icons";
 import { Colors, Fonts } from "@/constants/theme";
 import { joinFacts } from "../dossierFacts";
+import { splitLead } from "./aboutLead";
 import { Eyebrow, QUIET_FILL, TIMELINE_DOT } from "./Eyebrow";
 import type {
   Achievement,
@@ -59,14 +60,30 @@ function Logo({ url, name }: { url: string | null; name: string }) {
 
 // ── About ─────────────────────────────────────────────────────────────────
 
+// Leads with the bio's first sentence in the serif when it makes a clean
+// headline (aboutLead.ts) — the same voice the applicant's role brief opens
+// with — and the rest follows in body grey. Otherwise exactly as before.
 export function AboutSection({ firstName, bio }: { firstName: string; bio: string | null }) {
   const text = (bio || "").trim();
   if (!text) return null;
+  const { lead, rest } = splitLead(text);
+  if (!lead) {
+    return (
+      <Section title={`About ${firstName}`}>
+        <ExpandableText style={styles.about} numberOfLines={6}>
+          {text}
+        </ExpandableText>
+      </Section>
+    );
+  }
   return (
     <Section title={`About ${firstName}`}>
-      <ExpandableText style={styles.about} numberOfLines={6}>
-        {text}
-      </ExpandableText>
+      <Text style={styles.aboutLead}>{lead}</Text>
+      {rest ? (
+        <ExpandableText style={[styles.about, styles.aboutRest]} numberOfLines={5}>
+          {rest}
+        </ExpandableText>
+      ) : null}
     </Section>
   );
 }
@@ -285,6 +302,13 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: Colors.ink,
   },
+  aboutLead: {
+    fontFamily: Fonts.serif,
+    fontSize: 21,
+    lineHeight: 28,
+    color: Colors.ink,
+  },
+  aboutRest: { color: Colors.body, marginTop: 12 },
   itemRow: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
   itemGap: { marginTop: 24 },
   itemBody: { flex: 1, minWidth: 0 },
@@ -375,10 +399,12 @@ const styles = StyleSheet.create({
     color: Colors.muted,
     marginTop: 16,
   },
+  // Their own words, in the italic serif — the voice the applicant card
+  // uses for the sponsor's quote.
   promptA: {
-    fontFamily: Fonts.sans,
-    fontSize: 15,
-    lineHeight: 21,
+    fontFamily: Fonts.serifItalic,
+    fontSize: 18,
+    lineHeight: 25,
     color: Colors.ink,
     marginTop: 8,
   },

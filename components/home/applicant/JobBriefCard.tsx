@@ -19,11 +19,13 @@
 // the gestures and the floating DecisionPills.
 
 import { Image } from "expo-image";
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import React, { useState } from "react";
 import type { SharedValue } from "react-native-reanimated";
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { ExpandableText } from "@/components/ui/ExpandableText";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { Check, ChevronDown, ChevronUp, ExternalLink, Flag } from "@/components/ui/icons";
 import { Colors, Fonts } from "@/constants/theme";
 import { FontScale, hitSlopTo44, shouldStackForFontScale } from "@/lib/responsive";
@@ -71,9 +73,10 @@ function Disclosure({
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <View style={styles.disclosure}>
-      <Pressable
+      <PressableScale
+        pressedScale={0.985}
         onPress={() => setOpen((v) => !v)}
-        style={({ pressed }) => [styles.disclosureRow, pressed && styles.pressed]}
+        style={styles.disclosureRow}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={title}
@@ -83,7 +86,7 @@ function Disclosure({
           {hint && !open ? <Text style={styles.disclosureHint}>{hint}</Text> : null}
         </View>
         <Chevron size={20} color={Colors.ink} strokeWidth={2} />
-      </Pressable>
+      </PressableScale>
       {open ? <View style={styles.disclosureBody}>{children}</View> : null}
     </View>
   );
@@ -175,15 +178,41 @@ function JobBriefCardImpl({
               setPanel((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
             }}
           >
-            <CompanyLogo
-              logoUrl={facts.logoUrl}
-              name={facts.company}
-              size={logoSize}
-              borderRadius={Math.round(logoSize * 0.23)}
-              backgroundColor={Colors.paper}
-              textColor={Colors.ink}
-              initialFontSize={Math.round(logoSize * 0.5)}
-            />
+            {/* A soft paper spotlight behind the logo (2026-12) — the panel
+                used to be flat grey, which read as an empty slot rather than
+                a picture. Drawn, not an asset, so it scales with the panel. */}
+            <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Defs>
+                <RadialGradient id="logoSpot" cx="50%" cy="48%" rx="62%" ry="62%">
+                  <Stop offset="0" stopColor={Colors.paper} stopOpacity={1} />
+                  <Stop offset="0.4" stopColor={Colors.paper} stopOpacity={0.55} />
+                  <Stop offset="1" stopColor={Colors.paper} stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill="url(#logoSpot)" />
+            </Svg>
+            {/* The tile lifts off the panel: an opaque wrapper carries a long
+                soft shadow (cheap on iOS — drawn from its path). */}
+            <View
+              style={[
+                styles.logoLift,
+                {
+                  width: logoSize,
+                  height: logoSize,
+                  borderRadius: Math.round(logoSize * 0.23),
+                },
+              ]}
+            >
+              <CompanyLogo
+                logoUrl={facts.logoUrl}
+                name={facts.company}
+                size={logoSize}
+                borderRadius={Math.round(logoSize * 0.23)}
+                backgroundColor={Colors.paper}
+                textColor={Colors.ink}
+                initialFontSize={Math.round(logoSize * 0.5)}
+              />
+            </View>
           </View>
           <View style={styles.band}>
             {statusLabel ? (
@@ -361,9 +390,10 @@ function JobBriefCardImpl({
         ) : null}
         {sourceDomain ? (
           <View style={styles.disclosure}>
-            <Pressable
+            <PressableScale
+              pressedScale={0.985}
               onPress={() => openExternalUrl(facts.sourceUrl)}
-              style={({ pressed }) => [styles.disclosureRow, pressed && styles.pressed]}
+              style={styles.disclosureRow}
               accessibilityRole="link"
               accessibilityLabel={`Original posting on ${sourceDomain}`}
             >
@@ -372,7 +402,7 @@ function JobBriefCardImpl({
                 <Text style={styles.disclosureHint}>{sourceDomain}</Text>
               </View>
               <ExternalLink size={18} color={Colors.ink} strokeWidth={2} />
-            </Pressable>
+            </PressableScale>
           </View>
         ) : null}
       </View>
@@ -428,6 +458,14 @@ const styles = StyleSheet.create({
     minHeight: 120,
     alignItems: "center",
     justifyContent: "center",
+  },
+  logoLift: {
+    backgroundColor: Colors.paper,
+    shadowColor: Colors.ink,
+    shadowOpacity: 0.13,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
   },
   // In the band above the title — the logo now fills the panel, so a
   // badge up there would sit on top of it.

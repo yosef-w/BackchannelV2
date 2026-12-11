@@ -112,6 +112,7 @@ import { ReportUserSheet } from "./ui/ReportUserSheet";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { HOME_INTRO_PENDING_KEY, HomeIntro } from "./ui/HomeIntro";
 import { SentNote } from "./home/SentNote";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { QuietAction } from "@/components/matches/JobSheetKit";
 import {
   DAILY_LIKE_LIMITS,
@@ -2154,7 +2155,8 @@ export function HomeView({
                 role has unactioned interest, so the most important
                 signal lives right in the header. */}
             {showHeaderRolePill && (
-              <TouchableOpacity
+              <PressableScale
+                pressedScale={0.96}
                 onPress={() => {
                   // A swipe action still in flight for the CURRENT role
                   // closes over this render's deck position (nextProfile/
@@ -2169,7 +2171,6 @@ export function HomeView({
                   if (isActionPending) return;
                   setShowJobSwitcher(true);
                 }}
-                activeOpacity={0.85}
                 style={styles.roleSwitcherPill}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
@@ -2191,7 +2192,7 @@ export function HomeView({
                     </View>
                   )}
                 <ChevronDown color={Colors.body} size={14} strokeWidth={2.5} />
-              </TouchableOpacity>
+              </PressableScale>
             )}
 
           </Animated.View>
