@@ -28,6 +28,8 @@ const ICON_SIZE = 18;
 // How long the fade-out takes (ms) — keep mounted this long after hide
 const EXIT_ANIMATION_MS = 300;
 const AUTO_DISMISS_MS = 3500;
+// A toast with a button (Undo) stays up long enough to reach it.
+const AUTO_DISMISS_ACTION_MS = 5500;
 // A screen-reader user needs time to hear the message and reach Dismiss.
 const AUTO_DISMISS_SCREEN_READER_MS = 8000;
 
@@ -46,7 +48,7 @@ function ToastIcon({ variant }: { variant: string }) {
 }
 
 export function AppToast() {
-  const { visible, message, variant, hideToast } = useToastStore();
+  const { visible, message, variant, action, seq, hideToast } = useToastStore();
   const insets = useSafeAreaInsets();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -100,7 +102,11 @@ export function AppToast() {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         hideToast();
-      }, screenReaderRef.current ? AUTO_DISMISS_SCREEN_READER_MS : AUTO_DISMISS_MS);
+      }, screenReaderRef.current
+        ? AUTO_DISMISS_SCREEN_READER_MS
+        : action
+          ? AUTO_DISMISS_ACTION_MS
+          : AUTO_DISMISS_MS);
     } else {
       // Wait for exit animation to complete before unmounting
       exitTimerRef.current = setTimeout(() => {
@@ -111,7 +117,9 @@ export function AppToast() {
       if (timerRef.current) clearTimeout(timerRef.current);
       if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
     };
-  }, [visible, message, variant]);
+    // seq: a repeat of the same message restarts the timer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, message, variant, seq]);
 
   // ── Swipe-up to dismiss ─────────────────────────────────────────────
   // The card follows the finger upward (downward drags get heavy
@@ -181,15 +189,30 @@ export function AppToast() {
           >
             {message}
           </Text>
-          <TouchableOpacity
-            onPress={hideToast}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={styles.dismissBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss"
-          >
-            <Text style={styles.dismissText}>Dismiss</Text>
-          </TouchableOpacity>
+          {action ? (
+            <TouchableOpacity
+              onPress={() => {
+                action.onPress();
+                hideToast();
+              }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={styles.actionBtn}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+            >
+              <Text style={styles.actionText}>{action.label}</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              onPress={hideToast}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={styles.dismissBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss"
+            >
+              <Text style={styles.dismissText}>Dismiss</Text>
+            </TouchableOpacity>
+          )}
         </Animated.View>
       </GestureDetector>
     </View>
@@ -234,6 +257,18 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.sansMedium,
     lineHeight: 20,
     textAlign: "center",
+  },
+  // Undo-style action: a small paper pill on the ink card.
+  actionBtn: {
+    backgroundColor: Colors.paper,
+    borderRadius: 14,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  actionText: {
+    color: Colors.ink,
+    fontSize: 13,
+    fontFamily: Fonts.sansBold,
   },
   dismissBtn: {
     paddingVertical: 4,

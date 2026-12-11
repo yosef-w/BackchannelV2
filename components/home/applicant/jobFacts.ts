@@ -48,7 +48,14 @@ export interface JobFacts {
   sponsor: JobSponsorFacts | null;
   /** True only when the backend says so outright (drives WAITLIST copy). */
   unsponsored: boolean;
+  /** Salary · where · level · type, frosted on the hero (no fit cell:
+   * where you stand is its own tag). */
   ledger: StatCell[];
+  /** "You have 4 of 5 skills they want" / "82% match for you" — the
+   * hero's glass tag. Null when there's nothing honest to say. */
+  fitLine: string | null;
+  /** Most of what they want (≥ 3 of 4, or ≥ 75%). Drives the tag's dot. */
+  fitStrong: boolean;
   /** Required skills the applicant already lists, then the rest. */
   skillsMatched: string[];
   skillsOther: string[];
@@ -140,28 +147,35 @@ export function buildJobFacts(
     };
   }
 
-  // ── Ledger: salary · your fit · where · level ──────────────────────
+  // ── Where you stand, then the ledger: salary · where · level · type ─
   const skills = (job.skills || []).map(clean).filter(Boolean);
   const matched = skillOverlap((mySkills || []).filter(Boolean), skills);
   const matchedSet = new Set(matched.map((s) => s.toLowerCase()));
   const others = skills.filter((s) => !matchedSet.has(s.toLowerCase()));
   const pct = fitPercent(job.relevanceScore);
 
+  let fitLine: string | null = null;
+  let fitStrong = false;
+  if (skills.length > 0 && matched.length > 0) {
+    fitLine = `You have ${matched.length} of ${skills.length} skills they want`;
+    fitStrong = matched.length / skills.length >= 0.75;
+  } else if (pct !== null) {
+    fitLine = `${pct}% match for you`;
+    fitStrong = pct >= 75;
+  }
+
   const ledger: StatCell[] = [];
   const salary = clean(job.salary);
   if (salary) ledger.push({ label: "Salary", value: salary });
-  if (skills.length > 0 && matched.length > 0) {
-    ledger.push({ label: "Your fit", value: `${matched.length} of ${skills.length} skills` });
-  } else if (pct !== null) {
-    ledger.push({ label: "Your fit", value: `${pct}% match` });
-  }
   // The city alone ("Seattle", not "Seattle, Washington, United States") —
   // a ledger cell and the card's subline both truncate on the long form.
   const where = joinFacts([clean(job.workArrangement), shortLocation(job.location)]);
   if (where) ledger.push({ label: "Where", value: where });
   // One fact per cell so it never truncates: the level, else the job type.
-  const level = shortLevel(job.experienceLevel) || clean(job.type);
+  const level = shortLevel(job.experienceLevel);
   if (level) ledger.push({ label: "Level", value: level });
+  const type = clean(job.type);
+  if (type) ledger.push({ label: "Type", value: type });
 
   // ── The sponsor's words ────────────────────────────────────────────
   const qa: JobQuote[] = sponsor
@@ -196,6 +210,8 @@ export function buildJobFacts(
     sponsor,
     unsponsored,
     ledger,
+    fitLine,
+    fitStrong,
     skillsMatched: matched,
     skillsOther: others,
     needs: requirementLines(requirementsText || job.coreResponsibilities),

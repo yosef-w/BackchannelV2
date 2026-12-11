@@ -16,7 +16,8 @@
 //   closed    hired, didn't move forward, withdrawn, unmatched
 //
 // The tab badge is the action group's size, so the number on the tab is
-// always exactly the number of rows under "Action needed".
+// always exactly the number of rows under "Your move" (the Up next card plus
+// the rest of the queue).
 
 import type { ConversationRow } from "@/lib/api";
 import type {
@@ -202,6 +203,21 @@ export type RowSource =
 
 export type RowCta = "View" | "Review" | "Update";
 
+/** What a row IS, in one word — drives the Up next card's copy and its
+ * finishing action (upNext.ts). One meaning per kind, so the screen never
+ * asks the reader to decode a row. */
+export type RowKind =
+  | "refer" // someone wants to refer you / wants your referral
+  | "request" // an applicant asked you to sponsor a role
+  | "message" // unread message
+  | "match" // matched, nobody has said anything yet
+  | "quiet" // a live referral with no update in a while
+  | "door" // a waitlisted role now has a sponsor
+  | "stage" // matched or referred and moving — nothing to do
+  | "interest" // you showed interest, no answer yet
+  | "waitlist" // waitlisted, no sponsor at the company yet
+  | "closed";
+
 export interface ReferralRow {
   key: string;
   group: ReferralGroup;
@@ -215,7 +231,7 @@ export interface ReferralRow {
     | { kind: "company"; name: string; logoUrl: string | null };
   /** Their last message, shown in the quote voice. */
   preview?: string;
-  /** Why this row is in Action needed, in a few words. */
+  /** Why this row is in Your move, in a few words. */
   reason?: string;
   unread: boolean;
   /** Present once a referral exists — drives the stage bar. */
@@ -229,10 +245,20 @@ export interface ReferralRow {
   at: string | null;
   /** Dimmed rows: closed relationships. */
   muted: boolean;
-  /** Ordering inside Action needed — lower first. */
+  /** Ordering inside Your move — lower first. */
   priority: number;
   sortAt: number;
+  kind: RowKind;
+  /** The row's one line of status, in plain words ("Sent you a message",
+   * "Referred · with the hiring team", "No update in 9 days"). */
+  what: string;
+  /** The finishing verb on the Up next card, when there's something to do. */
+  verb?: string;
+  /** Quiet rows: whole days since anyone touched the referral. */
+  quietDays?: number;
 }
+
+type DraftRow = Omit<ReferralRow, "kind" | "what" | "verb" | "quietDays">;
 
 export interface RowInputs {
   role: ReferralRole;
@@ -319,7 +345,7 @@ function checkInReason(stage: StageInfo, role: ReferralRole): string {
 /** Build every row for the Referrals tab, grouped and sorted. */
 export function buildReferralRows(input: RowInputs): ReferralRow[] {
   const { role, now } = input;
-  const rows: ReferralRow[] = [];
+  const rows: DraftRow[] = [];
   const findReferral = makeReferralFinder(input.referrals, role);
   const usedReferrals = new Set<string>();
   const threadPairs = new Set<string>();
@@ -603,12 +629,113 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
     }
   }
 
-  return sortRows(rows);
+  return sortRows(rows.map((r) => describeRow(r, role, now)));
+}
+
+/** The plain-words status for a referral's stage, from one side. */
+export function stageWhat(stage: StageInfo, role: ReferralRole): string {
+  if (stage.step === 0) {
+    return role === "sponsor" ? "Matched · not referred yet" : "Matched · talking";
+  }
+  if (stage.step === 1 && stage.label === "Referred") {
+    return role === "sponsor"
+      ? "Referred · with the company"
+      : "Referred · with the hiring team";
+  }
+  if (stage.step === 2) return `Interviewing · ${stage.label}`;
+  return stage.label;
+}
+
+/** Whole days since anyone touched a referral's status (at least 1). */
+export function daysQuiet(
+  r: Pick<Referral, "createdAt" | "checkInUpdatedAt" | "lastLocalCheckInAt">,
+  now: number,
+): number {
+  const last = lastReferralActivity(r);
+  if (!last) return 1;
+  return Math.max(1, Math.floor((now - last) / DAY_MS));
+}
+
+const referralOf = (row: DraftRow): Referral | undefined =>
+  row.source.kind === "referral"
+    ? row.source.referral
+    : row.source.kind === "thread" || row.source.kind === "match"
+      ? row.source.referral
+      : undefined;
+
+/** Give a built row its kind, its status line, and its verb. */
+function describeRow(
+  row: DraftRow,
+  role: ReferralRole,
+  now: number,
+): ReferralRow {
+  const src = row.source;
+  if (row.group === "closed") {
+    return { ...row, kind: "closed", what: row.chip?.label ?? "Closed" };
+  }
+  switch (src.kind) {
+    case "interestedSponsor":
+      return {
+        ...row,
+        kind: "refer",
+        what: src.sponsor.jobTitle ? "Wants to refer you" : "Wants to connect with you",
+        verb: "Connect",
+      };
+    case "interestedApplicant":
+      return {
+        ...row,
+        kind: "refer",
+        what: row.reason ?? "Wants a referral",
+        verb: "Connect",
+      };
+    case "sponsorRequest":
+      return {
+        ...row,
+        kind: "request",
+        what: "Asked you to sponsor a role",
+        verb: "Review",
+      };
+    case "nowSponsored":
+      return {
+        ...row,
+        kind: "door",
+        what: "Someone here can refer you now",
+        verb: "Find it",
+      };
+    case "waitlisted":
+      return { ...row, kind: "waitlist", what: "Waitlisted · no sponsor yet" };
+    case "liked":
+      return { ...row, kind: "interest", what: "Interest sent" };
+    default:
+      break;
+  }
+  const referral = referralOf(row);
+  if (src.kind === "thread" && row.unread) {
+    return { ...row, kind: "message", what: "Sent you a message", verb: "Reply" };
+  }
+  if (src.kind === "thread" && row.group === "action" && !row.preview) {
+    return { ...row, kind: "match", what: "You matched. Say hello", verb: "Say hi" };
+  }
+  if (row.cta === "Update" && referral) {
+    const quietDays = daysQuiet(referral, now);
+    return {
+      ...row,
+      kind: "quiet",
+      what: `No update in ${quietDays} day${quietDays === 1 ? "" : "s"}`,
+      verb: "Update",
+      quietDays,
+    };
+  }
+  return {
+    ...row,
+    kind: "stage",
+    what: stageWhat(row.stage ?? stageInfo(referral), role),
+  };
 }
 
 const GROUP_ORDER: ReferralGroup[] = ["action", "progress", "waiting", "closed"];
 
-function sortRows(rows: ReferralRow[]): ReferralRow[] {
+function sortRows<T extends DraftRow>(rows: T[]): T[] {
   return [...rows].sort((a, b) => {
     const g = GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group);
     if (g) return g;

@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View, ViewStyle } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Colors, Fonts } from "@/constants/theme";
 
 /**
@@ -29,6 +30,11 @@ export interface InitialTileProps {
   /** Treat this URL as missing (renders the initial instead). Used by the
    * company variant to filter legacy Unsplash placeholder URLs. */
   isPlaceholderUrl?: (url: string) => boolean;
+  /** People's fallback: a two-tone 135° gradient behind serif initials
+   * (avatarGradient). Overrides backgroundColor when there's no image. */
+  gradient?: readonly [string, string];
+  /** Fallback text instead of the first character (e.g. two initials). */
+  initials?: string;
 }
 
 export function InitialTile({
@@ -42,6 +48,8 @@ export function InitialTile({
   style,
   resizeMode,
   isPlaceholderUrl,
+  gradient,
+  initials,
 }: InitialTileProps) {
   const trimmedUrl = (imageUrl || "").trim();
   const usableUrl =
@@ -54,7 +62,8 @@ export function InitialTile({
     setImgFailed(false);
   }, [usableUrl]);
 
-  const initial = (name || "?").trim().charAt(0).toUpperCase() || "?";
+  const initial =
+    initials || (name || "?").trim().charAt(0).toUpperCase() || "?";
   const showImage = !!usableUrl && !imgFailed;
 
   const containerStyle: ViewStyle = {
@@ -64,7 +73,7 @@ export function InitialTile({
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: showImage ? Colors.surface : backgroundColor,
+    backgroundColor: showImage ? Colors.surface : gradient ? gradient[0] : backgroundColor,
   };
 
   return (
@@ -78,6 +87,25 @@ export function InitialTile({
           transition={150}
           onError={() => setImgFailed(true)}
         />
+      ) : gradient ? (
+        <>
+          <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+            <Defs>
+              <LinearGradient id={`avatar-${gradient[0]}`} x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor={gradient[0]} />
+                <Stop offset="1" stopColor={gradient[1]} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill={`url(#avatar-${gradient[0]})`} />
+          </Svg>
+          <Text
+            style={[styles.initialSerif, { fontSize: initialFontSize, color: Colors.paper }]}
+            maxFontSizeMultiplier={1}
+            allowFontScaling={false}
+          >
+            {initial}
+          </Text>
+        </>
       ) : (
         <Text style={[styles.initial, { fontSize: initialFontSize, color: textColor }]}>
           {initial}
@@ -89,4 +117,5 @@ export function InitialTile({
 
 const styles = StyleSheet.create({
   initial: { fontFamily: Fonts.sansBold },
+  initialSerif: { fontFamily: Fonts.serif, letterSpacing: 0.5 },
 });
