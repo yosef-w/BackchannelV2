@@ -10,6 +10,7 @@ import Animated, {
   withTiming
 } from 'react-native-reanimated';
 import { useRouteFocused } from '@/lib/useRouteFocused';
+import { useLaunchIntro } from '@/lib/launchIntro';
 import { Colors, Fonts } from '@/constants/theme';
 import { PressableScale } from '@/components/ui/PressableScale';
 
@@ -91,9 +92,11 @@ function GhostCard({ spec }: { spec: GhostCardSpec }) {
   // while actually on screen — UI-thread only, no haptics, but no reason
   // to burn battery under four other screens either.
   const isFocused = useRouteFocused();
+  // Held until the launch door animation clears (see lib/launchIntro.ts).
+  const introDone = useLaunchIntro((s) => s.done);
 
   useEffect(() => {
-    if (!isFocused) return;
+    if (!isFocused || !introDone) return;
     appear.value = withDelay(500, withTiming(1, { duration: 1400 }));
     drift.value = withRepeat(
       withSequence(
@@ -106,7 +109,7 @@ function GhostCard({ spec }: { spec: GhostCardSpec }) {
       cancelAnimation(drift);
       cancelAnimation(appear);
     };
-  }, [appear, drift, spec.durationMs, isFocused]);
+  }, [appear, drift, spec.durationMs, isFocused, introDone]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: appear.value * spec.opacity,
@@ -171,20 +174,27 @@ export const SplashScreen = ({ onGetStarted, onSignIn }: SplashScreenProps) => {
 
   const [typedCount, setTypedCount] = useState(0);
   const typingDone = typedCount >= BRAND_TEXT.length;
+  // On a cold start this screen mounts UNDER the launch door animation
+  // (components/cinema/LaunchDoor.tsx). Every entrance below waits for it
+  // to clear, so the headline, typewriter and buttons play when they can
+  // actually be seen instead of finishing behind the door.
+  const introDone = useLaunchIntro((s) => s.done);
 
   useEffect(() => {
+    if (!introDone) return;
     // Smooth, elegant entrance
     titleOpacity.value = withTiming(1, { duration: 1500 });
     titleScale.value = withTiming(1, { duration: 1500 });
 
     buttonOpacity.value = withDelay(1000, withTiming(1, { duration: 800 }));
     buttonTranslateY.value = withDelay(1000, withTiming(0, { duration: 800 }));
-  }, [buttonOpacity, buttonTranslateY, titleOpacity, titleScale]);
+  }, [buttonOpacity, buttonTranslateY, titleOpacity, titleScale, introDone]);
 
   // Typewriter: after a beat, type the brand name character by character.
   // Interval-driven so a returning user being auto-routed away (splash.tsx
   // redirects once auth loads) just unmounts and cleans up mid-word.
   useEffect(() => {
+    if (!introDone) return;
     let interval: ReturnType<typeof setInterval> | undefined;
     const start = setTimeout(() => {
       interval = setInterval(() => {
@@ -201,11 +211,12 @@ export const SplashScreen = ({ onGetStarted, onSignIn }: SplashScreenProps) => {
       clearTimeout(start);
       if (interval) clearInterval(interval);
     };
-  }, []);
+  }, [introDone]);
 
   // Cursor: appears with typing, blinks a few times after the word lands,
   // then fades out for good — same choreography as the site's hero.
   useEffect(() => {
+    if (!introDone) return;
     if (!typingDone) {
       cursorOpacity.value = withDelay(
         TYPE_START_DELAY_MS - 200,
@@ -223,7 +234,7 @@ export const SplashScreen = ({ onGetStarted, onSignIn }: SplashScreenProps) => {
       ),
       withTiming(0, { duration: 300 }),
     );
-  }, [typingDone, cursorOpacity]);
+  }, [typingDone, cursorOpacity, introDone]);
 
   const titleStyle = useAnimatedStyle(() => ({
     opacity: titleOpacity.value,
