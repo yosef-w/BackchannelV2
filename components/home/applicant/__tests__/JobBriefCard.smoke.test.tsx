@@ -29,8 +29,10 @@ const FACTS: JobFacts = {
   unsponsored: false,
   ledger: [
     { label: "Salary", value: "$145–170k" },
-    { label: "Your fit", value: "2 of 3 skills" },
+    { label: "Where", value: "Hybrid · Austin" },
   ],
+  fitLine: "You have 2 of 3 skills they want",
+  fitStrong: false,
   skillsMatched: ["Figma", "Design systems"],
   skillsOther: ["Healthcare"],
   needs: ["5+ years in product design"],
@@ -48,7 +50,10 @@ describe("JobBriefCard", () => {
     const { getByText, queryByText } = render(<JobBriefCard facts={FACTS} stageHeight={700} />);
     expect(getByText("Senior Product Designer")).toBeTruthy();
     expect(getByText("Dana can refer you")).toBeTruthy();
-    expect(getByText("YOUR FIT · 2 OF 3 SKILLS")).toBeTruthy();
+    expect(getByText("YOUR WAY IN")).toBeTruthy();
+    // Where you stand: the glass tag on the hero, and the skills header.
+    expect(getByText("You have 2 of 3 skills they want")).toBeTruthy();
+    expect(getByText("WHERE YOU STAND · 2 OF 3 SKILLS")).toBeTruthy();
     expect(getByText("5+ years in product design")).toBeTruthy();
     expect(queryByText("The long description.")).toBeNull();
 
@@ -56,15 +61,25 @@ describe("JobBriefCard", () => {
     expect(getByText("The long description.")).toBeTruthy();
   });
 
+  it("opens the sponsor's card from the way-in strip", () => {
+    const onOpenSponsor = jest.fn();
+    const { getByText } = render(
+      <JobBriefCard facts={FACTS} stageHeight={700} onOpenSponsor={onOpenSponsor} />,
+    );
+    fireEvent.press(getByText("Dana can refer you"));
+    expect(onOpenSponsor).toHaveBeenCalled();
+  });
+
   it("says so when nobody has sponsored the role yet", () => {
     const { getByText, queryByText } = render(
       <JobBriefCard
         facts={{ ...FACTS, sponsor: null, unsponsored: true, quote: null }}
-        statusLabel="WAITLISTED"
+        statusLabel="Waitlisted"
       />,
     );
-    expect(getByText("No sponsor yet")).toBeTruthy();
-    expect(getByText("WAITLISTED")).toBeTruthy();
+    expect(getByText("NO SPONSOR YET")).toBeTruthy();
+    expect(getByText("Ask, and we'll find you one")).toBeTruthy();
+    expect(getByText("Waitlisted")).toBeTruthy();
     expect(queryByText("YOUR WAY IN")).toBeNull();
     expect(queryByText("From Dana")).toBeNull();
   });
