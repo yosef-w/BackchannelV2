@@ -267,8 +267,6 @@ export function AuthScreen({
       // purchases can be restored across devices / reinstalls.
       rcIdentifyUser(String(data.user_id));
 
-      showToast("Welcome back!", "success");
-
       // Use onLoginComplete if provided (skips questionnaire), otherwise onComplete
       if (onLoginComplete) {
         onLoginComplete();
@@ -361,7 +359,6 @@ export function AuthScreen({
     });
     trackLoginSucceeded(role, provider);
     rcIdentifyUser(String(response.user_id));
-    showToast("Welcome back!", "success");
     if (onLoginComplete) {
       onLoginComplete();
     } else {

@@ -16,6 +16,7 @@ import {
     View,
 } from "react-native";
 import { BroadcastMoment } from "@/components/cinema/BroadcastMoment";
+import { DoorMark } from "@/components/brand/DoorMark";
 import { CreateJobStepHeader } from "./CreateJobStepHeader";
 import { Colors, Fonts } from "@/constants/theme";
 
@@ -154,6 +155,11 @@ export function CreateJobSuccessScreen({
           { word: "live.", accent: true },
         ]}
         subtitle={`Applicants can start seeing ${jobTitle || "it"} today.`}
+        // The doors are open: the B swings as the first ring goes out.
+        // The moment's own beats already buzz, so the door stays silent.
+        icon={
+          <DoorMark size={36} color={Colors.paper} mode="swing" delayMs={420} haptic={false} />
+        }
       />
       <View style={styles.footer}>
         <TouchableOpacity

@@ -8,6 +8,8 @@
 //   open door   = something is here for you (a confirmation, an arrival)
 //   sealed door = nothing yet (empty states)
 //   a breathing crack = still working (full-screen loads)
+//   partly open = how far along a referral is (one step per stage)
+//   easing shut = nothing more right now (the end of the daily deck)
 //
 // Restraint is the point (see docs/BRAND_MOMENTS.md): it appears at
 // thresholds, never as decoration on everyday screens.
@@ -40,6 +42,22 @@ export const DOOR_SWING_MS = 760;
 /** How far the loader's crack opens, and one breath. */
 const BREATH_OPEN = 0.1;
 const BREATH_MS = 650;
+/** Moving between referral stages. */
+const LEVEL_MS = 520;
+/** Easing shut at the end of the deck. */
+const SHUT_MS = 900;
+
+/**
+ * How far the door stands open at a referral stage: a little more per
+ * step, and fully open (the real logo) only at the last stage, Hired.
+ * Null = no door (didn't move forward, or nothing chosen yet).
+ */
+export function doorForStage(index: number | null, stageCount: number): number | null {
+  if (index === null || index < 0 || stageCount < 1) return null;
+  if (stageCount === 1) return 1;
+  const first = 0.12;
+  return first + ((1 - first) * Math.min(index, stageCount - 1)) / (stageCount - 1);
+}
 
 
 /** Door progress for a one-shot open on a 0…1 clock: crack, then spring. */
@@ -49,7 +67,7 @@ export function doorOpenAt(t: number): number {
   return k + (1 - k) * swing(win(t, 0.12, 1));
 }
 
-export type DoorMode = "sealed" | "open" | "swing" | "breathe";
+export type DoorMode = "sealed" | "open" | "swing" | "breathe" | "level" | "shut";
 
 interface DoorMarkProps {
   /** Width in points. */
@@ -58,11 +76,15 @@ interface DoorMarkProps {
   /**
    * sealed: closed B. open: the logo. swing: plays the open once on mount.
    * breathe: the loader, a crack opening and closing.
+   * level: stands open by `level`, easing there when it changes.
+   * shut: starts open and eases shut once (after `delayMs`), silently.
    * Ignored when `progress` is given.
    */
   mode?: DoorMode;
-  /** For swing: wait this long before the latch gives. */
+  /** For swing and shut: wait this long before moving. */
   delayMs?: number;
+  /** For level: how far open, 0 sealed … 1 the logo. */
+  level?: number;
   /** For swing: a soft tick as the latch gives. Default true. */
   haptic?: boolean;
   /** Drive the door directly (0 sealed … 1 open), e.g. from a pull gesture. */
@@ -75,13 +97,14 @@ export function DoorMark({
   color,
   mode = "sealed",
   delayMs = 0,
+  level = 0,
   haptic = true,
   progress,
   accessibilityLabel,
 }: DoorMarkProps) {
   const reduceMotion = useReducedMotion();
   // swing: 0…1 clock. breathe: 0…1 crack amount. Others: fixed.
-  const clock = useSharedValue(mode === "open" ? 1 : 0);
+  const clock = useSharedValue(mode === "open" || mode === "shut" ? 1 : 0);
 
   useEffect(() => {
     if (progress) return;
@@ -116,10 +139,28 @@ export function DoorMark({
           false,
         ),
       );
+    } else if (mode === "level") {
+      clock.set(
+        reduceMotion
+          ? level
+          : withTiming(level, { duration: LEVEL_MS, easing: Easing.out(Easing.cubic) }),
+      );
+    } else if (mode === "shut") {
+      if (reduceMotion) {
+        clock.set(0);
+        return;
+      }
+      clock.set(1);
+      clock.set(
+        withDelay(
+          delayMs,
+          withTiming(0, { duration: SHUT_MS, easing: Easing.inOut(Easing.cubic) }),
+        ),
+      );
     } else {
       clock.set(mode === "open" ? 1 : 0);
     }
-  }, [mode, delayMs, reduceMotion, progress, clock]);
+  }, [mode, delayMs, level, reduceMotion, progress, clock]);
 
   // The latch tick. A JS timer, not a clock beat: one open is short
   // enough that a 60Hz frame can step over a beat window.
@@ -150,7 +191,7 @@ export function DoorMark({
       >
         <AnimatedPath
           animatedProps={animatedProps}
-          d={doorPath(mode === "open" ? 1 : 0)}
+          d={doorPath(mode === "open" || mode === "shut" ? 1 : 0)}
           fill={color}
           fillRule="evenodd"
         />

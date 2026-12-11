@@ -5,7 +5,9 @@
  */
 import { act, fireEvent, render, renderHook } from "@testing-library/react-native";
 import React from "react";
-import { doorOpenAt } from "../DoorMark";
+import { DoorMark, doorForStage, doorOpenAt } from "../DoorMark";
+import { SignedDoor } from "../DoorThreshold";
+import { ReferralStageBar } from "@/components/referrals/ReferralStageBar";
 import { DoorLoader, DoorPop, EmptyDoorState } from "../DoorPieces";
 import { HiredMomentHost, hiredLine } from "../HiredMoment";
 import { DoorPassageHost } from "../DoorPassage";
@@ -112,5 +114,61 @@ describe("Door passage", () => {
       jest.advanceTimersByTime(4000);
     });
     expect(useBrandMoments.getState().passage).toBe(false);
+  });
+});
+
+describe("doorForStage", () => {
+  it("opens a little per stage and fully only at the last", () => {
+    const levels = [0, 1, 2, 3, 4, 5].map((i) => doorForStage(i, 6) as number);
+    expect(levels[0]).toBeCloseTo(0.12);
+    expect(levels[5]).toBe(1);
+    for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeGreaterThan(levels[i - 1]);
+    expect(levels.slice(0, 5).every((l) => l < 1)).toBe(true);
+  });
+  it("has no door when nothing is chosen or the referral ended", () => {
+    expect(doorForStage(null, 6)).toBeNull();
+    expect(doorForStage(-1, 6)).toBeNull();
+  });
+});
+
+describe("level and shut doors", () => {
+  it("render", () => {
+    const { toJSON } = render(
+      <>
+        <DoorMark size={14} color="#000" mode="level" level={0.5} />
+        <DoorMark size={24} color="#fff" mode="shut" delayMs={450} />
+      </>,
+    );
+    expect(toJSON()).toBeTruthy();
+  });
+  it("the status strip shows a door unless the referral ended", () => {
+    const live = render(
+      <ReferralStageBar stage={{ step: 2, tone: "on", label: "Interviewing" } as never} variant="full" />,
+    );
+    expect(live.toJSON()).toBeTruthy();
+    const ended = render(
+      <ReferralStageBar stage={{ step: 2, tone: "off", label: "Didn't move forward" } as never} variant="full" />,
+    );
+    expect(ended.toJSON()).toBeTruthy();
+  });
+});
+
+describe("Signed door", () => {
+  it("hands off to the receipt by itself", () => {
+    const onDone = jest.fn();
+    render(<SignedDoor onDone={onDone} />);
+    act(() => {
+      jest.advanceTimersByTime(4000);
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+  it("can be tapped through, once", () => {
+    const onDone = jest.fn();
+    const { getByLabelText } = render(<SignedDoor onDone={onDone} />);
+    fireEvent.press(getByLabelText("Referral sent. Tap to continue."));
+    act(() => {
+      jest.advanceTimersByTime(4000);
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 });

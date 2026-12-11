@@ -13,7 +13,7 @@
 //  - accumulate (sponsor): results collect across cards and onFinalize
 //    fires once from the recap (maps onto the batch endpoint).
 
-import { Check, ChevronRight, List, X } from "@/components/ui/icons";
+import { ChevronRight, List, X } from "@/components/ui/icons";
 import * as Haptics from "expo-haptics";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -40,6 +40,7 @@ import {
   type SessionResults,
 } from "./checkInSession";
 import { StageTrack } from "./StageTrack";
+import { DoorMark, doorForStage } from "@/components/brand/DoorMark";
 import { Colors, Fonts, Type } from "@/constants/theme";
 
 const NOTE_MAX = 500;
@@ -153,6 +154,7 @@ export function CheckInStack({
 
   const summary = summarize(ids, results);
   const hasSelection = terminal || stageIndex !== null;
+  const stageDoor = doorForStage(stageIndex, stages.length);
 
   const advance = (nextResults: SessionResults) => {
     const next = nextPendingIndex(ids, nextResults, index);
@@ -353,7 +355,14 @@ export function CheckInStack({
                 </Text>
                 {r?.kind === "updated" ? (
                   <View style={styles.recapRowBadge}>
-                    <Check color={Colors.paper} size={10} strokeWidth={3.5} />
+                    {!r.terminal && (
+                      <DoorMark
+                        size={9}
+                        color={Colors.paper}
+                        mode="level"
+                        level={doorForStage(r.stageIndex, stages.length) ?? 0}
+                      />
+                    )}
                     <Text style={styles.recapRowBadgeText}>
                       {r.terminal ? terminalLabel : stages[r.stageIndex]}
                     </Text>
@@ -452,7 +461,14 @@ export function CheckInStack({
                 </View>
                 {r?.kind === "updated" ? (
                   <View style={styles.recapRowBadge}>
-                    <Check color={Colors.paper} size={10} strokeWidth={3.5} />
+                    {!r.terminal && (
+                      <DoorMark
+                        size={9}
+                        color={Colors.paper}
+                        mode="level"
+                        level={doorForStage(r.stageIndex, stages.length) ?? 0}
+                      />
+                    )}
                     <Text style={styles.recapRowBadgeText}>
                       {r.terminal ? terminalLabel : stages[r.stageIndex]}
                     </Text>
@@ -573,13 +589,22 @@ export function CheckInStack({
 
           {/* Identity block */}
           <View style={styles.identity}>
-            <CompanyLogo
-              logoUrl={current.imageUrl ?? undefined}
-              name={current.heading}
-              size={56}
-              borderRadius={18}
-              initialFontSize={22}
-            />
+            <View>
+              <CompanyLogo
+                logoUrl={current.imageUrl ?? undefined}
+                name={current.heading}
+                size={56}
+                borderRadius={18}
+                initialFontSize={22}
+              />
+              {/* The door opens a little with each stage, fully at Hired;
+                  no door for the exit (docs/BRAND_MOMENTS.md). */}
+              {!terminal && stageDoor !== null && (
+                <View style={styles.stageDoor} pointerEvents="none">
+                  <DoorMark size={11} color={Colors.ink} mode="level" level={stageDoor} />
+                </View>
+              )}
+            </View>
             <Text style={styles.heading} numberOfLines={1}>
               {current.heading}
             </Text>
@@ -921,6 +946,19 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     gap: 8,
     marginBottom: 24,
+  },
+  stageDoor: {
+    position: "absolute",
+    right: -8,
+    bottom: -8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: Colors.paper,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
   recapRow: {
     flexDirection: "row",

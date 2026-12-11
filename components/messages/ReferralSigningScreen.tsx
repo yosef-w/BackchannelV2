@@ -73,6 +73,8 @@ import {
   type PacketField,
 } from "../matches/JobSheetKit";
 import { CompanyLogo } from "../ui/CompanyLogo";
+import { DoorMark } from "@/components/brand/DoorMark";
+import { SignedDoor } from "@/components/brand/DoorThreshold";
 import type { Conversation } from "../MessagesView";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Colors, Fonts, Type } from "@/constants/theme";
@@ -139,7 +141,7 @@ const RING_C = 2 * Math.PI * RING_R;
  * never gate function. */
 const FALLBACK_AFTER_ABORTS = 3;
 
-type Act = "intro" | "candidate" | "vouch" | "sign" | "receipt";
+type Act = "intro" | "candidate" | "vouch" | "sign" | "door" | "receipt";
 
 interface ReferralSigningScreenProps {
   visible: boolean;
@@ -521,7 +523,8 @@ export function ReferralSigningScreen({
         applicantUserId,
       });
       onSubmitted(applicantUserId, jobId);
-      setAct("receipt");
+      // The door opens before the receipt (SignedDoor hands off to it).
+      setAct("door");
       // §Q — the submit response doesn't carry APPLICANT_EMAIL; fetch the
       // referral we just created to populate the packet's Email row. Best-
       // effort and non-blocking: the receipt is already showing.
@@ -563,7 +566,7 @@ export function ReferralSigningScreen({
     }, 520);
   };
 
-  const dark = act === "sign";
+  const dark = act === "sign" || act === "door";
   const statement = STATEMENTS[statementIndex];
   const StatementIcon = statement.icon;
 
@@ -604,7 +607,7 @@ export function ReferralSigningScreen({
       <View style={[styles.root, dark && styles.rootDark]}>
         <SafeAreaView style={styles.safe}>
           {/* ── Header: escape/back + thin progress + ⓘ ── */}
-          {act !== "receipt" && (
+          {act !== "receipt" && act !== "door" && (
             <View style={styles.header}>
               <TouchableOpacity
                 onPress={() => {
@@ -1016,7 +1019,7 @@ export function ReferralSigningScreen({
                   entering={FadeIn.delay(120).duration(320)}
                   style={styles.receiptCheck}
                 >
-                  <Check color={Colors.paper} size={32} strokeWidth={3} />
+                  <DoorMark size={28} color={Colors.paper} mode="open" />
                 </Animated.View>
                 <Text style={styles.receiptTitle}>
                   Thank you{sponsorFirstName ? `, ${sponsorFirstName}` : ""}.
@@ -1057,6 +1060,7 @@ export function ReferralSigningScreen({
             </Animated.View>
           )}
         </SafeAreaView>
+        {act === "door" && <SignedDoor onDone={() => setAct("receipt")} />}
       </View>
     </Modal>
   );
