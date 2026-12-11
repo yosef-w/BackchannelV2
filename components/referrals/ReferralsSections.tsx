@@ -1,7 +1,8 @@
 import { ChevronRight, Handshake } from "@/components/ui/icons";
-import React, { useEffect, useState } from "react";
+import * as Haptics from "expo-haptics";
+import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, LinearTransition } from "react-native-reanimated";
 import { Colors, Fonts, Glass } from "@/constants/theme";
 import { createSeenOnce } from "@/lib/seenOnce";
 import { hitSlopTo44 } from "@/lib/responsive";
@@ -71,6 +72,9 @@ interface ReferralsSectionsProps {
   loadingMore: boolean;
   onLoadMore: () => void;
   onEmptyAction: () => void;
+  /** Scrolls the page back to the top — called when a row in "Also your
+   * move" is tapped, so the swap into Up next happens where it's seen. */
+  onScrollToTop?: () => void;
 }
 
 /**
@@ -104,11 +108,17 @@ export function ReferralsSections({
   loadingMore,
   onLoadMore,
   onEmptyAction,
+  onScrollToTop,
 }: ReferralsSectionsProps) {
   const [closedOpen, setClosedOpen] = useState(false);
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [snoozed, setSnoozed] = useState<string[]>(snoozedThisSession);
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
+  // The swap waits for the scroll to the top, so it lands in view.
+  const swapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (swapTimer.current) clearTimeout(swapTimer.current);
+  }, []);
 
   const groups = groupRows(rows);
   const queue = orderQueue(groups.action, snoozed, pinnedKey);
@@ -144,11 +154,26 @@ export function ReferralsSections({
     if (pinnedKey === row.key) setPinnedKey(null);
   };
 
+  // Tapping a row in "Also your move" makes it Up next (2026-12-11). It
+  // used to swap in place wherever the page was scrolled, so the card
+  // changed off-screen and the list jumped under the finger. Now: a light
+  // tap, the page scrolls to the top, THEN the row slides in as the card
+  // and the rest of the list glides into its new order.
   const bringToFront = (row: ReferralRow) => {
-    const next = snoozed.filter((k) => k !== row.key);
-    rememberSnoozes(next);
-    setSnoozed(next);
-    setPinnedKey(row.key);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const apply = () => {
+      const next = snoozed.filter((k) => k !== row.key);
+      rememberSnoozes(next);
+      setSnoozed(next);
+      setPinnedKey(row.key);
+    };
+    if (swapTimer.current) clearTimeout(swapTimer.current);
+    if (onScrollToTop) {
+      onScrollToTop();
+      swapTimer.current = setTimeout(apply, SWAP_AFTER_SCROLL_MS);
+    } else {
+      apply();
+    }
   };
 
   const renderRows = (
@@ -159,6 +184,7 @@ export function ReferralsSections({
     list.map((row, i) => (
       <Animated.View
         key={row.key}
+        layout={LinearTransition.duration(260)}
         // Same capped stagger as the inbox: the first screenful cascades,
         // everything past it arrives together. Only on a row's first
         // showing this session — a return visit paints it in place.
@@ -195,6 +221,7 @@ export function ReferralsSections({
 
       {front && onUpNextAction && onQuickCheckIn ? (
         <UpNextCard
+          arrived={front.key === pinnedKey}
           key={front.key}
           row={front}
           role={role}
@@ -210,6 +237,7 @@ export function ReferralsSections({
         <CaughtUp role={role} onAction={onEmptyAction} />
       ) : null}
 
+      <Animated.View layout={LinearTransition.duration(260)}>
       {rest.length > 0 && (
         <Section title="Also your move" count={rest.length}>
           {renderRows(rest, bringToFront)}
@@ -288,9 +316,13 @@ export function ReferralsSections({
           />
         </View>
       )}
+      </Animated.View>
     </View>
   );
 }
+
+/** Long enough for the page's animated scroll to the top to land. */
+const SWAP_AFTER_SCROLL_MS = 280;
 
 const rowHasReferral = (row: ReferralRow) =>
   row.source.kind === "referral" ||

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import { ReferralsSections, resetReferralsSnoozes } from "../ReferralsSections";
 import { buildReferralRows } from "../referralRows";
 import type { InterestedSponsor } from "../../matches/matchesQueries";
@@ -103,6 +103,30 @@ describe("ReferralsSections queue", () => {
     expect(queryByText("Maya wants to refer you")).toBeNull();
     fireEvent.press(getByRole("button", { name: /^Maya Chen/ }));
     expect(getByText("Maya wants to refer you")).toBeTruthy();
+  });
+
+  it("bringing a row forward scrolls to the top first, then swaps the card", () => {
+    jest.useFakeTimers();
+    const onScrollToTop = jest.fn();
+    const { getByText, getByRole, queryByText } = render(
+      <ReferralsSections
+        {...base}
+        loading={false}
+        rows={rowsWith([sponsor("a", "Maya Chen"), sponsor("b", "Sam Ruiz")])}
+        onUpNextAction={jest.fn()}
+        onQuickCheckIn={jest.fn()}
+        onScrollToTop={onScrollToTop}
+      />,
+    );
+    fireEvent.press(getByRole("button", { name: /^Sam Ruiz/ }));
+    expect(onScrollToTop).toHaveBeenCalledTimes(1);
+    // Not yet — the swap waits for the scroll to land.
+    expect(queryByText("Sam wants to refer you")).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+    expect(getByText("Sam wants to refer you")).toBeTruthy();
+    jest.useRealTimers();
   });
 
   it("caught up: says so, with one way to find more; closed hides behind a link", () => {

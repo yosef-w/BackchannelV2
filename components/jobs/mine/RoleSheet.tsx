@@ -25,6 +25,7 @@ export function RoleSheet({
   scrollDismiss = false,
   fixedHeight = false,
   avoidKeyboard = true,
+  height: exactHeight,
   style,
 }: {
   visible: boolean;
@@ -41,6 +42,9 @@ export function RoleSheet({
   /** False for a sheet with no text fields: a keyboard left up from the
    * screen behind would otherwise squeeze the overlay and clip the sheet. */
   avoidKeyboard?: boolean;
+  /** An exact height, computed by the sheet from its own measured content
+   * (capped by the caller). Wins over fixedHeight / heightFraction. */
+  height?: number;
   style?: ViewStyle;
 }) {
   const { height } = useWindowDimensions();
@@ -66,9 +70,11 @@ export function RoleSheet({
           style={[
             styles.sheet,
             sheetColumn,
-            fixedHeight
-              ? { height: sheetMaxHeight(height, heightFraction) }
-              : { maxHeight: sheetMaxHeight(height, heightFraction) },
+            exactHeight !== undefined
+              ? { height: Math.min(exactHeight, sheetMaxHeight(height, heightFraction)) }
+              : fixedHeight
+                ? { height: sheetMaxHeight(height, heightFraction) }
+                : { maxHeight: sheetMaxHeight(height, heightFraction) },
             ...(style ? [style] : []),
           ]}
         >
