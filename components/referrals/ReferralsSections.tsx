@@ -1,17 +1,13 @@
 import { ChevronRight, Handshake } from "@/components/ui/icons";
 import React, { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { Colors, Fonts } from "@/constants/theme";
 import { createSeenOnce } from "@/lib/seenOnce";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Avatar } from "../ui/Avatar";
+import { PressableScale } from "../ui/PressableScale";
+import { ShimmerBlock, useShimmer } from "../ui/Shimmer";
 import { CompanyLogo } from "../ui/CompanyLogo";
 import { StatusChip } from "../ui/StatusChip";
 import { formatInboxTime } from "../messages/InboxList";
@@ -56,8 +52,10 @@ interface ReferralsSectionsProps {
  * The Referrals tab's list: Action needed → In progress → Waiting to hear
  * back → Closed. One row per relationship, built by referralRows.ts; this
  * file only lays them out. Docket voice throughout — flat ruled rows on the
- * paper, caps micro labels, their words quoted in the serif, the ink
- * margin bullet for unread — so it reads as the inbox it replaces.
+ * paper, eyebrow section labels, their words quoted in the serif, the ink
+ * margin bullet for unread — so it reads as the inbox it replaces. Row
+ * actions are outlined (2026-12): the screen's one ink shape is the empty
+ * state's call to action, never a pill on every row.
  */
 export function ReferralsSections({
   role,
@@ -87,11 +85,7 @@ export function ReferralsSections({
   });
 
   if (loading && rows.length === 0) {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="small" color={Colors.muted} />
-      </View>
-    );
+    return <RowsSkeleton />;
   }
 
   if (rows.length === 0) {
@@ -265,7 +259,7 @@ function RowView({
   onLongPress?: () => void;
 }) {
   const showStage = !!row.stage && row.group !== "closed";
-  const time = row.at ? formatInboxTime(row.at).toUpperCase() : null;
+  const time = row.at ? formatInboxTime(row.at) : null;
   const a11yParts = [
     row.title,
     row.context,
@@ -275,12 +269,12 @@ function RowView({
   ].filter(Boolean);
 
   return (
-    <TouchableOpacity
+    <PressableScale
+      pressedScale={0.985}
       style={[styles.row, selected && styles.rowSelected]}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
-      activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityLabel={a11yParts.join(", ")}
       accessibilityActions={
@@ -356,7 +350,28 @@ function RowView({
       ) : row.chip ? (
         <StatusChip label={row.chip.label} tone={row.chip.tone} />
       ) : null}
-    </TouchableOpacity>
+    </PressableScale>
+  );
+}
+
+/** Loading: the rows that are about to land, in shimmer. */
+function RowsSkeleton() {
+  const p = useShimmer();
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading referrals">
+      <ShimmerBlock progress={p} style={styles.skelHead} />
+      <View style={styles.group}>
+        {[0.62, 0.48, 0.7, 0.54].map((w, i) => (
+          <View key={i} style={styles.row}>
+            <ShimmerBlock progress={p} style={styles.skelAvatar} />
+            <View style={styles.skelText}>
+              <ShimmerBlock progress={p} style={[styles.skelTitle, { width: `${w * 100}%` }]} />
+              <ShimmerBlock progress={p} style={styles.skelLine} />
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -382,29 +397,36 @@ function EmptyState({
   return (
     <View style={styles.empty}>
       <View style={styles.emptyIcon}>
-        <Handshake size={28} color={Colors.ink} strokeWidth={1.75} />
+        <Handshake size={26} color={Colors.ink} strokeWidth={1.75} />
       </View>
-      <Text style={styles.emptyTitle}>Nothing here yet</Text>
+      <Text style={styles.emptyTitle} accessibilityRole="header">
+        Nothing here <Text style={styles.emptyTitleEm}>yet.</Text>
+      </Text>
       <Text style={styles.emptyBody}>
         {role === "applicant"
           ? "When a sponsor wants to refer you, it shows up here. So does every conversation, and where each referral stands."
           : "People who want your referral show up here, along with your conversations and every referral you've made."}
       </Text>
-      <TouchableOpacity
+      <PressableScale
         style={styles.emptyCta}
+        pressedScale={0.96}
         onPress={onAction}
         accessibilityRole="button"
       >
         <Text style={styles.emptyCtaText}>
           {role === "applicant" ? "See today's roles" : "See today's applicants"}
         </Text>
-      </TouchableOpacity>
+      </PressableScale>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  loading: { paddingVertical: 48, alignItems: "center" },
+  skelHead: { height: 12, width: 132, borderRadius: 5, marginBottom: 10 },
+  skelAvatar: { width: 48, height: 48, borderRadius: 16 },
+  skelText: { flex: 1, gap: 8 },
+  skelTitle: { height: 14, borderRadius: 6 },
+  skelLine: { height: 12, width: "82%", borderRadius: 6 },
   partialError: {
     fontFamily: Fonts.sans,
     fontSize: 12,
@@ -412,13 +434,15 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   section: { marginBottom: 28 },
+  // The Eyebrow voice (home/sponsor/Eyebrow) — the app's one section label.
   sectionTitle: {
     fontSize: 12,
-    fontFamily: Fonts.sansBold,
+    lineHeight: 16,
+    fontFamily: Fonts.sansMedium,
     color: Colors.muted,
-    letterSpacing: 0.8,
+    letterSpacing: 2,
     textTransform: "uppercase",
-    marginBottom: 8,
+    marginBottom: 10,
   },
   // The one group that's about you — it gets the ink.
   sectionTitleInk: { color: Colors.ink },
@@ -474,16 +498,15 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 3,
   },
-  title: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink, flexShrink: 1 },
+  title: { fontSize: 15.5, fontFamily: Fonts.sansSemiBold, color: Colors.ink, flexShrink: 1 },
   titleMuted: { color: Colors.muted },
-  time: { fontSize: 10, fontFamily: Fonts.sansBold, color: Colors.muted },
+  time: { fontSize: 12, fontFamily: Fonts.sansMedium, color: Colors.muted },
   context: {
-    fontSize: 10,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
+    fontSize: 13,
+    lineHeight: 17,
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
-    marginBottom: 2,
+    marginBottom: 1,
   },
   reason: {
     fontSize: 13.5,
@@ -500,18 +523,18 @@ const styles = StyleSheet.create({
   },
   previewUnread: { color: Colors.ink },
   previewMuted: { color: Colors.muted },
+  // Outlined — a row's action, not the screen's (one ink shape per screen).
   ctaPill: {
-    backgroundColor: Colors.ink,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
+    borderWidth: 1.5,
+    borderColor: Colors.ink,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: 999,
   },
   ctaText: {
-    color: Colors.paper,
-    fontSize: 10.5,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
+    color: Colors.ink,
+    fontSize: 13,
+    fontFamily: Fonts.sansSemiBold,
   },
   drawer: {
     flexDirection: "row",
@@ -537,28 +560,37 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 16,
   },
+  // Empty states speak like Home's: a serif line with the italic trail-off,
+  // a sentence of body, one ink pill.
   emptyTitle: {
-    fontSize: 17,
-    fontFamily: Fonts.sansBold,
+    fontSize: 26,
+    lineHeight: 31,
+    fontFamily: Fonts.serif,
     color: Colors.ink,
-    marginBottom: 6,
+    marginBottom: 8,
     textAlign: "center",
   },
+  emptyTitleEm: { fontFamily: Fonts.serifItalic, color: Colors.muted },
   emptyBody: {
     fontFamily: Fonts.sans,
-    fontSize: 13,
-    color: Colors.muted,
+    fontSize: 14.5,
+    color: Colors.body,
     textAlign: "center",
-    lineHeight: 19,
+    lineHeight: 21,
   },
   emptyCta: {
-    marginTop: 20,
+    marginTop: 22,
     backgroundColor: Colors.ink,
-    paddingHorizontal: 24,
-    height: 44,
-    borderRadius: 22,
+    paddingHorizontal: 26,
+    height: 50,
+    borderRadius: 25,
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: Colors.ink,
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
-  emptyCtaText: { color: Colors.paper, fontSize: 14, fontFamily: Fonts.sansBold },
+  emptyCtaText: { color: Colors.paper, fontSize: 15, fontFamily: Fonts.sansSemiBold },
 });

@@ -64,6 +64,7 @@ import {
 } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJobsStore } from "@/stores/useJobsStore";
+import { GlassSegmented } from "@/components/ui/GlassSegmented";
 import { ProfilePreview } from "@/components/profile/ProfilePreview";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { shareInvite } from "@/lib/invite";
@@ -2387,28 +2388,16 @@ export function ProfileView({ userType }: ProfileViewProps) {
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="always"
     >
-      {/* Page head — serif title + EDIT/PREVIEW segmented control */}
+      {/* Page head — serif title + the Edit/Preview switcher */}
       <Text style={styles.pageTitle}>
         Your <Text style={styles.pageTitleEm}>profile.</Text>
       </Text>
-      <View style={styles.segTrack}>
-        {(["edit", "preview"] as const).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[styles.segBtn, profileTab === tab && styles.segBtnOn]}
-            onPress={() => setProfileTab(tab)}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityState={{ selected: profileTab === tab }}
-          >
-            <Text
-              style={[styles.segText, profileTab === tab && styles.segTextOn]}
-            >
-              {tab === "edit" ? "EDIT" : "PREVIEW"}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      <GlassSegmented
+        style={styles.segTrack}
+        options={PROFILE_TABS}
+        value={profileTab}
+        onChange={setProfileTab}
+      />
 
       {profileTab === "preview" ? (
         /* ── PREVIEW — you, as the other side's deck shows you ── */
@@ -2535,7 +2524,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       </View>
 
       <HubSection
-        title="Finish Your Profile"
+        title="Finish your profile"
         count={finishProfileRows.length}
         hidden={finishProfileRows.length === 0}
       >
@@ -2554,7 +2543,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       <HubSection title="Profile">
         <HubRow
           icon={<Edit color={Colors.ink} size={16} strokeWidth={2} />}
-          label="Personal Details"
+          label="Personal details"
           badgeCount={personalMissingCount}
           onPress={() => {
             trackProfileEditOpened({ section: "personal" });
@@ -2571,12 +2560,12 @@ export function ProfileView({ userType }: ProfileViewProps) {
         />
         <HubRow
           icon={<Lock color={Colors.ink} size={16} strokeWidth={2} />}
-          label="Privacy & Security"
+          label="Privacy & security"
           onPress={() => setShowPrivacySecurity(true)}
         />
         <HubRow
           icon={<UserPlus color={Colors.ink} size={16} strokeWidth={2} />}
-          label={userType === "sponsor" ? "Invite a Colleague" : "Invite Someone"}
+          label={userType === "sponsor" ? "Invite a colleague" : "Invite someone"}
           onPress={() => {
             shareInvite(userType, profileStoreUserId, "settings").catch(
               () => {},
@@ -2585,7 +2574,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         />
         <HubRow
           icon={<Mail color={Colors.ink} size={16} strokeWidth={2} />}
-          label="Help & Feedback"
+          label="Help & feedback"
           onPress={async () => {
             trackSupportOpened();
             // false = no mail app configured (fresh phone) — show the plain
@@ -2602,7 +2591,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         {PREMIUM_ENABLED && (
           <HubRow
             icon={<Star color={Colors.ink} size={16} strokeWidth={2} />}
-            label={isPremium ? "Manage Subscription" : "Upgrade to Premium"}
+            label={isPremium ? "Manage subscription" : "Upgrade to Premium"}
             disabled={isTogglingPremium}
             onPress={async () => {
               if (!isPremium) {
@@ -2631,7 +2620,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         {PREMIUM_ENABLED && (
           <HubRow
             icon={<RefreshCw color={Colors.ink} size={16} strokeWidth={2} />}
-            label="Restore Purchases"
+            label="Restore purchases"
             disabled={isRestoringPurchases}
             onPress={async () => {
               setIsRestoringPurchases(true);
@@ -2651,7 +2640,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         )}
         <HubRow
           icon={<LogOut color={Colors.danger} size={16} strokeWidth={2} />}
-          label="Log Out"
+          label="Log out"
           destructive
           onPress={handleLogout}
         />
@@ -2662,12 +2651,12 @@ export function ProfileView({ userType }: ProfileViewProps) {
       {/* IMAGE PICKER MODAL */}
       <ProfileActionSheet
         visible={showImagePickerModal}
-        title="Profile Photo"
+        title="Profile photo"
         subtitle="Choose how you'd like to add your profile photo"
-        primaryLabel="Take Photo"
+        primaryLabel="Take photo"
         primaryIcon={<Camera color={Colors.paper} size={18} />}
         onPrimary={takePhoto}
-        secondaryLabel="Choose from Gallery"
+        secondaryLabel="Choose from library"
         secondaryIcon={<ImageIcon color={Colors.ink} size={18} />}
         onSecondary={pickImage}
         onClose={() => setShowImagePickerModal(false)}
@@ -2680,9 +2669,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
       {/* LOGOUT CONFIRMATION MODAL */}
       <ProfileActionSheet
         visible={showLogoutModal}
-        title="Log Out"
+        title="Log out"
         subtitle="Are you sure you want to log out? You'll need to sign in again to access your account."
-        primaryLabel="Log Out"
+        primaryLabel="Log out"
         primaryIcon={<LogOut color={Colors.paper} size={18} />}
         onPrimary={confirmLogout}
         secondaryLabel="Cancel"
@@ -2803,7 +2792,7 @@ function EditInsightsModal({
       : SPONSOR_PROMPT_EXAMPLES;
 
   return (
-    <EditorScreen visible={visible} onClose={onClose} title="Profile Prompts">
+    <EditorScreen visible={visible} onClose={onClose} title="Profile prompts">
       <PromptsIntake
         value={insights}
         onChange={onChange}
@@ -2820,6 +2809,11 @@ function EditInsightsModal({
 /** The page column's side padding — the Preview cancels it so its card
  * gets the deck's own 16pt gutters. */
 const PREVIEW_BLEED = 28;
+
+const PROFILE_TABS = [
+  { key: "edit", label: "Edit" },
+  { key: "preview", label: "Preview" },
+] as const;
 
 const styles = StyleSheet.create({
   container: {
@@ -2847,31 +2841,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.serifItalic,
     color: Colors.muted,
   },
-  segTrack: {
-    flexDirection: "row",
-    backgroundColor: Colors.surface,
-    borderRadius: 999,
-    padding: 3,
-    marginTop: 16,
-  },
-  segBtn: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 9,
-    borderRadius: 999,
-  },
-  segBtnOn: {
-    backgroundColor: Colors.ink,
-  },
-  segText: {
-    fontSize: 12,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 1,
-    color: Colors.muted,
-  },
-  segTextOn: {
-    color: Colors.paper,
-  },
+  segTrack: { marginTop: 16 },
   profileLedger: {
     marginTop: 20,
     marginBottom: 24,

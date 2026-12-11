@@ -341,7 +341,7 @@ export function PrivacySecurityScreen({
             setSetupLinkSent(false);
             setStep("main");
           }}
-          title="Set a Password"
+          title="Set a password"
         >
           {renderSetPasswordGate(
             "Set a password",
@@ -368,7 +368,7 @@ export function PrivacySecurityScreen({
           resetPasswordFields();
           setStep("main");
         }}
-        title="Change Password"
+        title="Change password"
       >
         <Text style={styles.subtitle}>
           Choose a strong password with at least 8 characters
@@ -459,7 +459,7 @@ export function PrivacySecurityScreen({
             setSetupLinkSent(false);
             setStep("main");
           }}
-          title="Change Email"
+          title="Change email"
         >
           {renderSetPasswordGate(
             "Set a password first",
@@ -480,7 +480,7 @@ export function PrivacySecurityScreen({
           resetEmailFields();
           setStep("main");
         }}
-        title="Change Email"
+        title="Change email"
       >
         {emailRequestSent ? (
           <>
@@ -578,7 +578,7 @@ export function PrivacySecurityScreen({
             setSetupLinkSent(false);
             setStep("main");
           }}
-          title="Delete Account"
+          title="Delete account"
         >
           <View style={styles.deleteIconCircle}>
             <Trash2 color={Colors.ink} size={26} strokeWidth={2.2} />
@@ -690,7 +690,7 @@ export function PrivacySecurityScreen({
           resetDeleteFields();
           setStep("main");
         }}
-        title="Delete Account"
+        title="Delete account"
       >
         <View style={styles.deleteIconCircle}>
           <Trash2 color={Colors.ink} size={26} strokeWidth={2.2} />
@@ -775,7 +775,7 @@ export function PrivacySecurityScreen({
   }
 
   return (
-    <EditorScreen visible={visible} onClose={handleClose} title="Privacy & Security">
+    <EditorScreen visible={visible} onClose={handleClose} title="Privacy & security">
       <Text style={styles.groupLabel}>PROFILE</Text>
       <View style={styles.group}>
         <View style={styles.row}>
@@ -795,7 +795,7 @@ export function PrivacySecurityScreen({
         >
           <View style={{ flex: 1, marginRight: 12 }}>
             <Text style={styles.rowLabel}>
-              {hasPassword ? "Change Password" : "Set a Password"}
+              {hasPassword ? "Change password" : "Set a password"}
             </Text>
             <Text style={styles.rowDescription}>
               {hasPassword
@@ -884,7 +884,7 @@ export function PrivacySecurityScreen({
       >
         <Trash2 color={Colors.ink} size={18} />
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.deleteTitle}>Delete Account</Text>
+          <Text style={styles.deleteTitle}>Delete account</Text>
           <Text style={styles.rowDescription}>
             Remove your account permanently
           </Text>

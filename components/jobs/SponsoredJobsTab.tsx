@@ -2,7 +2,6 @@ import { Award } from "@/components/ui/icons";
 import type { Job } from "@/types/jobs";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   LayoutChangeEvent,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { ScreenContainer } from "../ui/ScreenContainer";
 import { JobsEmptyState } from "./JobsEmptyState";
+import { RoleCardSkeleton } from "./RoleCardSkeleton";
 import { SponsoredJobCard } from "./SponsoredJobCard";
 import { gridItemWidth, useResponsive } from "@/lib/responsive";
 import { Colors, Fonts } from "@/constants/theme";
@@ -47,12 +47,8 @@ export function SponsoredJobsTab({
 
   if (isLoading && myJobs.length === 0) {
     return (
-      <Animated.View
-        entering={FadeIn.duration(300)}
-        style={styles.loadingContainer}
-      >
-        <ActivityIndicator size="small" color={Colors.muted} />
-        <Text style={styles.loadingText}>Loading the roles you sponsor…</Text>
+      <Animated.View entering={FadeIn.duration(300)} style={styles.loadingContainer}>
+        <RoleCardSkeleton count={2} />
       </Animated.View>
     );
   }
@@ -69,8 +65,8 @@ export function SponsoredJobsTab({
   }
   return (
     <ScreenContainer variant="wide">
-      {/* The book's size, stated — same caps count line as Browse, and it
-          gives the first card air below the tabs' rule. */}
+      {/* The book's size, stated — same eyebrow count line as Browse, and
+          it gives the first card air below the switcher. */}
       <Text style={styles.countLine} numberOfLines={1}>
         {myJobs.length} CARRYING YOUR NAME
       </Text>
@@ -108,23 +104,15 @@ const styles = StyleSheet.create({
     columnGap: GRID_GAP,
   },
   fullWidthItem: { width: "100%" },
+  // The Eyebrow voice (home/sponsor/Eyebrow) — the app's one section label.
   countLine: {
-    fontSize: 9.5,
-    fontFamily: Fonts.sansBold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: Fonts.sansMedium,
     letterSpacing: 2,
     color: Colors.muted,
     marginTop: 20,
     marginBottom: 12,
   },
-  loadingContainer: {
-    paddingVertical: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
-  loadingText: {
-    fontSize: 14,
-    color: Colors.muted,
-    fontFamily: Fonts.sansSemiBold,
-  },
+  loadingContainer: { marginTop: 20 },
 });

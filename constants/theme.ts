@@ -183,3 +183,34 @@ export const AndroidInputFix = {
   textAlignVertical: "center" as const,
   includeFontPadding: false,
 };
+
+/**
+ * The glass language (2026-12) — the floating tab bar's frosted wash, used
+ * for every SECONDARY control so the app has one "quiet button" material:
+ * header icon buttons, the tab switcher track, "+ New role", the photo
+ * edit badge, the chat header buttons and composer.
+ *
+ * On a plain paper background nothing scrolls behind these controls, so a
+ * real blur would look identical to its own tint — `onPaper` is that tint
+ * as an opaque color (cheaper, and no BlurView flicker on mount). Controls
+ * that DO float over moving content (the chat composer) use a BlurView
+ * with `wash` on top instead.
+ */
+export const Glass = {
+  /** The tab bar's wash as it lands on white paper. */
+  onPaper: "#EFEFEB",
+  /** Tint laid over a BlurView when content moves behind the control. */
+  wash: "rgba(236,236,231,0.72)",
+  /** Android has no live blur behind these — near-opaque wash instead. */
+  washAndroid: "rgba(240,240,236,0.97)",
+  /** The tab bar's edge. */
+  hairline: "rgba(10,10,10,0.1)",
+  /** The white sliding lens's lift — the tab bar's active-tab shadow. */
+  lensShadow: {
+    shadowColor: "#0A0A0A",
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+} as const;

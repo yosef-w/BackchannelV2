@@ -92,7 +92,7 @@ export function ResumeScreen({
     <EditorScreen
       visible={visible}
       onClose={onClose}
-      title="Edit Resume"
+      title="Edit résumé"
       headerRight={<SaveStatusPill status={status} />}
     >
       {professionalMissingCount > 0 && (

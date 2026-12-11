@@ -32,7 +32,9 @@ export function HubSection({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
         {!!count && (
           <View style={styles.countPill}>
             <Text style={styles.countText}>{count}</Text>
@@ -59,13 +61,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginBottom: 4,
+    marginBottom: 8,
   },
+  // The Eyebrow voice (home/sponsor/Eyebrow) — the app's one section label.
   title: {
     fontSize: 12,
-    fontFamily: Fonts.sansBold,
+    lineHeight: 16,
+    fontFamily: Fonts.sansMedium,
     color: Colors.muted,
-    letterSpacing: 0.8,
+    letterSpacing: 2,
     textTransform: "uppercase",
   },
   countPill: {

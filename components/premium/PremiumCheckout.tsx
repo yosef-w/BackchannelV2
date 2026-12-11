@@ -202,7 +202,7 @@ export function PremiumCheckout({
           {restoring ? (
             <ActivityIndicator color={Colors.muted} size="small" />
           ) : (
-            <Text style={styles.link}>Restore Purchases</Text>
+            <Text style={styles.link}>Restore purchases</Text>
           )}
         </Pressable>
       </View>

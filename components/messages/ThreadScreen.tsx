@@ -514,7 +514,7 @@ if (!conversation) {
             fontSize: 15.5,
           }}
         >
-          Back to Messages
+          Back to messages
         </Text>
       </TouchableOpacity>
     </View>
@@ -528,13 +528,12 @@ return (
         <TouchableOpacity
           onPress={() => handleConversationSelect(null)}
           style={styles.backButton}
-          // backButton is ~40x40 (24 icon + 8 padding each side) — bump to
-          // Apple's 44pt minimum.
+          // backButton is 40x40 — bump to Apple's 44pt minimum.
           hitSlop={hitSlopTo44(40, 40)}
           accessibilityRole="button"
           accessibilityLabel="Back to messages"
         >
-          <ArrowLeft color={Colors.ink} size={24} />
+          <ArrowLeft color={Colors.ink} size={20} />
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.headerIdentity}
@@ -629,9 +628,9 @@ return (
                       // ~36pt tall, variable (text-driven) width — pad the
                       // vertical axis to 44 and leave width alone rather
                       // than guessing a fixed target.
-                      hitSlop={hitSlopTo44(999, 36)}
+                      hitSlop={hitSlopTo44(999, 38)}
                     >
-                      <UserCheck color={Colors.ink} size={20} />
+                      <UserCheck color={Colors.ink} size={17} />
                       <Text style={styles.headerReferText}>Refer</Text>
                     </TouchableOpacity>
                   );
@@ -641,8 +640,8 @@ return (
                 style={styles.headerMoreBtn}
                 onPress={() => setShowUnmatchMenu(true)}
                 activeOpacity={0.7}
-                // headerMoreBtn is 36x36.
-                hitSlop={hitSlopTo44(36, 36)}
+                // headerMoreBtn is 38x38.
+                hitSlop={hitSlopTo44(38, 38)}
                 accessibilityRole="button"
                 accessibilityLabel="Conversation options"
               >
@@ -942,10 +941,11 @@ return (
             />
           )}
           <View style={styles.inputArea}>
+          <View style={styles.composer}>
           <TextInput
             value={messageText}
             onChangeText={setMessageText}
-            placeholder="Write a message..."
+            placeholder="Write a message…"
             placeholderTextColor={Colors.muted}
             style={styles.textInput}
             multiline
@@ -980,6 +980,7 @@ return (
           >
             <Send color={Colors.paper} size={18} strokeWidth={2.5} />
           </TouchableOpacity>
+          </View>
           </View>
         </View>
       )}

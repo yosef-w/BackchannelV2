@@ -22,7 +22,7 @@ import {
 } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useJobsStore } from "@/stores/useJobsStore";
-import { Colors, Fonts, Spacing, Type } from "@/constants/theme";
+import { Colors, Fonts, Glass, Spacing, Type } from "@/constants/theme";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import type { Job } from "@/types/jobs";
@@ -33,18 +33,13 @@ import {
   type MatchedUser,
 } from "@/components/home/MatchCelebrationModal";
 import React, { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { JobsEmptyState } from "./jobs/JobsEmptyState";
+import { RoleCardSkeleton } from "./jobs/RoleCardSkeleton";
+import { GlassSegmented } from "./ui/GlassSegmented";
+import { PressableScale } from "./ui/PressableScale";
 import {
   type Applicant,
   parseSkillsField,
@@ -817,15 +812,17 @@ export function JobsView() {
             <Text style={styles.title}>
               Your <Text style={styles.titleEm}>roles.</Text>
             </Text>
-            <TouchableOpacity
+            <PressableScale
               style={styles.createAction}
-              activeOpacity={0.7}
+              pressedScale={0.96}
               onPress={openCreateModal}
-              hitSlop={hitSlopTo44(97, 33)}
+              hitSlop={hitSlopTo44(110, 38)}
+              accessibilityRole="button"
+              accessibilityLabel="New role"
             >
-              <Plus color={Colors.ink} size={14} strokeWidth={3} />
-              <Text style={styles.createActionText}>CREATE</Text>
-            </TouchableOpacity>
+              <Plus color={Colors.ink} size={15} strokeWidth={2.4} />
+              <Text style={styles.createActionText}>New role</Text>
+            </PressableScale>
           </View>
           <Text style={styles.subtitle}>
             Sponsor roles at your company, and run the ones that carry your
@@ -834,12 +831,8 @@ export function JobsView() {
         </Animated.View>
 
         {isLoading && jobs.length === 0 ? (
-          <Animated.View
-            entering={FadeIn.duration(300)}
-            style={styles.loadingContainer}
-          >
-            <ActivityIndicator size="small" color={Colors.muted} />
-            <Text style={styles.loadingText}>Finding opportunities...</Text>
+          <Animated.View entering={FadeIn.duration(300)} style={styles.loadingContainer}>
+            <RoleCardSkeleton />
           </Animated.View>
         ) : error ? (
           <JobsEmptyState
@@ -872,66 +865,17 @@ export function JobsView() {
           />
         ) : (
           <>
-            {/* Underline text-tabs with serif counts — the Desk's ledger
-                take on Browse / Sponsoring (replaces the iOS segmented
-                control). */}
-            <View style={styles.tabsRow}>
-              <TouchableOpacity
-                style={[styles.tabBtn, activeTab === "browse" && styles.tabBtnOn]}
-                onPress={() => setActiveTab("browse")}
-                activeOpacity={0.7}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === "browse" }}
-                hitSlop={hitSlopTo44(90, 30)}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === "browse" && styles.tabTextOn,
-                  ]}
-                >
-                  BROWSE
-                  <Text
-                    style={[
-                      styles.tabCount,
-                      activeTab === "browse" && styles.tabCountOn,
-                    ]}
-                  >
-                    {"  "}
-                    {jobs.length}
-                  </Text>
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.tabBtn,
-                  activeTab === "sponsored" && styles.tabBtnOn,
-                ]}
-                onPress={() => setActiveTab("sponsored")}
-                activeOpacity={0.7}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === "sponsored" }}
-                hitSlop={hitSlopTo44(90, 30)}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === "sponsored" && styles.tabTextOn,
-                  ]}
-                >
-                  SPONSORING
-                  <Text
-                    style={[
-                      styles.tabCount,
-                      activeTab === "sponsored" && styles.tabCountOn,
-                    ]}
-                  >
-                    {"  "}
-                    {myJobs.length}
-                  </Text>
-                </Text>
-              </TouchableOpacity>
-            </View>
+            {/* The app's one tab switcher — glass track, sliding lens,
+                serif counts (GlassSegmented). */}
+            <GlassSegmented
+              style={styles.tabs}
+              options={[
+                { key: "browse", label: "Browse", count: jobs.length },
+                { key: "sponsored", label: "Sponsoring", count: myJobs.length },
+              ]}
+              value={activeTab}
+              onChange={setActiveTab}
+            />
 
             {/* Browse Jobs Tab */}
             {activeTab === "browse" && (
@@ -1289,71 +1233,24 @@ const styles = StyleSheet.create({
     color: Colors.body,
     marginTop: 6,
   },
-  // Hairline letterpress pill — sponsoring existing listings is the
-  // primary path; Create stays present but quiet.
+  // Glass pill — sponsoring existing listings is the primary path; New
+  // role stays present but quiet (the tab bar's material, not ink).
   createAction: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: Colors.paper,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Glass.onPaper,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Glass.hairline,
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 18,
+    height: 38,
+    borderRadius: 19,
   },
   createActionText: {
-    fontSize: 11,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 1,
-    color: Colors.ink,
-  },
-  loadingContainer: {
-    paddingVertical: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
-  loadingText: {
     fontSize: 14,
-    color: Colors.muted,
     fontFamily: Fonts.sansSemiBold,
-  },
-  // ── Underline text-tabs (the Desk) ────────────────────────────────
-  tabsRow: {
-    flexDirection: "row",
-    gap: 24,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    marginBottom: 4,
-  },
-  tabBtn: {
-    paddingTop: 6,
-    paddingBottom: 10,
-  },
-  tabBtnOn: {
-    borderBottomWidth: 2,
-    borderBottomColor: Colors.ink,
-    marginBottom: -1,
-  },
-  tabText: {
-    fontSize: 11,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 1.2,
-    color: Colors.muted,
-  },
-  tabTextOn: {
     color: Colors.ink,
   },
-  // Serif count beside the tab label — the stat-number voice.
-  tabCount: {
-    fontFamily: Fonts.serif,
-    fontSize: 13,
-    fontWeight: "400",
-    letterSpacing: 0,
-    color: Colors.faint,
-  },
-  tabCountOn: {
-    color: Colors.ink,
-  },
+  loadingContainer: { marginTop: 4 },
+  tabs: { marginBottom: 4 },
 });

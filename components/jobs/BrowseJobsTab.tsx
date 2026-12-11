@@ -402,9 +402,11 @@ const styles = StyleSheet.create({
   },
   // The market's size, stated — anchors where the list begins and keeps
   // the search from bleeding into the rows.
+  // The Eyebrow voice (home/sponsor/Eyebrow) — the app's one section label.
   countLine: {
-    fontSize: 9.5,
-    fontFamily: Fonts.sansBold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: Fonts.sansMedium,
     letterSpacing: 2,
     color: Colors.muted,
     marginTop: 20,
@@ -457,9 +459,10 @@ const styles = StyleSheet.create({
   },
   sponsoredToggleText: {
     fontSize: 12,
-    fontFamily: Fonts.sansBold,
+    lineHeight: 16,
+    fontFamily: Fonts.sansMedium,
     color: Colors.muted,
-    letterSpacing: 0.8,
+    letterSpacing: 2,
   },
   sponsoredTogglePillText: {
     fontFamily: Fonts.serif,

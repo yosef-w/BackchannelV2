@@ -144,7 +144,7 @@ export function EditProfileScreen({
     <EditorScreen
       visible={visible}
       onClose={onClose}
-      title="Edit Profile"
+      title="Edit profile"
       headerRight={<SaveStatusPill status={status} />}
     >
       {personalMissingCount > 0 && (
@@ -215,7 +215,7 @@ export function EditProfileScreen({
       <LockedField
         label="EMAIL"
         value={email}
-        note="The email you log in with. Change it from Privacy & Security."
+        note="The email you log in with. Change it from Privacy & security."
       />
 
       {userType === "sponsor" && (
