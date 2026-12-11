@@ -35,14 +35,16 @@ export const HERO_WRAP_PADDING_TOP = 8;
 export const ROLE_ROW_ESTIMATE = 89;
 export const LEDGER_ESTIMATE = 137;
 
-/** Keep in sync with DecisionPills' `segment.minHeight`. */
-export const SEGMENT_MIN_HEIGHT = 48;
-/** Padding + hairline on both sides of the capsule (4pt pad + 1pt border,
- * top and bottom) — keep in sync with DecisionPills' `capsule`. */
-export const CAPSULE_CHROME = 10;
-/** Gap between the segments when they stack — keep in sync with
- * DecisionPills' `capsuleStacked.gap`. */
-export const SEGMENT_STACK_GAP = 4;
+/** Height of each decision control (the glass Pass circle and the ink
+ * accept pill) — DecisionPills reads it, so the two can't drift. */
+export const SEGMENT_MIN_HEIGHT = 60;
+/** Chrome around the controls. Zero since the split design (2026-12): no
+ * enclosing capsule, just the two controls. Kept so the math stays
+ * explicit if a frame ever comes back. */
+export const CAPSULE_CHROME = 0;
+/** Gap between the controls when they stack at accessibility sizes —
+ * DecisionPills reads it. */
+export const SEGMENT_STACK_GAP = 10;
 /** Clear space between the ledger's last row and the top of the pills. */
 export const PILLS_CLEARANCE = 18;
 /**
@@ -61,8 +63,8 @@ export function floatingActionsBottom(platformOS: string): number {
   return platformOS === "ios" ? 28 : 20;
 }
 
-/** Height of the decision capsule: one row of two segments, or — at
- * accessibility text sizes — the two segments stacked inside it. */
+/** Height of the decision controls: one row, or — at accessibility text
+ * sizes — the two controls stacked. */
 export function pillsHeight(stacked: boolean): number {
   return (
     CAPSULE_CHROME +

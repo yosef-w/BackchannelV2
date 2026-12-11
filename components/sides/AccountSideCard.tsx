@@ -114,8 +114,7 @@ const styles = StyleSheet.create({
     color: Colors.muted,
     marginBottom: 10,
   },
-  // The decision capsule's proportions (DecisionPills): hairline in ink,
-  // 4pt padding, one filled half.
+  // A segmented capsule: hairline in ink, 4pt padding, one filled half.
   capsule: {
     flexDirection: "row",
     gap: 4,
