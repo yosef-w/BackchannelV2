@@ -2,8 +2,6 @@ import { ChevronRight, MessageCircle } from "@/components/ui/icons";
 import React from "react";
 import {
     Image,
-    KeyboardAvoidingView,
-    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -49,8 +47,7 @@ export function RolePickerModal({
 }: RolePickerModalProps) {
   const { height } = useWindowDimensions();
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <View
       style={styles.modalOverlay}
     >
       <TouchableOpacity
@@ -160,7 +157,7 @@ export function RolePickerModal({
           </>
         )}
       </DismissibleSheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

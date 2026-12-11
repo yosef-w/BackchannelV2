@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   },
   pillText: {
     color: Colors.paper,
-    fontSize: 10.5,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
     textTransform: "uppercase",

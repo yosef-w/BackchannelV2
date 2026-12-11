@@ -716,7 +716,7 @@ export function ReferralSigningScreen({
               <View style={styles.footer}>
                 <PillButton
                   label={
-                    introFrame < INTRO_FRAMES.length - 1 ? "Next" : "Let's Go"
+                    introFrame < INTRO_FRAMES.length - 1 ? "Next" : "Let's go"
                   }
                   onPress={() => {
                     if (introFrame < INTRO_FRAMES.length - 1) {
@@ -993,7 +993,7 @@ export function ReferralSigningScreen({
                         style={{ marginTop: 22, alignSelf: "stretch" }}
                       >
                         <PillButton
-                          label="Sign & Submit"
+                          label="Sign and send"
                           variant="outline"
                           onPress={handleSubmit}
                         />
@@ -1196,7 +1196,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   roleLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 1.2,

@@ -980,14 +980,14 @@ return (
         primaryCta={
           userType === "sponsor"
             ? {
-                label: "Provide Referral",
+                label: "Refer them",
                 icon: (
                   <UserCheck color={Colors.paper} size={18} strokeWidth={2.5} />
                 ),
                 onPress: openReferral,
               }
             : {
-                label: "View Full Profile",
+                label: "View full profile",
                 icon: <User color={Colors.paper} size={18} strokeWidth={2.5} />,
                 onPress: () => {
                   setShowProfileModal(false);
@@ -1006,7 +1006,7 @@ return (
         secondaryCta={
           userType === "sponsor"
             ? {
-                label: "View Full Profile",
+                label: "View full profile",
                 icon: <User color={Colors.ink} size={18} strokeWidth={2.5} />,
                 onPress: () => {
                   setShowProfileModal(false);

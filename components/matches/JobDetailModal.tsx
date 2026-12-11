@@ -159,7 +159,7 @@ export function JobDetailModal({
         activeOpacity={1}
         onPress={onClose}
       >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+        <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
       </TouchableOpacity>
 
       <DismissibleSheet

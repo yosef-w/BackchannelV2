@@ -41,7 +41,7 @@ export function WithdrawReferralModal({
         activeOpacity={1}
         onPress={onCancel}
       >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+        <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
       </TouchableOpacity>
 
       <DismissibleSheet
@@ -85,7 +85,7 @@ export function WithdrawReferralModal({
                 a reflexive tap keeps the referral. */}
             <BarFooter
               button={{
-                label: "Keep Referral",
+                label: "Keep referral",
                 onPress: onCancel,
                 disabled: isProcessing,
               }}

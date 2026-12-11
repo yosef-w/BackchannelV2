@@ -24,6 +24,7 @@ export function RoleSheet({
   heightFraction = 0.88,
   scrollDismiss = false,
   fixedHeight = false,
+  avoidKeyboard = true,
   style,
 }: {
   visible: boolean;
@@ -37,6 +38,9 @@ export function RoleSheet({
    * content-sized sheet with only a maxHeight wedges at its first size and
    * clips what loads into it. */
   fixedHeight?: boolean;
+  /** False for a sheet with no text fields: a keyboard left up from the
+   * screen behind would otherwise squeeze the overlay and clip the sheet. */
+  avoidKeyboard?: boolean;
   style?: ViewStyle;
 }) {
   const { height } = useWindowDimensions();
@@ -44,7 +48,8 @@ export function RoleSheet({
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.overlay}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={avoidKeyboard ? (Platform.OS === "ios" ? "padding" : "height") : undefined}
+        enabled={avoidKeyboard}
       >
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
@@ -53,7 +58,7 @@ export function RoleSheet({
           accessibilityRole="button"
           accessibilityLabel="Close"
         >
-          <BlurView intensity={50} style={StyleSheet.absoluteFill} tint="dark" />
+          <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
         </TouchableOpacity>
         <DismissibleSheet
           onDismiss={onClose}

@@ -121,7 +121,7 @@ export function SponsorRequestModal({
         activeOpacity={1}
         onPress={onClose}
       >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+        <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
       </TouchableOpacity>
 
       <DismissibleSheet
@@ -215,7 +215,7 @@ export function SponsorRequestModal({
               {/* ── STEP 2: Relationship + Can Refer ─────────────── */}
               {step === 2 && (
                 <>
-                  <Text style={styles.srStepTitle}>Confirm Sponsorship</Text>
+                  <Text style={styles.srStepTitle}>Confirm you&apos;ll sponsor</Text>
                   <Text style={styles.srStepSub}>
                     Help us understand your role and referral capability
                   </Text>
@@ -224,6 +224,8 @@ export function SponsorRequestModal({
                     <Text style={styles.srFieldLabel}>
                       Your relationship to this role
                     </Text>
+                    {/* Values stay as the server knows them; only the
+                        label is sentence case. */}
                     {["Hiring Manager", "Team Member", "Other"].map((item) => (
                       <TouchableOpacity
                         key={item}
@@ -244,7 +246,7 @@ export function SponsorRequestModal({
                               relationship === item && styles.srRadioTextActive,
                             ]}
                           >
-                            {item}
+                            {item.charAt(0) + item.slice(1).toLowerCase()}
                           </Text>
                         </View>
                       </TouchableOpacity>
@@ -292,7 +294,7 @@ export function SponsorRequestModal({
               {step === 3 && (
                 <>
                   <Text style={styles.srStepTitle}>
-                    Add Insider Insights
+                    Add what only an insider knows
                   </Text>
                   <Text style={styles.srStepSub}>
                     Share what candidates can&apos;t find in the posting. All
@@ -317,7 +319,7 @@ export function SponsorRequestModal({
                       setter: onSetDayToDay,
                     },
                     {
-                      label: "Team Culture & Dynamics",
+                      label: "Team culture",
                       hint: "Give candidates a real sense of who they'll be working with.",
                       placeholder:
                         "Team size, seniority mix, remote vs. in-office norms, collaboration style...",
@@ -325,7 +327,7 @@ export function SponsorRequestModal({
                       setter: onSetTeamCulture,
                     },
                     {
-                      label: "Who Actually Thrives Here",
+                      label: "Who thrives here",
                       hint: "What matters more than what's on the resume?",
                       placeholder:
                         "Mindset, soft skills, working style, previous backgrounds that tend to succeed...",
@@ -333,7 +335,7 @@ export function SponsorRequestModal({
                       setter: onSetIdealCandidate,
                     },
                     {
-                      label: "Everything Else Worth Knowing",
+                      label: "Anything else worth knowing",
                       hint: "Interview process, growth path, comp notes, anything candidates should know.",
                       placeholder:
                         "Interview format, timeline, promotion path, equity situation...",
@@ -371,7 +373,7 @@ export function SponsorRequestModal({
                 >
                   <ConfirmPop size={72} />
                   <Text style={styles.srSuccessTitle}>
-                    Sponsorship Confirmed!
+                    You&apos;re sponsoring this role.
                   </Text>
                   <Text style={styles.srSuccessDesc}>
                     You&apos;re now sponsoring{" "}
@@ -389,7 +391,7 @@ export function SponsorRequestModal({
                   {newJobId && onNavigateToMessages && (
                     <View style={{ alignSelf: "stretch", marginBottom: 4 }}>
                       <PillButton
-                        label="Message Now"
+                        label="Message now"
                         icon={
                           <MessageCircle
                             color={Colors.paper}
@@ -416,7 +418,7 @@ export function SponsorRequestModal({
             {step === 1 && (
               <BarFooter
                 button={{
-                  label: "Sponsor & Connect",
+                  label: "Sponsor and connect",
                   icon: (
                     <Briefcase color={Colors.paper} size={17} strokeWidth={2.5} />
                   ),
@@ -438,7 +440,7 @@ export function SponsorRequestModal({
             {step === 3 && (
               <BarFooter
                 button={{
-                  label: "Confirm Sponsorship",
+                  label: "Confirm sponsorship",
                   icon: <Check color={Colors.paper} size={17} strokeWidth={2.5} />,
                   loading: sponsoring,
                   spinnerOnLoading: true,

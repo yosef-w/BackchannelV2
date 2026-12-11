@@ -290,7 +290,7 @@ export function MatchCelebrationModal({
                   numberOfLines={1}
                   maxFontSizeMultiplier={FontScale.label}
                 >
-                  {first ? `MESSAGE ${first.toUpperCase()}` : "SEND A MESSAGE"}
+                  {first ? `Message ${first}` : "Send a message"}
                 </Text>
               </PressableScale>
 
@@ -301,7 +301,7 @@ export function MatchCelebrationModal({
                 accessibilityRole="button"
               >
                 <Text style={styles.secondaryText} maxFontSizeMultiplier={FontScale.label}>
-                  {userType === "sponsor" ? "KEEP REVIEWING" : "KEEP BROWSING"}
+                  {userType === "sponsor" ? "Keep reviewing" : "Keep browsing"}
                 </Text>
               </TouchableOpacity>
             </Animated.View>
@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 2.4,
     color: Colors.muted,
     marginBottom: 28,
@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
   },
   roleKey: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 1.5,
     color: Colors.muted,
   },
@@ -425,8 +425,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   primary: {
-    minHeight: 56,
-    borderRadius: 28,
+    minHeight: 54,
+    borderRadius: 27,
     backgroundColor: Colors.ink,
     flexDirection: "row",
     alignItems: "center",
@@ -436,8 +436,7 @@ const styles = StyleSheet.create({
   },
   primaryText: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 13,
-    letterSpacing: 2,
+    fontSize: 16,
     color: Colors.paper,
     flexShrink: 1,
   },
@@ -449,8 +448,7 @@ const styles = StyleSheet.create({
   },
   secondaryText: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 12,
-    letterSpacing: 1.8,
-    color: Colors.muted,
+    fontSize: 15,
+    color: Colors.body,
   },
 });

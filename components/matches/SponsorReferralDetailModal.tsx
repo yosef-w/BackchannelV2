@@ -7,12 +7,10 @@ import { useToastStore } from "@/stores/useToastStore";
 import { BlurView } from "expo-blur";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    KeyboardAvoidingView,
-    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
-} from "react-native";
+ View } from "react-native";
 import {
     DismissibleSheet,
     SheetScrollView,
@@ -88,8 +86,7 @@ export function SponsorReferralDetailModal({
   }, [referral]);
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <View
       style={modalStyles.modalOverlay}
     >
       <TouchableOpacity
@@ -97,13 +94,15 @@ export function SponsorReferralDetailModal({
         activeOpacity={1}
         onPress={onClose}
       >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+        <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
       </TouchableOpacity>
 
       <DismissibleSheet
         scrollDismiss
         onDismiss={onClose}
-        style={[modalStyles.modalContent, canvasSheet, sizing.content]}
+        // Fixed height: the applicant's profile loads after the sheet opens,
+        // and a content-sized sheet wedges at its first size and clips it.
+        style={[modalStyles.modalContent, canvasSheet, modalStyles.modalContentTall, sizing.tall]}
       >
         {referral &&
           (() => {
@@ -260,14 +259,13 @@ export function SponsorReferralDetailModal({
             );
           })()}
       </DismissibleSheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // Shrinks below its content height when the sheet hits its maxHeight cap,
-  // leaving room for the pinned action bar; scrolls the overflow.
-  scroll: { flexShrink: 1 },
+  // Fills the fixed-height sheet above the pinned action bar.
+  scroll: { flex: 1 },
   noteText: {
     fontSize: 14,
     fontFamily: Fonts.sansMedium,

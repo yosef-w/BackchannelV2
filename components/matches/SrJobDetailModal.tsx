@@ -2,8 +2,6 @@ import { AlertTriangle, ChevronLeft } from "@/components/ui/icons";
 import { BlurView } from "expo-blur";
 import React from "react";
 import {
-    KeyboardAvoidingView,
-    Platform,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -73,8 +71,7 @@ export function SrJobDetailModal({
   const skills = detail ? parseSkillsField(detail.SKILLS) : [];
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <View
       style={modalStyles.modalOverlay}
     >
       <TouchableOpacity
@@ -82,7 +79,7 @@ export function SrJobDetailModal({
         activeOpacity={1}
         onPress={onBack}
       >
-        <BlurView intensity={30} style={StyleSheet.absoluteFill} tint="dark" />
+        <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
       </TouchableOpacity>
 
       <DismissibleSheet
@@ -164,7 +161,7 @@ export function SrJobDetailModal({
           </>
         ) : null}
       </DismissibleSheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
