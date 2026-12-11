@@ -21,7 +21,7 @@ import {
 } from "./matchesQueries";
 import { MatchSection } from "./MatchSection";
 import { MetaLine, OpportunityRow } from "./OpportunityRow";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
 
 const MATCH_SECTION_ROW_CAP = 4;
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   },
   withdrawBtnText: {
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.danger,
   },
 });

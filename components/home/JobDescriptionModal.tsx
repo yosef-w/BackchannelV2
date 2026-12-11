@@ -13,7 +13,7 @@ import {
   DismissibleSheet,
   SheetScrollView,
 } from "../ui/DismissibleSheet";
-import { Colors, Radii, Type } from "@/constants/theme";
+import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 import { hitSlopTo44, sheetMaxHeight } from "@/lib/responsive";
 
 interface JobDescriptionModalProps {
@@ -99,7 +99,7 @@ export function JobDescriptionModal({
               <Text
                 style={{
                   fontSize: 13,
-                  fontWeight: "600",
+                  fontFamily: Fonts.sansSemiBold,
                   color: Colors.muted,
                   marginTop: 2,
                 }}
@@ -147,7 +147,7 @@ export function JobDescriptionModal({
               fontSize: 16,
               lineHeight: 26,
               color: Colors.body,
-              fontWeight: "500",
+              fontFamily: Fonts.sansMedium,
               letterSpacing: -0.2,
             }}
           >

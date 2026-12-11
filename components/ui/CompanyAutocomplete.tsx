@@ -22,7 +22,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { CompanyLogo } from "./CompanyLogo";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import {
   AUTOCOMPLETE_RADIUS,
   autocompleteDropdownShell,
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     fontSize: 16,
     color: Colors.ink,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   dropdown: {
     marginTop: 8,
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
   },
-  dropdownLoadingText: { color: Colors.muted, fontSize: 14, fontWeight: "500" },
+  dropdownLoadingText: { color: Colors.muted, fontSize: 14, fontFamily: Fonts.sansMedium },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -223,6 +223,6 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
   },
   rowText: { flex: 1, minWidth: 0 },
-  rowName: { fontSize: 15, fontWeight: "700", color: Colors.ink },
-  rowMeta: { fontSize: 12, color: Colors.muted, fontWeight: "500", marginTop: 1 },
+  rowName: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
+  rowMeta: { fontSize: 12, color: Colors.muted, fontFamily: Fonts.sansMedium, marginTop: 1 },
 });

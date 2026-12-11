@@ -1835,10 +1835,11 @@ const styles = StyleSheet.create({
   },
   staleReferralTitle: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   staleReferralSubtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     color: Colors.muted,
     marginTop: 2,
@@ -1876,7 +1877,7 @@ const styles = StyleSheet.create({
   undoToastText: {
     color: Colors.paper,
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     flex: 1,
     marginRight: 12,
   },
@@ -1890,7 +1891,7 @@ const styles = StyleSheet.create({
   undoToastBtnText: {
     color: Colors.ink,
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.3,
   },
 });

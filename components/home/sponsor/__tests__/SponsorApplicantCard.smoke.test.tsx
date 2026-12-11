@@ -155,10 +155,11 @@ function allText(json: ReturnType<ReturnType<typeof render>["toJSON"]>): string 
 }
 
 describe("SponsorApplicantCard", () => {
-  it("hero: role row, strong-match pill, identity and sections", () => {
+  it("hero: role chip, strong-match tag, identity and sections", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={ROLE} fit={FIT} layout="hero" />);
-    expect(r.getByText("STRONG MATCH")).toBeTruthy();
-    expect(r.getByText("INTERESTED IN YOUR ROLE")).toBeTruthy();
+    expect(r.getByText("Strong match")).toBeTruthy();
+    // The role rides on the photo as a chip (RoleChip), still a button.
+    expect(r.getByLabelText(/^Interested in your role, /)).toBeTruthy();
     expect(r.getByText("Amy Smith")).toBeTruthy();
     // Section eyebrow + the stat grid's label on the photo card.
     expect(r.getAllByText("EXPERIENCE").length).toBeGreaterThan(1);
@@ -197,14 +198,14 @@ describe("SponsorApplicantCard", () => {
   it("falls back to the hero when there is no role", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={null} fit={FIT} layout="fit" />);
     expect(r.queryByText("YOUR ROLE", { includeHiddenElements: true })).toBeNull();
-    expect(r.getByText("STRONG MATCH")).toBeTruthy();
+    expect(r.getByText("Strong match")).toBeTruthy();
   });
 
   it.each(["hero", "connector", "fit"] as const)(
     "sparse applicant (%s): omits empty sections, never renders placeholders",
     (layout) => {
       const r = render(<SponsorApplicantCard facts={SPARSE} role={ROLE} fit={EMPTY_FIT} layout={layout} />);
-      expect(r.queryByText("STRONG MATCH")).toBeNull();
+      expect(r.queryByText("Strong match")).toBeNull();
       expect(r.queryByText("YOUR ROLE", { includeHiddenElements: true })).toBeNull();
       expect(r.queryByText("ACHIEVEMENTS")).toBeNull();
       expect(r.queryByText("EXPERIENCE")).toBeNull();
@@ -213,7 +214,7 @@ describe("SponsorApplicantCard", () => {
       expect(r.queryByText(/^ABOUT/)).toBeNull();
       const text = allText(r.toJSON());
       expect(text).not.toMatch(/N\/A|undefined|null|NaN/);
-      if (layout === "hero") expect(r.getByText("SUGGESTED FOR YOUR ROLE")).toBeTruthy();
+      if (layout === "hero") expect(r.getByLabelText(/^Suggested for your role, /)).toBeTruthy();
       if (layout === "connector") expect(r.getByText("SUGGESTED FOR YOU")).toBeTruthy();
     },
   );

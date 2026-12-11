@@ -181,6 +181,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.muted,
     textAlign: "center",
@@ -203,7 +204,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.ink,
     borderColor: Colors.ink,
   },
-  reasonText: { fontSize: 15, fontWeight: "600", color: Colors.ink },
+  reasonText: { fontSize: 15, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
   reasonTextSelected: { color: Colors.paper },
   detailInput: {
     backgroundColor: Colors.offWhite,
@@ -212,6 +213,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 12,
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.ink,
     minHeight: 70,
@@ -240,5 +242,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  cancelBtnText: { fontSize: 15, fontWeight: "700", color: Colors.ink },
+  cancelBtnText: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
 });

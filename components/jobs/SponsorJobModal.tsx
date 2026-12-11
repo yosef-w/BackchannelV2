@@ -20,7 +20,7 @@ import {
 import { jobsModalStyles } from "./jobsModalStyles";
 import { sheetColumn, sheetMaxHeight } from "@/lib/responsive";
 import { SponsorInsightCards } from "./SponsorInsightCards";
-import { Colors, Radii, Type } from "@/constants/theme";
+import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 
 export interface SponsorFlowState {
   step: number;
@@ -320,7 +320,7 @@ export function SponsorJobModal({
 const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 12,
   },
@@ -355,10 +355,11 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     marginBottom: 12,
   },
-  radioText: { fontSize: 15, color: Colors.body, fontWeight: "600" },
-  radioTextActive: { color: Colors.ink, fontWeight: "600" },
+  radioText: { fontSize: 15, color: Colors.body, fontFamily: Fonts.sansSemiBold },
+  radioTextActive: { color: Colors.ink, fontFamily: Fonts.sansSemiBold },
   sideBySide: { flexDirection: "row", gap: 12 },
   successDesc: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     textAlign: "center",

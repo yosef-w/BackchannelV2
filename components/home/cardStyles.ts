@@ -63,7 +63,7 @@ export const cardStyles = StyleSheet.create({
   },
   kIdSub: {
     fontSize: 13.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     lineHeight: 19,
     marginTop: 5,
@@ -116,7 +116,7 @@ export const cardStyles = StyleSheet.create({
     minWidth: 118,
     flexShrink: 0,
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1,
     color: Colors.muted,
     paddingTop: 2,
@@ -133,7 +133,7 @@ export const cardStyles = StyleSheet.create({
   },
   kLedgerValueSub: {
     fontSize: 12,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.muted,
     lineHeight: 17,
     marginTop: 2,
@@ -160,7 +160,7 @@ export const cardStyles = StyleSheet.create({
   },
   kQuoteAttr: {
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.2,
     color: Colors.muted,
     marginTop: 10,
@@ -316,7 +316,7 @@ export const cardStyles = StyleSheet.create({
   },
   statusBannerText: {
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
     letterSpacing: 0.4,
   },
@@ -385,7 +385,7 @@ export const cardStyles = StyleSheet.create({
   },
   vouchRole: {
     fontSize: 13.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     marginTop: 3,
   },
@@ -407,7 +407,7 @@ export const cardStyles = StyleSheet.create({
   },
   vouchChipText: {
     fontSize: 10.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     color: Colors.ink,
   },
@@ -416,7 +416,7 @@ export const cardStyles = StyleSheet.create({
   },
   vouchChipFillText: {
     fontSize: 10.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     color: Colors.paper,
   },
@@ -441,7 +441,7 @@ export const cardStyles = StyleSheet.create({
   // unlike the ledger's table keys).
   vouchInsightLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.2,
     color: Colors.muted,
     marginTop: 22,
@@ -485,7 +485,7 @@ export const cardStyles = StyleSheet.create({
   },
   likedYourRolePillText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
     letterSpacing: 0.8,
   },

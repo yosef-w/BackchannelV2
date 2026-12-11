@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
   chipText: {
     color: Colors.paper,
     fontSize: 8.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.4,
   },
   sub: {

@@ -1,7 +1,7 @@
 import { Camera, Edit } from "@/components/ui/icons";
 import React from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Colors, Fonts } from "@/constants/theme";
+import { Colors, Fonts, Glass } from "@/constants/theme";
 
 interface ProfileIdentityCardProps {
   profileImage: string | null;
@@ -59,7 +59,7 @@ export function ProfileIdentityCard({
           accessibilityRole="button"
           accessibilityLabel="Change profile photo"
         >
-          <Edit color={Colors.paper} size={12} strokeWidth={2.5} />
+          <Edit color={photoMissing ? Colors.paper : Colors.ink} size={13} strokeWidth={2.3} />
         </TouchableOpacity>
       </View>
 
@@ -106,21 +106,24 @@ const styles = StyleSheet.create({
     fontSize: 30,
     color: Colors.muted,
   },
+  // Glass, like every secondary control (theme Glass) — ink only when the
+  // photo is missing, because then adding one IS the thing to do here.
   editFab: {
     position: "absolute",
-    bottom: -4,
-    right: -4,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: Colors.ink,
+    bottom: -5,
+    right: -5,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: Glass.onPaper,
     borderWidth: 2,
     borderColor: Colors.paper,
     alignItems: "center",
     justifyContent: "center",
+    ...Glass.lensShadow,
   },
   editFabHighlight: {
-    borderColor: Colors.borderStrong,
+    backgroundColor: Colors.ink,
   },
   idText: { flex: 1, minWidth: 0 },
   name: {
@@ -132,7 +135,7 @@ const styles = StyleSheet.create({
   },
   subLine: {
     fontSize: 13.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     lineHeight: 19,
     marginTop: 5,

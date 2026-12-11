@@ -5,7 +5,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { DismissibleSheet } from "../ui/DismissibleSheet";
 import { BarFooter, canvasSheet, QuietAction } from "./JobSheetKit";
 import type { Referral } from "./matchesQueries";
-import { Colors, Radii, Type } from "@/constants/theme";
+import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 import { useSheetMaxHeight } from "@/lib/responsive";
 
 interface WithdrawReferralModalProps {
@@ -137,12 +137,12 @@ const styles = StyleSheet.create({
     color: Colors.body,
     textAlign: "center",
     lineHeight: 21,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     marginBottom: 22,
     paddingHorizontal: 4,
   },
   withdrawModalEmphasis: {
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   // Flat between hairlines; the red lives in the icon and the dots, not a box.
@@ -171,6 +171,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.danger,
     lineHeight: 19,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
 });

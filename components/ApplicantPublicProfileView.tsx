@@ -475,16 +475,17 @@ const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
     flexShrink: 1,
   },
   locationText: {
     fontSize: 14,
     color: Colors.faint,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   bio: {
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.body,
     textAlign: "center",
@@ -510,7 +511,7 @@ const styles = StyleSheet.create({
   },
   whiteBtnText: {
     color: Colors.ink,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     fontSize: 14,
   },
   statsGrid: {
@@ -532,7 +533,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.faint,
     marginTop: 4,
     letterSpacing: 1,
@@ -548,14 +549,14 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 13,
     color: Colors.muted,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   section: {
     marginBottom: 32,
   },
   sectionTitle: {
     fontSize: 13,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.faint,
     letterSpacing: 1.5,
     textTransform: "uppercase",
@@ -576,7 +577,7 @@ const styles = StyleSheet.create({
   },
   tagText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   preferenceTag: {
@@ -589,7 +590,7 @@ const styles = StyleSheet.create({
   },
   preferenceText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
   roleTag: {
@@ -603,7 +604,7 @@ const styles = StyleSheet.create({
   },
   roleTagText: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
   },
   // ── Resume section styles ──
@@ -629,23 +630,24 @@ const styles = StyleSheet.create({
   },
   resumeCardTitle: {
     fontSize: 15,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     flex: 1,
     marginRight: 8,
   },
   resumeCardDate: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
   resumeCardSubtitle: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     marginBottom: 6,
   },
   resumeCardBody: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.body,
     lineHeight: 20,
@@ -667,13 +669,13 @@ const styles = StyleSheet.create({
   },
   certName: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   certSub: {
     fontSize: 12,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     marginTop: 2,
   },
   langBadge: {
@@ -688,13 +690,13 @@ const styles = StyleSheet.create({
   },
   langName: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   langSub: {
     fontSize: 12,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     marginTop: 2,
   },
   achievementsCard: {
@@ -708,7 +710,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.body,
     lineHeight: 22,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
 
   // ── Avatar fallback ─────────────────────────────────────────────────────────
@@ -719,7 +721,7 @@ const styles = StyleSheet.create({
   },
   avatarInitials: {
     fontSize: 40,
-    fontWeight: "800" as const,
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
 
@@ -752,12 +754,12 @@ const styles = StyleSheet.create({
   },
   connectedJobTitle: {
     fontSize: 15,
-    fontWeight: "800" as const,
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   connectedCompany: {
     fontSize: 13,
-    fontWeight: "600" as const,
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     marginTop: 2,
   },

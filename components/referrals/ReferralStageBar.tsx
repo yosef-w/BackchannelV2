@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import { TRACK_STEPS, type StageInfo } from "./referralRows";
 
 interface ReferralStageBarProps {
@@ -101,19 +101,19 @@ const styles = StyleSheet.create({
   // The ledger-key voice, same as the inbox's role line.
   caption: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     textTransform: "uppercase",
     color: Colors.ink,
   },
   captionOff: { color: Colors.muted },
-  captionDetail: { color: Colors.muted, fontWeight: "700" },
+  captionDetail: { color: Colors.muted, fontFamily: Fonts.sansBold },
   labels: { flexDirection: "row" },
   stepLabel: {
     flex: 1,
     textAlign: "center",
     fontSize: 9.5,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
     textTransform: "uppercase",
     // `faint` fails text contrast — muted is the quietest legible grey.
@@ -121,6 +121,6 @@ const styles = StyleSheet.create({
   },
   alignStart: { textAlign: "left" },
   alignEnd: { textAlign: "right" },
-  stepCurrent: { color: Colors.ink, fontWeight: "800" },
-  stepOff: { color: Colors.muted, fontWeight: "800" },
+  stepCurrent: { color: Colors.ink, fontFamily: Fonts.sansBold },
+  stepOff: { color: Colors.muted, fontFamily: Fonts.sansBold },
 });

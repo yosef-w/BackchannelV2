@@ -13,22 +13,22 @@ appId: com.yosefwolday.backchannelv2
 - tapOn: "Close"
 
 - scrollUntilVisible:
-    element: "Privacy & Security"
+    element: "Privacy & security"
     direction: DOWN
-- tapOn: "Privacy & Security"
+- tapOn: "Privacy & security"
 - assertVisible: "ACCOUNT REMOVAL"
 - tapOn: "Close"
 
 - scrollUntilVisible:
-    element: "Log Out"
+    element: "Log out"
     direction: DOWN
-- tapOn: "Log Out"
+- tapOn: "Log out"
 - assertVisible: "Are you sure you want to log out.*"
-# The confirm sheet has "Log Out" as both its title and its primary button
+# The confirm sheet has "Log out" as both its title and its primary button
 # (and possibly the row beneath). The button is the lowest match on screen.
 # Fragile -- see testID gaps in docs/E2E_TESTING.md.
 - tapOn:
-    text: "Log Out"
+    text: "Log out"
     index: 1
 - extendedWaitUntil:
     visible: "Get Connected"

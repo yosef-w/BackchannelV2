@@ -7,7 +7,7 @@ import { Bell, ChevronDown, ClipboardCheck } from "@/components/ui/icons";
 import * as Haptics from "expo-haptics";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Colors, Fonts } from "@/constants/theme";
+import { Colors, Fonts, Glass } from "@/constants/theme";
 import { FontScale } from "@/lib/responsive";
 
 interface TopBarProps {
@@ -132,6 +132,9 @@ export function TopBar({
   );
 }
 
+/** Opaque, so the count pill's ring can match the button exactly. */
+const GLASS_ON_PAPER = Glass.onPaper;
+
 const styles = StyleSheet.create({
   topBar: {
     flexDirection: "row",
@@ -195,17 +198,18 @@ const styles = StyleSheet.create({
     color: Colors.ink,
     flexShrink: 1,
   },
-  // Flat letterpress buttons — paper fill with a hairline, not a gray
-  // recess; the chrome stays quiet so the wordmark carries the row.
+  // Glass buttons — the tab bar's warm grey glass and a faint hairline
+  // (2026-12), so the header and the bottom chrome read as one material.
+  // A wash, not a live blur: the bar sits on the page, never over it.
   headerIconButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.paper,
+    backgroundColor: GLASS_ON_PAPER,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: Colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Glass.hairline,
   },
   // Count pill on a header icon — says HOW MUCH is waiting, not just that
   // something is. Same black count-pill language as section headers on
@@ -222,11 +226,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: Colors.paper,
+    borderColor: GLASS_ON_PAPER,
   },
   headerCountPillText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
   },
 });

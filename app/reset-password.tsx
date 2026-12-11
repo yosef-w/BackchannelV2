@@ -38,7 +38,7 @@ import {
 } from "@/lib/analytics/mixpanel";
 import { authApi } from "@/lib/auth-api";
 import { useAuthStore } from "@/stores/useAuthStore";
-import { AndroidInputFix, Colors, Type } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts, Type } from "@/constants/theme";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 
 type Status = "form" | "missingToken" | "success";
@@ -291,6 +291,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.body,
     textAlign: "center",
@@ -314,6 +315,7 @@ const styles = StyleSheet.create({
     ...AndroidInputFix,
   },
   errorText: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.danger,
     textAlign: "center",
@@ -335,6 +337,6 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: Colors.paper,
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
 });

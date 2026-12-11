@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { CreateJobStepHeader } from "./CreateJobStepHeader";
 import { useKeyboardVisible } from "./useKeyboardVisible";
-import { AndroidInputFix, Colors, Type } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts, Type } from "@/constants/theme";
 
 interface CreateJobUrlScreenProps {
   visible: boolean;
@@ -164,6 +164,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   subheading: {
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.body,
     lineHeight: 21,
@@ -184,7 +185,7 @@ const styles = StyleSheet.create({
   clipboardChipText: {
     flex: 1,
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   // Letterpress rule-line input — the search fields' vocabulary.
@@ -201,7 +202,7 @@ const styles = StyleSheet.create({
     height: 52,
     fontSize: 15,
     color: Colors.ink,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     paddingVertical: 0,
     ...AndroidInputFix,
   },
@@ -209,7 +210,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.muted,
     marginTop: 10,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     lineHeight: 18,
   },
   footer: {
@@ -226,6 +227,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   continueBtnDisabled: { backgroundColor: Colors.border },
-  continueBtnText: { color: Colors.paper, fontSize: 15.5, fontWeight: "700" },
+  continueBtnText: { color: Colors.paper, fontSize: 15.5, fontFamily: Fonts.sansBold },
   continueBtnTextDisabled: { color: Colors.faint },
 });

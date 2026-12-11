@@ -11,7 +11,7 @@
 // — HomeView owns the ScrollView, gestures and the floating DecisionPills.
 // The 140pt tail spacer keeps those pills off the last section.
 
-import React, { useState } from "react";
+import React from "react";
 import type { SharedValue } from "react-native-reanimated";
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Flag } from "@/components/ui/icons";
@@ -32,14 +32,12 @@ import {
   MoreAboutSection,
   SkillsSection,
 } from "./ProfileSections";
-import { RoleContextRow } from "./RoleContextRow";
 import {
   floatingActionsBottom,
   heroOpeningMinHeight,
   heroPhotoHeight,
   pillsReserve,
   revealTail,
-  ROLE_ROW_ESTIMATE,
 } from "./stageLayout";
 import type { ApplicantFacts, FitSummary, RoleContext } from "./model";
 
@@ -69,6 +67,10 @@ export interface SponsorApplicantCardProps {
    * the end of every layout — the one report affordance that never
    * collides with the opening (HomeView's floating flag skips "fit"). */
   onReport?: () => void;
+  /** Rendered between the opening and the record — the profile PREVIEW
+   * puts a still copy of the decision controls here, where they sit on the
+   * real screen (just under the card, above the tab bar). */
+  afterOpening?: React.ReactNode;
 }
 
 /** Space reserved under the last section for the floating decision pills. */
@@ -86,6 +88,7 @@ function SponsorApplicantCardImpl({
   onOpenRoleSwitcher,
   onViewProfile,
   onReport,
+  afterOpening,
 }: SponsorApplicantCardProps) {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // connector/fit are framed around the sponsor's role — without one, fall
@@ -96,7 +99,6 @@ function SponsorApplicantCardImpl({
   // card — stat grid included — always ends a clear gap above the pills — on
   // a phone of any size, an iPad, or at large text, where the pills stack
   // and the reserve grows. A plain number, not flex. See stageLayout.ts.
-  const [roleH, setRoleH] = useState(ROLE_ROW_ESTIMATE);
   const reserve = pillsReserve(
     floatingActionsBottom(Platform.OS),
     shouldStackForFontScale(fontScale),
@@ -104,10 +106,10 @@ function SponsorApplicantCardImpl({
   const heroMinHeight = heroOpeningMinHeight(stageHeight, windowHeight, reserve);
   const photoHeight =
     photoHeightOverride ??
-    // Nothing follows the photo card in the opening any more (the stats
-    // are back on the photo), so it takes all the room under the role row
-    // and its bottom edge is what clears the pills.
-    heroPhotoHeight(heroMinHeight, role ? roleH : 0, 0);
+    // The photo card IS the opening now (stats on the photo, the role as a
+    // chip on it), so it takes all the room and its bottom edge is what
+    // clears the pills.
+    heroPhotoHeight(heroMinHeight, 0, 0);
 
   let opening: React.ReactNode;
   if (effective === "connector" && role) {
@@ -128,28 +130,17 @@ function SponsorApplicantCardImpl({
   } else {
     opening = (
       <View style={styles.heroWrap}>
-        {role ? (
-          <View
-            onLayout={(e) => {
-              const h = Math.round(e.nativeEvent.layout.height);
-              setRoleH((prev) => (prev === h ? prev : h));
-            }}
-          >
-            <RoleContextRow
-              role={role}
-              joined
-              eyebrow={facts.likedRole ? "Interested in your role" : "Suggested for your role"}
-              onPress={onOpenRoleSwitcher}
-            />
-          </View>
-        ) : null}
+        {/* The role rides on the photo as a glass chip (RoleChip) — the
+            grey RoleContextRow strip used to sit on top of it here. */}
         <ApplicantHeroCard
           facts={facts}
           height={photoHeight}
-          joined={!!role}
           strength={fit.strength}
           stats={heroStats(facts)}
           onReport={onReport}
+          role={role}
+          roleLabel={facts.likedRole ? "Interested" : "Suggested"}
+          onOpenRoleSwitcher={onOpenRoleSwitcher}
         />
       </View>
     );
@@ -187,6 +178,7 @@ function SponsorApplicantCardImpl({
   return (
     <View>
       {opening}
+      {afterOpening}
       {reveal && scrollY ? (
         <RevealOnScroll scrollY={scrollY}>{record}</RevealOnScroll>
       ) : (

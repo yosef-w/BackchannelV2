@@ -1,6 +1,7 @@
 import { ChevronRight } from "@/components/ui/icons";
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { Colors, Fonts } from "@/constants/theme";
 
 interface HubRowProps {
@@ -37,7 +38,8 @@ export function HubRow({
   disabled,
 }: HubRowProps) {
   return (
-    <TouchableOpacity
+    <PressableScale
+      pressedScale={0.985}
       style={[
         styles.row,
         !isLast && styles.rowDivider,
@@ -45,7 +47,11 @@ export function HubRow({
       ]}
       onPress={onPress}
       disabled={disabled}
-      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      accessibilityLabel={[label, value, badgeCount ? `${badgeCount}` : null]
+        .filter(Boolean)
+        .join(", ")}
     >
       <View style={[styles.iconTile, destructive && styles.iconTileDestructive]}>
         {icon}
@@ -63,7 +69,7 @@ export function HubRow({
         </View>
       )}
       {!destructive && <ChevronRight size={18} color={Colors.faint} />}
-    </TouchableOpacity>
+    </PressableScale>
   );
 }
 
@@ -90,12 +96,11 @@ const styles = StyleSheet.create({
   label: {
     flex: 1,
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   labelDestructive: {
     color: Colors.danger,
-    fontWeight: "700",
   },
   // Serif trailing value — the site's stat-number language.
   value: {
@@ -112,5 +117,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { fontSize: 11, fontWeight: "800", color: Colors.paper },
+  badgeText: { fontSize: 11, fontFamily: Fonts.sansBold, color: Colors.paper },
 });

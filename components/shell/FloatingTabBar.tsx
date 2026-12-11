@@ -42,7 +42,7 @@ import {
   APPLICANT_MARKETPLACE_ENABLED,
   REFERRALS_TAB_ENABLED,
 } from "@/constants/config";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import { FontScale } from "@/lib/responsive";
 
 import {
@@ -384,13 +384,13 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 10,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     letterSpacing: 0.2,
     color: Colors.body,
   },
   labelActive: {
     color: Colors.ink,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   badge: {
     position: "absolute",
@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
     letterSpacing: -0.2,
     includeFontPadding: false,

@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
 
 // The row (paddingVertical:12 + ~13pt text) renders at ~40pt tall — under
@@ -111,18 +111,20 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     color: Colors.muted,
     marginBottom: 10,
     lineHeight: 16,
   },
   error: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     color: Colors.danger,
     marginBottom: 10,
@@ -143,7 +145,7 @@ const styles = StyleSheet.create({
   },
   seeAllText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
 });

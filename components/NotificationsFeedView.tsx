@@ -496,7 +496,7 @@ export function NotificationsFeedView({
           <Text
             style={{
               fontSize: 14,
-              fontWeight: "600",
+              fontFamily: Fonts.sansSemiBold,
               color: Colors.faint,
               marginTop: 4,
             }}
@@ -714,7 +714,7 @@ const styles = StyleSheet.create({
   titleEm: { fontFamily: Fonts.serifItalic, color: Colors.muted },
   subtitle: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
     marginTop: 3,
   },
@@ -726,7 +726,7 @@ const styles = StyleSheet.create({
   },
   actionPillText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: -0.1,
   },
@@ -748,7 +748,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 16,
     textAlign: "center",
@@ -764,7 +764,7 @@ const styles = StyleSheet.create({
   },
   retryText: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
   },
 
@@ -774,7 +774,7 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     textTransform: "uppercase",
@@ -828,18 +828,18 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: -0.2,
   },
   // Read rows soften the title so unread ones lead the eye.
   rowTitleRead: {
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
   rowBody: {
     fontSize: 13.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.muted,
     lineHeight: 19,
     marginTop: 2,
@@ -852,7 +852,7 @@ const styles = StyleSheet.create({
   },
   rowTime: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.faint,
   },
   metaDot: {
@@ -863,7 +863,7 @@ const styles = StyleSheet.create({
   },
   rowContext: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.faint,
     flexShrink: 1,
   },
@@ -893,7 +893,7 @@ const styles = StyleSheet.create({
   swipeActionText: {
     color: Colors.paper,
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.3,
   },
 
@@ -905,14 +905,14 @@ const styles = StyleSheet.create({
   // Below the serif's ~18px floor — system font, token color only.
   emptyStateTitle: {
     fontSize: 17,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: -0.3,
     marginBottom: 6,
   },
   emptyStateText: {
     fontSize: 14,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.muted,
     textAlign: "center",
     lineHeight: 20,

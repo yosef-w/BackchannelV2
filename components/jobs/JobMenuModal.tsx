@@ -21,7 +21,7 @@ import {
 } from "../ui/DismissibleSheet";
 import { jobsModalStyles } from "./jobsModalStyles";
 import { UNSPONSOR_REASONS } from "./jobTransforms";
-import { AndroidInputFix, Colors, Type } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts, Type } from "@/constants/theme";
 import { sheetColumn, sheetMaxHeight } from "@/lib/responsive";
 
 interface JobMenuModalProps {
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
   menuSheetJobCompany: {
     fontSize: 14,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     textAlign: "center",
     marginBottom: 24,
   },
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.ink,
     marginBottom: 4,
   },
-  actionPrimaryText: { fontSize: 15, fontWeight: "700", color: Colors.paper },
+  actionPrimaryText: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.paper },
   quietRow: {
     flexDirection: "row",
     justifyContent: "center",
@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 13,
     color: Colors.body,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     marginBottom: 10,
   },
   reasonOtherInput: {
@@ -329,6 +329,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     padding: 14,
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.ink,
     minHeight: 72,
@@ -360,7 +361,7 @@ const styles = StyleSheet.create({
   unsponsorConfirmBtnText: {
     color: Colors.paper,
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   reasonRow: {
     flexDirection: "row",
@@ -389,7 +390,7 @@ const styles = StyleSheet.create({
   reasonLabel: {
     flex: 1,
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
 });

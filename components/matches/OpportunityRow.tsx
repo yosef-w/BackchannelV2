@@ -1,7 +1,7 @@
 import { ChevronRight } from "@/components/ui/icons";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
 
 // Tap-target padding for the CTA pill. Its rendered box (padding 13h/7v +
@@ -135,9 +135,9 @@ const styles = StyleSheet.create({
   },
   rowDivider: {},
   info: { flex: 1, gap: 2 },
-  title: { fontSize: 14.5, fontWeight: "700", color: Colors.ink },
+  title: { fontSize: 14.5, fontFamily: Fonts.sansBold, color: Colors.ink },
   titleMuted: { color: Colors.muted },
-  subtitle: { fontSize: 12, color: Colors.muted, fontWeight: "500" },
+  subtitle: { fontSize: 12, color: Colors.muted, fontFamily: Fonts.sansMedium },
   subtitleMuted: { color: Colors.faint },
   metaRow: {
     flexDirection: "row",
@@ -156,9 +156,9 @@ const styles = StyleSheet.create({
   ctaText: {
     color: Colors.paper,
     fontSize: 10.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
     textTransform: "uppercase",
   },
-  metaText: { fontSize: 11, color: Colors.muted, fontWeight: "600" },
+  metaText: { fontSize: 11, color: Colors.muted, fontFamily: Fonts.sansSemiBold },
 });
