@@ -8,7 +8,7 @@ import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { CompanyLogo } from "../ui/CompanyLogo";
 import { hitSlopTo44 } from "@/lib/responsive";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface JobCardProps {
   job: Job;
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   headerInfo: { flex: 1, minWidth: 0 },
   company: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     textTransform: "uppercase",
     color: Colors.muted,
@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 17,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     lineHeight: 22,
     letterSpacing: -0.4,
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
   },
-  tagText: { fontSize: 12, fontWeight: "600", color: Colors.body },
+  tagText: { fontSize: 12, fontFamily: Fonts.sansSemiBold, color: Colors.body },
   cardFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   },
   applicantsLink: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
     color: Colors.ink,
     flexShrink: 1,
@@ -239,13 +239,13 @@ const styles = StyleSheet.create({
   },
   sponsorChipText: {
     fontSize: 10.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     color: Colors.ink,
   },
   sponsoringText: {
     fontSize: 9.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     color: Colors.muted,
     flexShrink: 1,

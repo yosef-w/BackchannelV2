@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { EditorScreen } from "../profile/EditorScreen";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface MatchListScreenProps {
   visible: boolean;
@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
   // Mirrors MatchSection's header/group exactly so the two read as one.
   eyebrow: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     marginBottom: 4,

@@ -20,7 +20,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useToastStore } from "@/stores/useToastStore";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import * as Haptics from "expo-haptics";
 
 const ICON_SIZE = 18;
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: Colors.paper,
     fontSize: 14,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     lineHeight: 20,
     textAlign: "center",
   },
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     // On the ink card: muted is 3.69:1 here, mutedOnInk is 5.54:1.
     color: Colors.mutedOnInk,
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     letterSpacing: 0.3,
   },
 });

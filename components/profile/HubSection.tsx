@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface HubSectionProps {
   title: string;
@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     textTransform: "uppercase",
@@ -77,8 +77,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  countText: { fontSize: 11, fontWeight: "800", color: Colors.paper },
+  countText: { fontSize: 11, fontFamily: Fonts.sansBold, color: Colors.paper },
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     color: Colors.muted,
     marginBottom: 10,

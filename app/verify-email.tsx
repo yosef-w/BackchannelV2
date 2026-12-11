@@ -37,7 +37,7 @@ import {
     trackVerifyEmailSucceeded,
 } from "@/lib/analytics/mixpanel";
 import { authApi } from "@/lib/auth-api";
-import { AndroidInputFix, Colors, Type } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts, Type } from "@/constants/theme";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 
 type Status = "loading" | "success" | "alreadyVerified" | "error";
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     alignItems: "stretch",
   },
   broadcastCta: { alignSelf: "center", marginBottom: 8 },
-  loadingText: { fontSize: 14, color: Colors.body, marginTop: 12 },
+  loadingText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.body, marginTop: 12 },
   iconCircle: {
     width: 80,
     height: 80,
@@ -295,6 +295,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.body,
     textAlign: "center",
@@ -317,7 +318,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: Colors.paper,
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   secondaryButton: {
     paddingVertical: 14,
@@ -327,7 +328,7 @@ const styles = StyleSheet.create({
   secondaryButtonText: {
     color: Colors.body,
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   resendBlock: {
     width: "100%",
@@ -336,7 +337,7 @@ const styles = StyleSheet.create({
   },
   resendLabel: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.body,
     textAlign: "center",
   },
@@ -364,6 +365,7 @@ const styles = StyleSheet.create({
   },
   resendSentText: {
     flex: 1,
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.body,
     lineHeight: 18,

@@ -1,7 +1,7 @@
 import { MessageCircle } from "@/components/ui/icons";
 import React from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 /**
  * Inbox loading / error / empty states, styled to match the equivalent
@@ -45,11 +45,12 @@ const styles = StyleSheet.create({
   errorTitle: {
     color: Colors.danger,
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     marginBottom: 8,
   },
   errorDetail: {
     color: Colors.muted,
+    fontFamily: Fonts.sans,
     fontSize: 13,
     textAlign: "center",
     paddingHorizontal: 20,
@@ -71,11 +72,12 @@ const styles = StyleSheet.create({
   // Below the serif's ~18px floor — system font, token color only.
   emptyTitle: {
     fontSize: 17,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 6,
   },
   emptySubtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     textAlign: "center",

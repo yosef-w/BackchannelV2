@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   headerInfo: { flex: 1, minWidth: 0 },
   company: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     textTransform: "uppercase",
     color: Colors.muted,
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 17,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     lineHeight: 22,
     letterSpacing: -0.4,
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   countZero: { color: Colors.faint },
   countLabel: {
     fontSize: 8,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1,
     color: Colors.faint,
     marginTop: 2,
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
   },
-  tagText: { fontSize: 12, fontWeight: "600", color: Colors.body },
+  tagText: { fontSize: 12, fontFamily: Fonts.sansSemiBold, color: Colors.body },
   cardFooter: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
   },
   newPillText: {
     fontSize: 9,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     color: Colors.paper,
   },
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   },
   footerLinkText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
     color: Colors.ink,
     flexShrink: 1,

@@ -334,6 +334,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   didYouMeanSub: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     textAlign: "center",
@@ -359,14 +360,15 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
   },
   didYouMeanRowText: { flex: 1, minWidth: 0 },
-  didYouMeanRowName: { fontSize: 15, fontWeight: "700", color: Colors.ink },
+  didYouMeanRowName: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
   didYouMeanRowMeta: {
     fontSize: 12,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     marginTop: 1,
   },
   didYouMeanFootnote: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     textAlign: "center",
@@ -384,7 +386,7 @@ const styles = StyleSheet.create({
   didYouMeanCreateText: {
     color: Colors.paper,
     fontSize: 15,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: -0.2,
   },
   // Letterpress rule-line input — matches the applicant marketplace.
@@ -402,7 +404,7 @@ const styles = StyleSheet.create({
   // the search from bleeding into the rows.
   countLine: {
     fontSize: 9.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 2,
     color: Colors.muted,
     marginTop: 20,
@@ -411,7 +413,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.ink,
     // The wrap owns the height — zero the input's own padding and pin
     // vertical centering (see AndroidInputFix's doc comment).
@@ -427,7 +429,7 @@ const styles = StyleSheet.create({
   },
   fullWidthItem: { width: "100%" },
   noMatchesWrap: { paddingVertical: 32, alignItems: "center" },
-  noMatchesText: { fontSize: 14, color: Colors.muted, fontWeight: "600" },
+  noMatchesText: { fontSize: 14, color: Colors.muted, fontFamily: Fonts.sansSemiBold },
   // Quiet centered link — the ledger's "there is more" note.
   loadMoreBtn: {
     flexDirection: "row",
@@ -439,7 +441,7 @@ const styles = StyleSheet.create({
   },
   loadMoreText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
   },
   // Collapsed drawer row — the inbox archive's language (hairline top
@@ -455,7 +457,7 @@ const styles = StyleSheet.create({
   },
   sponsoredToggleText: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
   },

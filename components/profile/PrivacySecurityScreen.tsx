@@ -35,7 +35,7 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { EditorScreen } from "./EditorScreen";
-import { AndroidInputFix, Colors, Type } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts, Type } from "@/constants/theme";
 import {
   PRIVACY_POLICY_URL,
   SUPPORT_EMAIL,
@@ -898,7 +898,7 @@ export function PrivacySecurityScreen({
 const styles = StyleSheet.create({
   groupLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -925,14 +925,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  rowLabel: { fontSize: 15, fontWeight: "700", color: Colors.ink },
+  rowLabel: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
   rowDescription: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     color: Colors.muted,
     marginTop: 2,
     lineHeight: 16,
   },
-  rowValue: { fontSize: 14, fontWeight: "700", color: Colors.muted },
+  rowValue: { fontSize: 14, fontFamily: Fonts.sansBold, color: Colors.muted },
   deleteRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -942,8 +943,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     marginBottom: 12,
   },
-  deleteTitle: { fontSize: 15, fontWeight: "700", color: Colors.ink },
+  deleteTitle: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     marginBottom: 20,
@@ -951,7 +953,7 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.6,
     marginBottom: 8,
@@ -984,7 +986,7 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 13,
     color: Colors.danger,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     marginBottom: 16,
   },
   updateBtn: {
@@ -998,7 +1000,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 8,
   },
-  updateBtnText: { color: Colors.paper, fontSize: 15, fontWeight: "800" },
+  updateBtnText: { color: Colors.paper, fontSize: 15, fontFamily: Fonts.sansBold },
   // ── Delete-account confirmation step ────────────────────────────────
   // Monochrome like the rest of the app's primary/destructive actions
   // (Unmatch, Send, etc.) — severity is carried by the copy, the warning
@@ -1027,7 +1029,7 @@ const styles = StyleSheet.create({
     color: Colors.body,
     textAlign: "center",
     lineHeight: 21,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     marginBottom: 22,
     paddingHorizontal: 4,
   },
@@ -1057,7 +1059,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.body,
     lineHeight: 19,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   deleteConfirmBtn: {
     backgroundColor: Colors.ink,
@@ -1074,12 +1076,12 @@ const styles = StyleSheet.create({
   deleteConfirmBtnDisabled: {
     opacity: 0.4,
   },
-  deleteConfirmBtnText: { color: Colors.paper, fontSize: 15, fontWeight: "800" },
+  deleteConfirmBtnText: { color: Colors.paper, fontSize: 15, fontFamily: Fonts.sansBold },
   deleteCancelBtn: {
     minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 14,
   },
-  deleteCancelBtnText: { color: Colors.muted, fontSize: 14, fontWeight: "600" },
+  deleteCancelBtnText: { color: Colors.muted, fontSize: 14, fontFamily: Fonts.sansSemiBold },
 });

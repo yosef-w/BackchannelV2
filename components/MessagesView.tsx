@@ -1452,7 +1452,7 @@ const styles = StyleSheet.create({
   titleEm: { fontFamily: Fonts.serifItalic, color: Colors.muted },
   archiveEyebrow: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     color: Colors.faint,
     marginTop: 14,
@@ -1470,7 +1470,7 @@ const styles = StyleSheet.create({
   },
   loadMoreText: {
     fontSize: 14,
-    fontWeight: "600" as const,
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
   // ── Master-detail split (isSplit ≥720pt) ──
@@ -1498,11 +1498,12 @@ const styles = StyleSheet.create({
   },
   splitEmptyTitle: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.body,
     marginBottom: 6,
   },
   splitEmptySubtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.faint,
     textAlign: "center",

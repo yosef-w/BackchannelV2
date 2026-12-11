@@ -464,12 +464,12 @@ const styles = StyleSheet.create({
   },
   interestedModalTagText: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     textTransform: "uppercase",
     color: Colors.muted,
   },
-  srCalloutText: { fontSize: 14, color: Colors.body, lineHeight: 22 },
+  srCalloutText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.body, lineHeight: 22 },
   // Segmented progress — same language as the check-in stack's bars.
   srSegments: {
     flex: 1,
@@ -485,6 +485,7 @@ const styles = StyleSheet.create({
   },
   srSegmentActive: { backgroundColor: Colors.ink },
   srFieldHint: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     marginBottom: 12,
@@ -492,7 +493,7 @@ const styles = StyleSheet.create({
   },
   srFieldLabel: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 12,
   },
@@ -527,10 +528,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     marginBottom: 12,
   },
-  srRadioText: { fontSize: 15, color: Colors.body, fontWeight: "600" },
-  srRadioTextActive: { color: Colors.ink, fontWeight: "600" },
+  srRadioText: { fontSize: 15, color: Colors.body, fontFamily: Fonts.sansSemiBold },
+  srRadioTextActive: { color: Colors.ink, fontFamily: Fonts.sansSemiBold },
   srSideBySide: { flexDirection: "row", gap: 12 },
-  srStepLabel: { fontSize: 12, fontWeight: "700", color: Colors.muted },
+  srStepLabel: { fontSize: 12, fontFamily: Fonts.sansBold, color: Colors.muted },
   srStepRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -538,6 +539,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   srStepSub: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     lineHeight: 20,
@@ -554,6 +556,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   srSuccessDesc: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     textAlign: "center",
@@ -573,6 +576,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     paddingTop: 16,
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.ink,
     minHeight: 110,

@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface JobsEmptyStateProps {
   icon: React.ReactNode;
@@ -60,12 +60,13 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 17,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 6,
     textAlign: "center",
   },
   description: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     textAlign: "center",
@@ -78,5 +79,5 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 999,
   },
-  actionText: { color: Colors.paper, fontSize: 14, fontWeight: "700" },
+  actionText: { color: Colors.paper, fontSize: 14, fontFamily: Fonts.sansBold },
 });

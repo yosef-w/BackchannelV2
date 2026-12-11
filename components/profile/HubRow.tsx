@@ -90,12 +90,12 @@ const styles = StyleSheet.create({
   label: {
     flex: 1,
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   labelDestructive: {
     color: Colors.danger,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   // Serif trailing value — the site's stat-number language.
   value: {
@@ -112,5 +112,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeText: { fontSize: 11, fontWeight: "800", color: Colors.paper },
+  badgeText: { fontSize: 11, fontFamily: Fonts.sansBold, color: Colors.paper },
 });

@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View, ViewStyle } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 /**
  * Shared image-with-initial-fallback tile — the implementation behind both
@@ -88,5 +88,5 @@ export function InitialTile({
 }
 
 const styles = StyleSheet.create({
-  initial: { fontWeight: "800" },
+  initial: { fontFamily: Fonts.sansBold },
 });

@@ -973,7 +973,7 @@ const styles = StyleSheet.create({
   vouchStampText: {
     color: Colors.danger,
     fontSize: 10,
-    fontWeight: '800',
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
   },
   // ── Solution-act props ────────────────────────────────────────────────
@@ -1048,7 +1048,7 @@ const styles = StyleSheet.create({
   },
   passStampText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
   },
   connectStamp: {
@@ -1063,7 +1063,7 @@ const styles = StyleSheet.create({
   connectStampText: {
     color: Colors.paper,
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: Fonts.sansBold,
   },
   // Match scene.
   avatar: {
@@ -1126,7 +1126,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.paper,
   },
-  matchBadgeText: { color: Colors.paper, fontSize: 12, fontWeight: '800' },
+  matchBadgeText: { color: Colors.paper, fontSize: 12, fontFamily: Fonts.sansBold },
   matchTextWrap: {
     position: 'absolute',
     top: '50%',
@@ -1180,7 +1180,7 @@ const styles = StyleSheet.create({
   referredChipText: {
     color: Colors.paper,
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.2,
   },
   referralRing: {

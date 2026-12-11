@@ -27,7 +27,7 @@ import { parseSkillsField } from "./matchesQueries";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
 
 import type { SilverJobDetail } from "@/lib/api";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface SrJobDetailModalProps {
   visible: boolean;
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   },
   backText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   errorContainer: {
@@ -190,12 +190,13 @@ const styles = StyleSheet.create({
   },
   errorTitle: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.danger,
     marginTop: 12,
     textAlign: "center",
   },
   errorSub: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     marginTop: 4,

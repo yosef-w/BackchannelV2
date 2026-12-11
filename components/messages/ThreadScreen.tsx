@@ -476,7 +476,7 @@ if (!conversation) {
         >
           <MessageCircle color={Colors.faint} size={28} strokeWidth={2} />
         </View>
-        <Text style={{ fontSize: 14, fontWeight: "600", color: Colors.faint }}>
+        <Text style={{ fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.faint }}>
           Loading conversation…
         </Text>
       </View>
@@ -492,7 +492,7 @@ if (!conversation) {
         padding: 20,
       }}
     >
-      <Text style={{ fontSize: 16, color: Colors.body }}>
+      <Text style={{ fontFamily: Fonts.sans, fontSize: 16, color: Colors.body }}>
         Conversation not found
       </Text>
       <TouchableOpacity
@@ -705,31 +705,32 @@ return (
       >
         {messagesLoading ? (
           <View style={{ padding: 40, alignItems: "center" }}>
-            <Text style={{ color: Colors.muted, fontSize: 15 }}>
+            <Text style={{ color: Colors.muted, fontFamily: Fonts.sans, fontSize: 15 }}>
               Loading messages...
             </Text>
           </View>
         ) : messagesError ? (
           <View style={{ padding: 40, alignItems: "center" }}>
             <Text
-              style={{ color: Colors.danger, fontSize: 15, marginBottom: 8 }}
+              style={{ color: Colors.danger, fontFamily: Fonts.sans, fontSize: 15, marginBottom: 8 }}
             >
               Failed to load messages
             </Text>
             <Text
-              style={{ color: Colors.muted, fontSize: 13, textAlign: "center" }}
+              style={{ color: Colors.muted, fontFamily: Fonts.sans, fontSize: 13, textAlign: "center" }}
             >
               {messagesError}
             </Text>
           </View>
         ) : messages.length === 0 ? (
           <View style={{ padding: 28, alignItems: "center" }}>
-            <Text style={{ color: Colors.muted, fontSize: 15 }}>
+            <Text style={{ color: Colors.muted, fontFamily: Fonts.sans, fontSize: 15 }}>
               No messages yet
             </Text>
             <Text
               style={{
                 color: Colors.faint,
+                fontFamily: Fonts.sans,
                 fontSize: 13,
                 marginTop: 8,
                 marginBottom: 20,

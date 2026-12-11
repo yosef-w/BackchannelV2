@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     lineHeight: 20,
     marginTop: 6,
@@ -175,10 +175,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.ink,
     borderWidth: 1.5,
   },
-  rowTitle: { fontSize: 15, fontWeight: "700", color: Colors.ink },
+  rowTitle: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
   rowCompany: {
     fontSize: 12.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     marginTop: 2,
   },

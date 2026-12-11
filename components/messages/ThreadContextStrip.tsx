@@ -3,7 +3,7 @@ import React from "react";
 import { StyleSheet, Text, TouchableOpacity } from "react-native";
 import { CompanyLogo } from "../ui/CompanyLogo";
 import { hitSlopTo44 } from "@/lib/responsive";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface ThreadContextStripProps {
   jobTitle?: string;
@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   label: {
     flex: 1,
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     textTransform: "uppercase",
     color: Colors.body,

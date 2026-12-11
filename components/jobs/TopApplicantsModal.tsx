@@ -86,7 +86,7 @@ export function TopApplicantsModal({
                   marginTop: 12,
                   color: Colors.muted,
                   fontSize: 13,
-                  fontWeight: "600",
+                  fontFamily: Fonts.sansSemiBold,
                 }}
               >
                 Loading applicants…
@@ -99,7 +99,7 @@ export function TopApplicantsModal({
                   textAlign: "center",
                   color: Colors.danger,
                   fontSize: 14,
-                  fontWeight: "600",
+                  fontFamily: Fonts.sansSemiBold,
                 }}
               >
                 {error}
@@ -107,7 +107,7 @@ export function TopApplicantsModal({
             </View>
           ) : applicants.length === 0 ? (
             <View style={{ padding: 20, alignItems: "center" }}>
-              <Text style={{ textAlign: "center", color: Colors.muted, fontSize: 16 }}>
+              <Text style={{ textAlign: "center", color: Colors.muted, fontFamily: Fonts.sans, fontSize: 16 }}>
                 No applicants yet.
               </Text>
             </View>
@@ -194,8 +194,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: Colors.surface,
   },
-  applicantName: { fontSize: 16, fontWeight: "700", color: Colors.ink },
-  applicantRole: { fontSize: 13, color: Colors.body, marginTop: 2 },
+  applicantName: { fontSize: 16, fontFamily: Fonts.sansBold, color: Colors.ink },
+  applicantRole: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.body, marginTop: 2 },
   messageApplicantBtn: {
     backgroundColor: Colors.ink,
     width: 40,

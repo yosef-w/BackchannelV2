@@ -856,7 +856,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.paper,
   },
-  vMatchBadgeText: { color: Colors.paper, fontSize: 12, fontWeight: "800" },
+  vMatchBadgeText: { color: Colors.paper, fontSize: 12, fontFamily: Fonts.sansBold },
   messageCard: {
     width: 250,
     backgroundColor: Colors.paper,
@@ -936,7 +936,7 @@ const styles = StyleSheet.create({
   referredPillText: {
     color: Colors.paper,
     fontSize: 10.5,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   stepLabels: {
     flexDirection: "row",
@@ -996,6 +996,6 @@ const styles = StyleSheet.create({
   interviewPillText: {
     color: Colors.body,
     fontSize: 10.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
 });

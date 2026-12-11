@@ -1204,7 +1204,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.ink,
     // The wrap owns the height — zero the input's own padding and pin
     // vertical centering (see AndroidInputFix's doc comment).
@@ -1226,7 +1226,7 @@ const styles = StyleSheet.create({
   },
   sampleBannerRetry: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     textDecorationLine: "underline",
   },
@@ -1248,8 +1248,9 @@ const styles = StyleSheet.create({
   },
   // Below the serif's ~18px floor (constants/theme.ts) — too small to read
   // cleanly in DM Serif Display, so this keeps the system font, token color only.
-  emptyTitle: { fontSize: 17, fontWeight: "800", color: Colors.ink },
+  emptyTitle: { fontSize: 17, fontFamily: Fonts.sansBold, color: Colors.ink },
   emptySub: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.body,
     textAlign: "center",
@@ -1259,7 +1260,7 @@ const styles = StyleSheet.create({
   // The market's size, stated — doubles as the list's top rule.
   countLine: {
     fontSize: 9.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 2,
     color: Colors.muted,
     marginTop: 18,
@@ -1312,7 +1313,7 @@ const styles = StyleSheet.create({
   },
   sponsoredTagText: {
     fontSize: 9,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.4,
     color: Colors.ink,
     textTransform: "uppercase",
@@ -1320,7 +1321,7 @@ const styles = StyleSheet.create({
   jobCardTop: { flexDirection: "row", alignItems: "center", gap: 12 },
   jobCardTitle: {
     fontSize: 14.5,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     lineHeight: 19,
   },
@@ -1334,7 +1335,7 @@ const styles = StyleSheet.create({
   // below instead of running on into this line.
   jobCardCompany: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     marginTop: 3,
   },
@@ -1362,7 +1363,7 @@ const styles = StyleSheet.create({
   },
   pillText: {
     fontSize: 9,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.3,
     color: Colors.body,
   },
@@ -1391,7 +1392,7 @@ const styles = StyleSheet.create({
   },
   doneBadgeText: {
     fontSize: 9,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1,
     color: Colors.muted,
   },
@@ -1431,5 +1432,5 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     borderRadius: Radii.pill,
   },
-  viewMoreText: { fontSize: 13, fontWeight: "700", color: Colors.ink },
+  viewMoreText: { fontSize: 13, fontFamily: Fonts.sansBold, color: Colors.ink },
 });

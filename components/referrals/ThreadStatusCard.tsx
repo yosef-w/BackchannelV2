@@ -5,7 +5,7 @@ import { getRelativeTime } from "@/utils/relativeTime";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import React, { useState } from "react";
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
 import {
   checkInHistoryQuery,
@@ -216,11 +216,11 @@ const styles = StyleSheet.create({
   },
   footer: { flexDirection: "row", alignItems: "center", gap: 14 },
   lineWrap: { flex: 1, minWidth: 0 },
-  lineMuted: { fontSize: 12.5, color: Colors.muted, lineHeight: 17 },
-  lineStrong: { color: Colors.ink, fontWeight: "700" },
+  lineMuted: { fontFamily: Fonts.sans, fontSize: 12.5, color: Colors.muted, lineHeight: 17 },
+  lineStrong: { color: Colors.ink, fontFamily: Fonts.sansBold },
   link: {
     fontSize: 12.5,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     textDecorationLine: "underline",
   },
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
   pillText: {
     color: Colors.paper,
     fontSize: 10.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
     textTransform: "uppercase",
   },

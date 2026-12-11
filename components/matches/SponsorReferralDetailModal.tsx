@@ -31,7 +31,7 @@ import {
 } from "./JobSheetKit";
 import { Referral } from "./matchesQueries";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface SponsorReferralDetailModalProps {
   /** The submitted referral being viewed, or null when closed. */
@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
   scroll: { flexShrink: 1 },
   noteText: {
     fontSize: 14,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     lineHeight: 21,
   },

@@ -1304,7 +1304,7 @@ const styles = StyleSheet.create({
   },
   createActionText: {
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1,
     color: Colors.ink,
   },
@@ -1317,7 +1317,7 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 14,
     color: Colors.muted,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   // ── Underline text-tabs (the Desk) ────────────────────────────────
   tabsRow: {
@@ -1338,7 +1338,7 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.2,
     color: Colors.muted,
   },

@@ -4,7 +4,7 @@ import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { DismissibleSheet } from "@/components/ui/DismissibleSheet";
 import { sheetColumn } from "@/lib/responsive";
-import { Colors, Radii, Type } from "@/constants/theme";
+import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 
 interface SponsorGateModalProps {
   onSponsorNow: () => void;
@@ -95,6 +95,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   sub: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 21,
     color: Colors.body,
@@ -113,13 +114,13 @@ const styles = StyleSheet.create({
   ctaText: {
     color: Colors.paper,
     fontSize: 15.5,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     letterSpacing: -0.2,
   },
   later: {
     marginTop: 14,
     fontSize: 13.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
 });

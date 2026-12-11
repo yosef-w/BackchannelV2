@@ -395,7 +395,7 @@ const styles = StyleSheet.create({
   bandText: {
     color: Colors.paper,
     fontSize: 8.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 2,
   },
   marketTile: {
@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
   marketSearchText: {
     fontSize: 8.5,
     color: Colors.muted,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   marketRow: {
     height: 7,
@@ -454,7 +454,7 @@ const styles = StyleSheet.create({
   chipText: {
     color: Colors.paper,
     fontSize: 8.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.3,
   },
   captionZone: {

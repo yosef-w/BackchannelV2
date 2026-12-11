@@ -3047,7 +3047,7 @@ const styles = StyleSheet.create({
   },
   progressTotal: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
     letterSpacing: -0.1,
   },
@@ -3104,7 +3104,7 @@ const styles = StyleSheet.create({
   roleSwitcherTitle: {
     flexShrink: 1,
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: -0.1,
   },
@@ -3119,7 +3119,7 @@ const styles = StyleSheet.create({
   },
   roleSwitcherBadgeText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
     letterSpacing: 0.2,
   },
@@ -3259,7 +3259,7 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     color: Colors.paper,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     fontSize: 15,
   },
 
@@ -3321,7 +3321,7 @@ const styles = StyleSheet.create({
   },
   sponsorEmptySubtitle: {
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     textAlign: "center",
     lineHeight: 22,
@@ -3344,7 +3344,7 @@ const styles = StyleSheet.create({
   sponsorEmptyPrimaryText: {
     color: Colors.paper,
     fontSize: 15,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.2,
   },
   // Secondary action — outlined, lower visual weight.
@@ -3377,7 +3377,7 @@ const styles = StyleSheet.create({
   livePillText: {
     color: Colors.paper,
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.2,
   },
 
@@ -3399,13 +3399,13 @@ const styles = StyleSheet.create({
   },
   sponsorWaitingJobTitle: {
     fontSize: 16,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: -0.2,
   },
   sponsorWaitingJobCompany: {
     fontSize: 13,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     marginTop: 3,
   },

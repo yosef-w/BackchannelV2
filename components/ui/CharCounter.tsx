@@ -9,7 +9,7 @@
 
 import React from "react";
 import { StyleSheet, type StyleProp, Text, type TextStyle } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface CharCounterProps {
   count: number;
@@ -41,9 +41,9 @@ const styles = StyleSheet.create({
     alignSelf: "flex-end",
     marginTop: 6,
     fontSize: 11,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.faint,
   },
   near: { color: Colors.warning }, // amber — getting close
-  atLimit: { color: Colors.danger, fontWeight: "700" }, // red — stopped accepting
+  atLimit: { color: Colors.danger, fontFamily: Fonts.sansBold }, // red — stopped accepting
 });

@@ -24,7 +24,7 @@ import Animated, { FadeInUp } from "react-native-reanimated";
 import { ExpandableText } from "./ui/ExpandableText";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { hitSlopTo44 } from "@/lib/responsive";
-import { Colors, Type } from "@/constants/theme";
+import { Colors, Fonts, Type } from "@/constants/theme";
 
 interface SponsorPublicProfileViewProps {
   /** Full conversation object passed from MessagesView via onShowPublicProfile */
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
   },
   avatarInitials: {
     fontSize: 40,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   name: {
@@ -340,16 +340,17 @@ const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
     flexShrink: 1,
   },
   locationText: {
     fontSize: 14,
     color: Colors.faint,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   bio: {
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.body,
     textAlign: "center",
@@ -369,7 +370,7 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 13,
     color: Colors.muted,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
 
   // ── Sections ──────────────────────────────────────────────────────────────
@@ -384,7 +385,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 13,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.faint,
     letterSpacing: 1.5,
     textTransform: "uppercase",
@@ -412,12 +413,12 @@ const styles = StyleSheet.create({
   },
   connectedJobTitle: {
     fontSize: 15,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   connectedCompany: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     marginTop: 2,
   },
@@ -437,7 +438,7 @@ const styles = StyleSheet.create({
   },
   statusPillText: {
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   statusPillTextOpen: {
     color: Colors.ink,
@@ -473,7 +474,7 @@ const styles = StyleSheet.create({
   },
   insightQuestion: {
     fontSize: 14,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     flex: 1,
     lineHeight: 20,
@@ -482,7 +483,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.body,
     lineHeight: 22,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     paddingLeft: 36,
   },
   emptyCard: {
@@ -497,7 +498,7 @@ const styles = StyleSheet.create({
   emptyCardText: {
     fontSize: 14,
     color: Colors.faint,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
 
   // ── Companies tag cloud ───────────────────────────────────────────────────
@@ -519,7 +520,7 @@ const styles = StyleSheet.create({
   },
   companyText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
 });

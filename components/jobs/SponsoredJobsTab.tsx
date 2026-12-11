@@ -13,7 +13,7 @@ import { ScreenContainer } from "../ui/ScreenContainer";
 import { JobsEmptyState } from "./JobsEmptyState";
 import { SponsoredJobCard } from "./SponsoredJobCard";
 import { gridItemWidth, useResponsive } from "@/lib/responsive";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 // Horizontal gap between grid cells — vertical rhythm already comes from
 // SponsoredJobCard's own `marginBottom`.
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
   fullWidthItem: { width: "100%" },
   countLine: {
     fontSize: 9.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 2,
     color: Colors.muted,
     marginTop: 20,
@@ -125,6 +125,6 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 14,
     color: Colors.muted,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
 });

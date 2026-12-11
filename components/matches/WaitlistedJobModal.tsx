@@ -21,7 +21,7 @@ import {
 } from "./JobSheetKit";
 import { WaitlistedJob } from "./matchesQueries";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface WaitlistedJobModalProps {
   /** The waitlisted job whose detail is being viewed, or null when closed. */
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.muted,
     lineHeight: 17,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     marginBottom: 8,
     paddingHorizontal: 4,
   },

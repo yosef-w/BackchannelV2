@@ -291,7 +291,7 @@ const holdStyles = StyleSheet.create({
   label: {
     marginTop: 14,
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: "rgba(255,255,255,0.75)",
     letterSpacing: 0.3,
   },
@@ -1180,7 +1180,7 @@ const styles = StyleSheet.create({
   },
   candidateMeta: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     marginBottom: 18,
   },
@@ -1197,14 +1197,14 @@ const styles = StyleSheet.create({
   },
   roleLabel: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 1.2,
     marginBottom: 3,
   },
   // 15px — below the serif's ~18px floor, system font kept.
-  roleTitle: { fontSize: 15, fontWeight: "800", color: Colors.ink },
-  sectionBody: { fontSize: 14, color: Colors.body, lineHeight: 21 },
+  roleTitle: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
+  sectionBody: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.body, lineHeight: 21 },
   entryRow: { paddingVertical: 8 },
   entryDivider: {
     borderTopWidth: 1,
@@ -1212,11 +1212,11 @@ const styles = StyleSheet.create({
   },
   entryTitle: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 2,
   },
-  entryMeta: { fontSize: 13, color: Colors.muted },
+  entryMeta: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.muted },
   skillsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   skillBadge: {
     paddingHorizontal: 11,
@@ -1224,10 +1224,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: 999,
   },
-  skillBadgeText: { fontSize: 11, fontWeight: "700", color: Colors.ink },
+  skillBadgeText: { fontSize: 11, fontFamily: Fonts.sansBold, color: Colors.ink },
   portfolioLink: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     textDecorationLine: "underline",
   },
@@ -1319,14 +1319,14 @@ const styles = StyleSheet.create({
   },
   signRole: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     marginTop: 3,
     textAlign: "center",
   },
   signError: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.danger,
     textAlign: "center",
     marginBottom: 16,
@@ -1335,7 +1335,7 @@ const styles = StyleSheet.create({
   signSubmitting: { alignItems: "center", gap: 12 },
   signSubmittingText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: "rgba(255,255,255,0.75)",
   },
   // ── Receipt ──
@@ -1374,7 +1374,7 @@ const styles = StyleSheet.create({
   receiptNext: {
     fontSize: 13,
     color: Colors.ink,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     textAlign: "center",
     lineHeight: 19,
     paddingHorizontal: 16,
@@ -1384,7 +1384,7 @@ const styles = StyleSheet.create({
   savedHint: {
     fontSize: 13,
     color: Colors.body,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     textAlign: "center",
     marginTop: 4,
   },

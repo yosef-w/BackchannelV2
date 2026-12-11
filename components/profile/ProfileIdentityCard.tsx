@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   },
   subLine: {
     fontSize: 13.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     lineHeight: 19,
     marginTop: 5,

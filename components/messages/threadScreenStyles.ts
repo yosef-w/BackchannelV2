@@ -18,7 +18,7 @@ export const threadScreenStyles = StyleSheet.create({
   },
   startersHeaderText: {
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 1,
   },
@@ -36,7 +36,7 @@ export const threadScreenStyles = StyleSheet.create({
   },
   starterChipText: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
     textAlign: "left",
   },
@@ -51,7 +51,7 @@ export const threadScreenStyles = StyleSheet.create({
   },
   closedNoticeText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
     textAlign: "center",
     lineHeight: 19,
@@ -79,10 +79,11 @@ export const threadScreenStyles = StyleSheet.create({
   },
   referralNudgeTitle: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   referralNudgeSubtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 11,
     color: Colors.muted,
     marginTop: 1,
@@ -113,7 +114,7 @@ export const threadScreenStyles = StyleSheet.create({
     color: Colors.ink,
     letterSpacing: -0.2,
   },
-  headerRole: { fontSize: 12, color: Colors.body, marginTop: 1 },
+  headerRole: { fontFamily: Fonts.sans, fontSize: 12, color: Colors.body, marginTop: 1 },
   // Flat letterpress buttons — paper + hairline, no gray recess.
   headerReferBtn: {
     flexDirection: "row",
@@ -126,7 +127,7 @@ export const threadScreenStyles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
   },
-  headerReferText: { fontSize: 13, fontWeight: "700", color: Colors.ink },
+  headerReferText: { fontSize: 13, fontFamily: Fonts.sansBold, color: Colors.ink },
   headerReferTextDone: { color: Colors.ink },
   messagesScroll: { flex: 1, paddingHorizontal: 20 },
   // Spacing between messages lives on each messageWrapper (via an inline
@@ -152,13 +153,13 @@ export const threadScreenStyles = StyleSheet.create({
   bubbleClusterTopThem: { borderTopLeftRadius: 6 },
   bubbleClusterBottomMe: { borderBottomRightRadius: 6 },
   bubbleClusterBottomThem: { borderBottomLeftRadius: 6 },
-  txtMe: { color: Colors.paper, fontSize: 15, lineHeight: 21 },
-  txtThem: { color: Colors.ink, fontSize: 15, lineHeight: 21 },
+  txtMe: { color: Colors.paper, fontFamily: Fonts.sans, fontSize: 15, lineHeight: 21 },
+  txtThem: { color: Colors.ink, fontFamily: Fonts.sans, fontSize: 15, lineHeight: 21 },
   msgTime: {
     fontSize: 10,
     color: Colors.faint,
     marginTop: 6,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     alignSelf: "flex-end",
   },
   dayHeader: {
@@ -168,7 +169,7 @@ export const threadScreenStyles = StyleSheet.create({
   // Caps eyebrow — the section-label voice.
   dayHeaderText: {
     fontSize: 10.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.2,
     color: Colors.muted,
     textTransform: "uppercase",
@@ -185,6 +186,7 @@ export const threadScreenStyles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
+    fontFamily: Fonts.sans,
     fontSize: 16,
     backgroundColor: Colors.offWhite,
     borderWidth: 1,

@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
   },
   headerCountPillText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
   },
 });

@@ -17,7 +17,7 @@ import {
     View,
 } from "react-native";
 import { CharCounter } from "../ui/CharCounter";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 // ─── Sponsor insight prompts ──────────────────────────────────────────────
 // The four open-ended questions a sponsor answers when sponsoring a job.
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   siWrap: { marginTop: 6, marginBottom: 8, gap: 12 },
   siProgress: {
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.faint,
     letterSpacing: 0.3,
     marginBottom: 2,
@@ -315,21 +315,21 @@ const styles = StyleSheet.create({
   },
   siTitle: {
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: -0.2,
   },
-  siSubtitle: { fontSize: 13, color: Colors.muted, marginTop: 2, lineHeight: 18 },
+  siSubtitle: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.muted, marginTop: 2, lineHeight: 18 },
   siPreview: {
     fontSize: 14,
     color: Colors.body,
     marginTop: 4,
     lineHeight: 20,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   siEditText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginLeft: 8,
   },
@@ -348,6 +348,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.paper,
     borderRadius: 12,
     padding: 14,
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.ink,
     lineHeight: 22,
@@ -356,7 +357,7 @@ const styles = StyleSheet.create({
   },
   siChipHint: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.faint,
     marginTop: 16,
     marginBottom: 2,
@@ -379,7 +380,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   siChipActive: { backgroundColor: Colors.ink, borderColor: Colors.ink },
-  siChipText: { fontSize: 13, fontWeight: "600", color: Colors.body },
+  siChipText: { fontSize: 13, fontFamily: Fonts.sansSemiBold, color: Colors.body },
   siChipTextActive: { color: Colors.paper },
   siDoneBtn: {
     flexDirection: "row",
@@ -391,5 +392,5 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: Colors.ink,
   },
-  siDoneBtnText: { color: Colors.paper, fontSize: 15, fontWeight: "700" },
+  siDoneBtnText: { color: Colors.paper, fontSize: 15, fontFamily: Fonts.sansBold },
 });

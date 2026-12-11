@@ -1878,7 +1878,7 @@ const styles = StyleSheet.create({
   iconBtn: { padding: 8 },
   stepIndicator: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     // #767676 is the minimum gray that passes WCAG AA contrast (4.5:1) on
     // white — #BBB (~2.3:1) failed for text conveying real progress state.
     color: Colors.muted,
@@ -1918,10 +1918,11 @@ const styles = StyleSheet.create({
   // compete with the primary action for visual weight.
   optionCardSelected: { backgroundColor: Colors.body, borderColor: Colors.body },
   optionCardDisabled: { backgroundColor: Colors.offWhite, borderColor: Colors.border },
-  optionText: { fontSize: 17, fontWeight: "500", color: Colors.ink },
+  optionText: { fontSize: 17, fontFamily: Fonts.sansMedium, color: Colors.ink },
   optionTextDisabled: { color: Colors.borderStrong },
   comingSoonNote: {
     marginTop: 12,
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.faint,
     textAlign: "center",
@@ -1936,7 +1937,7 @@ const styles = StyleSheet.create({
     height: 64,
     justifyContent: "center",
   },
-  textInput: { fontSize: 18, color: Colors.ink, fontWeight: "500" },
+  textInput: { fontSize: 18, color: Colors.ink, fontFamily: Fonts.sansMedium },
   fileContainer: {
     borderWidth: 1.5,
     borderStyle: "dashed",
@@ -1959,12 +1960,12 @@ const styles = StyleSheet.create({
   },
   fileTitle: {
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 6,
     textAlign: "center",
   },
-  fileSubtitle: { fontSize: 13, color: Colors.faint, textAlign: "center" },
+  fileSubtitle: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.faint, textAlign: "center" },
   fileConfirmCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -1987,11 +1988,11 @@ const styles = StyleSheet.create({
   fileConfirmInfo: { flex: 1, gap: 4 },
   fileConfirmName: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     lineHeight: 20,
   },
-  fileConfirmMeta: { fontSize: 13, color: Colors.muted, fontWeight: "500" },
+  fileConfirmMeta: { fontSize: 13, color: Colors.muted, fontFamily: Fonts.sansMedium },
   fileRemoveBtn: {
     width: 32,
     height: 32,
@@ -2016,10 +2017,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  fileReadyText: { flex: 1, fontSize: 13, fontWeight: "600", color: Colors.ink },
+  fileReadyText: { flex: 1, fontSize: 13, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
   fileChangeLink: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
     textDecorationLine: "underline",
   },
@@ -2038,7 +2039,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     color: Colors.ink,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     // The wrap owns the height — zero the input's own padding and pin
     // vertical centering (see AndroidInputFix's doc comment).
     paddingVertical: 0,
@@ -2057,15 +2058,16 @@ const styles = StyleSheet.create({
   // Softer than the CTA buttons' pure black — a selection shouldn't
   // compete with the primary action for visual weight.
   skillItemSelected: { backgroundColor: Colors.body },
-  skillText: { fontSize: 14, fontWeight: "600", color: Colors.ink },
+  skillText: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
   selectionCount: {
     marginTop: 24,
     fontSize: 14,
     color: Colors.faint,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     textAlign: "center",
   },
   insightsSubtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 16,
     color: Colors.body,
     marginBottom: 32,
@@ -2082,9 +2084,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   nextButtonDisabled: { opacity: 0.3 },
-  nextButtonText: { color: Colors.paper, fontSize: 18, fontWeight: "700" },
+  nextButtonText: { color: Colors.paper, fontSize: 18, fontFamily: Fonts.sansBold },
   textWhite: { color: Colors.paper },
-  textBold: { fontWeight: "700" },
+  textBold: { fontFamily: Fonts.sansBold },
   successContainer: {
     flex: 1,
     alignItems: "center",
@@ -2140,12 +2142,12 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   photoImage: { width: "100%", height: "100%" },
-  photoInitials: { fontSize: 52, fontWeight: "800", color: Colors.muted },
+  photoInitials: { fontSize: 52, fontFamily: Fonts.sansBold, color: Colors.muted },
   photoBtnRow: { flexDirection: "row", gap: 8, marginTop: 20 },
   photoPickBtn: { paddingVertical: 8, paddingHorizontal: 16 },
-  photoPickText: { fontSize: 16, fontWeight: "700", color: Colors.ink },
+  photoPickText: { fontSize: 16, fontFamily: Fonts.sansBold, color: Colors.ink },
   photoSkipBtn: { marginTop: 4, paddingVertical: 8, paddingHorizontal: 16 },
-  photoSkipText: { fontSize: 14, fontWeight: "600", color: Colors.faint },
+  photoSkipText: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.faint },
   photoGuide: { marginTop: 28, alignSelf: "stretch" },
   photoPreview: { marginTop: 28 },
   inputContainer: { paddingTop: 8 },

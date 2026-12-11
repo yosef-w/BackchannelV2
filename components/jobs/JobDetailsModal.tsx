@@ -289,7 +289,7 @@ export function JobDetailsModal({
                           <Text
                             style={{
                               fontSize: 16,
-                              fontWeight: "800",
+                              fontFamily: Fonts.sansBold,
                               color: Colors.paper,
                             }}
                           >
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   },
   jobModalHeroCompany: {
     fontSize: 13.5,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.body,
     lineHeight: 19,
     marginTop: 5,
@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
   },
   jobModalCompLabel: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 1,
     marginBottom: 2,
@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
   // Caps section labels — the ledger-key voice (12px accessibility floor).
   detailSectionTitle: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.2,
     textTransform: "uppercase",
     color: Colors.muted,
@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
   },
   roleDetailChipText: {
     fontSize: 12.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
   // Flat body text — the recessed card retires.
@@ -471,7 +471,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.body,
     lineHeight: 21,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   benefitRow: {
     flexDirection: "row",
@@ -479,17 +479,17 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 10,
   },
-  benefitText: { fontSize: 14, color: Colors.body, fontWeight: "500" },
+  benefitText: { fontSize: 14, color: Colors.body, fontFamily: Fonts.sansMedium },
   jobSection: { marginBottom: 24 },
   jobSectionTitle: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     textTransform: "uppercase",
     marginBottom: 10,
     letterSpacing: 1.2,
   },
-  jobSectionText: { fontSize: 14, color: Colors.body, lineHeight: 22 },
+  jobSectionText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.body, lineHeight: 22 },
   // Flat section between hairlines (was a recessed card).
   sponsorInfoCard: {
     borderTopWidth: 1,
@@ -505,18 +505,18 @@ const styles = StyleSheet.create({
   },
   sponsorCardTitle: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 1.2,
     textTransform: "uppercase",
   },
   sponsorCardContent: { flexDirection: "row", alignItems: "center", gap: 12 },
   sponsorCardAvatar: { width: 40, height: 40, borderRadius: 12 },
-  sponsorCardName: { fontSize: 14, fontWeight: "800", color: Colors.ink },
+  sponsorCardName: { fontSize: 14, fontFamily: Fonts.sansBold, color: Colors.ink },
   sponsorCardRole: {
     fontSize: 12,
     color: Colors.body,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     marginTop: 2,
   },
   canReferBadge: {
@@ -546,7 +546,7 @@ const styles = StyleSheet.create({
   unsponsorBtnText: {
     color: Colors.ink,
     fontSize: 16,
-    fontWeight: "800" as const,
+    fontFamily: Fonts.sansBold,
   },
   unsponsorActiveBtn: {
     flexDirection: "row",
@@ -561,7 +561,7 @@ const styles = StyleSheet.create({
   unsponsorActiveBtnText: {
     color: Colors.paper,
     fontSize: 15,
-    fontWeight: "700" as const,
+    fontFamily: Fonts.sansBold,
   },
   applyBtnLarge: {
     backgroundColor: Colors.ink,
@@ -572,5 +572,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  applyBtnLargeText: { color: Colors.paper, fontSize: 16, fontWeight: "800" },
+  applyBtnLargeText: { color: Colors.paper, fontSize: 16, fontFamily: Fonts.sansBold },
 });

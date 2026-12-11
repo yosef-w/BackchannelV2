@@ -210,12 +210,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   publishBtnDisabled: { opacity: 0.6 },
-  publishBtnText: { color: Colors.paper, fontSize: 15.5, fontWeight: "700" },
+  publishBtnText: { color: Colors.paper, fontSize: 15.5, fontFamily: Fonts.sansBold },
   skipBtn: { paddingVertical: 14, alignItems: "center" },
   // Quiet link — the house secondary voice (no underline).
   skipBtnText: {
     fontSize: 13.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
 });

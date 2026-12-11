@@ -16,7 +16,7 @@ import {
   type TextStyle,
   TouchableOpacity,
 } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 interface ExpandableTextProps {
   children: string;
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   toggle: {
     marginTop: 4,
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
 });

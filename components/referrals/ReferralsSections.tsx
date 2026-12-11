@@ -406,6 +406,7 @@ function EmptyState({
 const styles = StyleSheet.create({
   loading: { paddingVertical: 48, alignItems: "center" },
   partialError: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     color: Colors.muted,
     marginBottom: 16,
@@ -413,7 +414,7 @@ const styles = StyleSheet.create({
   section: { marginBottom: 28 },
   sectionTitle: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     textTransform: "uppercase",
@@ -422,6 +423,7 @@ const styles = StyleSheet.create({
   // The one group that's about you — it gets the ink.
   sectionTitleInk: { color: Colors.ink },
   sectionNote: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     color: Colors.muted,
     lineHeight: 16,
@@ -472,12 +474,12 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 3,
   },
-  title: { fontSize: 15, fontWeight: "700", color: Colors.ink, flexShrink: 1 },
+  title: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink, flexShrink: 1 },
   titleMuted: { color: Colors.muted },
-  time: { fontSize: 10, fontWeight: "800", color: Colors.muted },
+  time: { fontSize: 10, fontFamily: Fonts.sansBold, color: Colors.muted },
   context: {
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.8,
     textTransform: "uppercase",
     color: Colors.body,
@@ -485,7 +487,7 @@ const styles = StyleSheet.create({
   },
   reason: {
     fontSize: 13.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
     marginTop: 2,
   },
@@ -507,7 +509,7 @@ const styles = StyleSheet.create({
   ctaText: {
     color: Colors.paper,
     fontSize: 10.5,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 0.6,
     textTransform: "uppercase",
   },
@@ -522,7 +524,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   inlineToggle: { paddingVertical: 12, alignItems: "center" },
-  inlineToggleText: { fontSize: 13, fontWeight: "700", color: Colors.ink },
+  inlineToggleText: { fontSize: 13, fontFamily: Fonts.sansBold, color: Colors.ink },
   loadMore: { alignItems: "center", marginVertical: 8 },
   empty: { alignItems: "center", paddingVertical: 56, paddingHorizontal: 32 },
   emptyIcon: {
@@ -537,12 +539,13 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 17,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 6,
     textAlign: "center",
   },
   emptyBody: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     textAlign: "center",
@@ -557,5 +560,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  emptyCtaText: { color: Colors.paper, fontSize: 14, fontWeight: "700" },
+  emptyCtaText: { color: Colors.paper, fontSize: 14, fontFamily: Fonts.sansBold },
 });

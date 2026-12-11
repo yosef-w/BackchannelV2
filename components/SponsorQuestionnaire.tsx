@@ -14,7 +14,7 @@ import {
 } from "@/lib/api";
 import { isValidEmail } from "@/lib/validation";
 import { BroadcastMoment } from "@/components/cinema/BroadcastMoment";
-import { Colors, Type } from "@/constants/theme";
+import { Colors, Fonts, Type } from "@/constants/theme";
 import type { BrowseJobResponse } from "@/types/jobs";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
@@ -1217,7 +1217,7 @@ const styles = StyleSheet.create({
   iconBtn: { padding: 8 },
   stepIndicator: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     // #767676 is the minimum gray that passes WCAG AA contrast (4.5:1) on
     // white — #BBB (~2.3:1) failed for text conveying real progress state.
     color: Colors.muted,
@@ -1246,7 +1246,7 @@ const styles = StyleSheet.create({
   // Softer than the CTA buttons' pure black — a selection shouldn't
   // compete with the primary action for visual weight.
   optionCardSelected: { backgroundColor: Colors.body, borderColor: Colors.body },
-  optionText: { fontSize: 17, fontWeight: "500", color: Colors.ink },
+  optionText: { fontSize: 17, fontFamily: Fonts.sansMedium, color: Colors.ink },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
@@ -1257,11 +1257,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     height: 64,
   },
-  textInput: { flex: 1, fontSize: 18, color: Colors.ink, fontWeight: "500" },
+  textInput: { flex: 1, fontSize: 18, color: Colors.ink, fontFamily: Fonts.sansMedium },
   companyHelper: {
     fontSize: 13,
     color: Colors.muted,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     lineHeight: 18,
     marginTop: 12,
     paddingHorizontal: 4,
@@ -1278,7 +1278,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   nextButtonDisabled: { opacity: 0.3 },
-  nextButtonText: { color: Colors.paper, fontSize: 18, fontWeight: "700" },
+  nextButtonText: { color: Colors.paper, fontSize: 18, fontFamily: Fonts.sansBold },
   textWhite: { color: Colors.paper },
   // Full-bleed container for BroadcastMoment (which manages its own
   // centering) — no alignItems here or the stage would shrink-wrap.
@@ -1302,12 +1302,12 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   photoImage: { width: "100%", height: "100%" },
-  photoInitials: { fontSize: 52, fontWeight: "800", color: Colors.muted },
+  photoInitials: { fontSize: 52, fontFamily: Fonts.sansBold, color: Colors.muted },
   photoBtnRow: { flexDirection: "row", gap: 8, marginTop: 20 },
   photoPickBtn: { paddingVertical: 8, paddingHorizontal: 16 },
-  photoPickText: { fontSize: 16, fontWeight: "700", color: Colors.ink },
+  photoPickText: { fontSize: 16, fontFamily: Fonts.sansBold, color: Colors.ink },
   photoSkipBtn: { marginTop: 4, paddingVertical: 8, paddingHorizontal: 16 },
-  photoSkipText: { fontSize: 14, fontWeight: "600", color: Colors.faint },
+  photoSkipText: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.faint },
   bioWrapper: {
     backgroundColor: Colors.offWhite,
     borderRadius: 16,
@@ -1319,7 +1319,7 @@ const styles = StyleSheet.create({
   bioInput: {
     fontSize: 18,
     color: Colors.ink,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     minHeight: 120,
     textAlignVertical: "top",
   },
@@ -1343,6 +1343,7 @@ const styles = StyleSheet.create({
     color: Colors.ink,
   },
   rolePickerSub: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     lineHeight: 20,
@@ -1365,10 +1366,11 @@ const styles = StyleSheet.create({
   },
   rolePickerRowTitle: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   rolePickerRowSub: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.muted,
     marginTop: 2,
@@ -1388,7 +1390,7 @@ const styles = StyleSheet.create({
   },
   rolePickerSkipText: {
     fontSize: 15,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
   // Matches the pill shape (radius = height/2) every other CTA in the
@@ -1403,7 +1405,7 @@ const styles = StyleSheet.create({
   },
   rolePickerBackText: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   rolePickerSponsorBtn: {
@@ -1416,12 +1418,12 @@ const styles = StyleSheet.create({
   },
   rolePickerSponsorText: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.paper,
   },
   rolePickerQuestionLabel: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 10,
   },
@@ -1442,7 +1444,7 @@ const styles = StyleSheet.create({
   },
   rolePickerChoiceText: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   rolePickerChoiceTextSelected: {
@@ -1455,6 +1457,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 12,
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.ink,
     minHeight: 90,

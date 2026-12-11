@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     alignSelf: "flex-start",
     fontSize: 10,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 2.2,
     color: Colors.muted,
     marginBottom: 10,
@@ -276,11 +276,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.muted,
   },
-  linkDot: { color: Colors.faint, fontSize: 12 },
+  linkDot: { color: Colors.faint, fontFamily: Fonts.sans, fontSize: 12 },
   later: {
     marginTop: 16,
     fontSize: 13.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
 });

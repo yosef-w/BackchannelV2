@@ -3,7 +3,7 @@ import React from "react";
 import { ActivityIndicator, StyleSheet, Text } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import type { SaveStatus } from "./useAutosaveStatus";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 /**
  * Header-slot indicator for the EditorScreen shell — renders nothing at
@@ -49,5 +49,5 @@ export function SaveStatusPill({ status }: { status: SaveStatus }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 5 },
-  label: { fontSize: 12, fontWeight: "700" },
+  label: { fontSize: 12, fontFamily: Fonts.sansBold },
 });

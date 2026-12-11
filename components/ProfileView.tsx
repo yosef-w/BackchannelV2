@@ -1097,7 +1097,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -1129,7 +1129,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -1161,7 +1161,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -1281,7 +1281,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -1316,7 +1316,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -1771,7 +1771,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -1806,7 +1806,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -1841,7 +1841,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -2011,7 +2011,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -2057,7 +2057,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -2092,7 +2092,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     style={{
                       color: Colors.danger,
                       fontSize: 11,
-                      fontWeight: "700",
+                      fontFamily: Fonts.sansBold,
                     }}
                   >
                     *REQUIRED
@@ -2865,7 +2865,7 @@ const styles = StyleSheet.create({
   },
   segText: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1,
     color: Colors.muted,
   },
@@ -2888,7 +2888,7 @@ const styles = StyleSheet.create({
   },
   blackBtnText: {
     color: Colors.paper,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     fontSize: 14,
   },
   entryCard: {
@@ -2912,12 +2912,12 @@ const styles = StyleSheet.create({
   },
   entryCardMainText: {
     fontSize: 16,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   entryCardSubText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
   entryCardActions: {
@@ -2935,7 +2935,7 @@ const styles = StyleSheet.create({
   },
   entryFieldLabel: {
     fontSize: 11,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.body,
     letterSpacing: 0.5,
     textTransform: "uppercase",
@@ -2945,6 +2945,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.paper,
     padding: 12,
     borderRadius: 10,
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.ink,
     borderWidth: 1,
@@ -2958,7 +2959,7 @@ const styles = StyleSheet.create({
   },
   checkboxLabel: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   resumeSection: {
@@ -2966,7 +2967,7 @@ const styles = StyleSheet.create({
   },
   resumeSectionLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     textTransform: "uppercase",
@@ -2993,9 +2994,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   docInfo: { flex: 1, gap: 3 },
-  docTitle: { fontSize: 16, fontWeight: "700", color: Colors.ink },
-  docMeta: { fontSize: 13, color: Colors.muted, fontWeight: "500" },
+  docTitle: { fontSize: 16, fontFamily: Fonts.sansBold, color: Colors.ink },
+  docMeta: { fontSize: 13, color: Colors.muted, fontFamily: Fonts.sansMedium },
   docCaption: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.body,
     lineHeight: 18,
@@ -3016,7 +3018,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
   },
-  docReplaceText: { fontSize: 14, fontWeight: "700", color: Colors.ink },
+  docReplaceText: { fontSize: 14, fontFamily: Fonts.sansBold, color: Colors.ink },
   dropzone: {
     borderWidth: 1.5,
     borderStyle: "dashed",
@@ -3037,8 +3039,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 14,
   },
-  dropzoneTitle: { fontSize: 16, fontWeight: "700", color: Colors.ink },
-  dropzoneSub: { fontSize: 13, color: Colors.muted, marginTop: 6 },
+  dropzoneTitle: { fontSize: 16, fontFamily: Fonts.sansBold, color: Colors.ink },
+  dropzoneSub: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.muted, marginTop: 6 },
   resumeProgressCard: {
     flexDirection: "column",
     gap: 12,
@@ -3059,17 +3061,17 @@ const styles = StyleSheet.create({
   },
   resumeProgressTitle: {
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   resumeProgressSub: {
     fontSize: 12,
     color: Colors.muted,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   resumeElapsedText: {
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.faint,
     minWidth: 28,
     textAlign: "right",
@@ -3088,7 +3090,7 @@ const styles = StyleSheet.create({
   },
   resumeCancelText: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
   resumeSuccessCard: {
@@ -3106,13 +3108,13 @@ const styles = StyleSheet.create({
   },
   resumeSuccessTitle: {
     fontSize: 15,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   resumeSuccessSubtitle: {
     fontSize: 13,
     color: Colors.body,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   resumeUpdatedFields: {
     flexDirection: "row",
@@ -3129,7 +3131,7 @@ const styles = StyleSheet.create({
   },
   resumeFieldPillText: {
     fontSize: 11,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   resumeUploadAgainBtn: {
@@ -3142,7 +3144,7 @@ const styles = StyleSheet.create({
   resumeUploadAgainText: {
     fontSize: 13,
     color: Colors.body,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   resumeErrorCard: {
     flexDirection: "row",
@@ -3156,14 +3158,14 @@ const styles = StyleSheet.create({
   },
   resumeErrorTitle: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     marginBottom: 2,
   },
   resumeErrorSub: {
     fontSize: 12,
     color: Colors.body,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   resumeRetryBtn: {
     backgroundColor: Colors.ink,
@@ -3174,6 +3176,6 @@ const styles = StyleSheet.create({
   resumeRetryText: {
     color: Colors.paper,
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
 });
