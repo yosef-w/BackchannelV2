@@ -19,7 +19,6 @@ import {
   type ReferralRow,
 } from "./referralRows";
 import {
-  momentum,
   orderQueue,
   type CheckInChip,
   type UpNextAction,
@@ -194,8 +193,6 @@ export function ReferralsSections({
         </Text>
       )}
 
-      <MomentumStrip role={role} rows={rows} />
-
       {front && onUpNextAction && onQuickCheckIn ? (
         <UpNextCard
           key={front.key}
@@ -299,29 +296,6 @@ const rowHasReferral = (row: ReferralRow) =>
   row.source.kind === "referral" ||
   ((row.source.kind === "thread" || row.source.kind === "match") &&
     !!row.source.referral);
-
-function MomentumStrip({ role, rows }: { role: ReferralRole; rows: ReferralRow[] }) {
-  const stats = momentum(rows, role);
-  return (
-    <View
-      style={styles.momentum}
-      accessible
-      accessibilityLabel={stats.map((s) => `${s.label}: ${s.value}`).join(", ")}
-    >
-      {stats.map((s, i) => (
-        <React.Fragment key={s.label}>
-          {i > 0 && <View style={styles.momentumRule} />}
-          <View style={styles.momentumCell}>
-            <Text style={[styles.momentumValue, s.value === 0 && styles.momentumZero]}>
-              {s.value}
-            </Text>
-            <Text style={styles.momentumLabel}>{s.label}</Text>
-          </View>
-        </React.Fragment>
-      ))}
-    </View>
-  );
-}
 
 function CaughtUp({ role, onAction }: { role: ReferralRole; onAction: () => void }) {
   return (
@@ -572,29 +546,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.muted,
     marginBottom: 16,
-  },
-  momentum: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: GROUP_FILL,
-    borderRadius: 20,
-    paddingVertical: 14,
-    marginBottom: 16,
-  },
-  momentumCell: { flex: 1, alignItems: "center" },
-  momentumRule: { width: 1, alignSelf: "stretch", backgroundColor: Glass.hairline },
-  momentumValue: {
-    fontFamily: Fonts.serif,
-    fontSize: 26,
-    lineHeight: 30,
-    color: Colors.ink,
-  },
-  momentumZero: { color: Colors.faint },
-  momentumLabel: {
-    fontFamily: Fonts.sansMedium,
-    fontSize: 12,
-    color: Colors.muted,
-    marginTop: 2,
   },
   section: { marginBottom: 24 },
   // The Eyebrow voice (home/sponsor/Eyebrow) — the app's one section label.

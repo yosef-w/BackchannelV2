@@ -238,6 +238,7 @@ export function HomeView({
   const workEmailVerified = useUserProfileStore(
     (state) => state.workEmailVerified,
   );
+  const profileSyncedAt = useUserProfileStore((state) => state.lastSyncedAt);
 
   const showToast = useToastStore((state) => state.showToast);
   const profileStoreUserId = useUserProfileStore((state) => state.userId);
@@ -821,7 +822,9 @@ export function HomeView({
             text: `Finish your card to send interest · ${profileCompletion.missingFields.length} left`,
             onPress: () => setShowProfileCompletionModal(true),
           }
-        : userType === "sponsor" && !workEmailVerified
+        : // Only once the server profile is in — workEmailVerified starts
+          // false until then, which flashed this at verified sponsors.
+          userType === "sponsor" && profileSyncedAt && !workEmailVerified
           ? {
               text: "Verify your work email to connect",
               onPress: () => setShowEmailVerificationModal(true),

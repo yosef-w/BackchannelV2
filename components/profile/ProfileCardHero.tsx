@@ -1,10 +1,12 @@
 // ProfileCardHero — the top of the Profile tab: your card as the other side
 // sees it, and the editor for it. Tap the part you want to change (photo,
 // name and title, location, bio, tags); anything missing is a dashed
-// outline that says what to add. One progress bar underneath is the tab's
-// only measure of "how finished am I".
+// outline that says what to add. Until it's finished, one progress bar
+// underneath is the tab's only measure of "how finished am I"; once it's
+// finished the bar goes and the card closes on a quiet "ready" line
+// (2026-12-11) — a full bar on a finished card was just noise.
 
-import { Camera, Plus } from "@/components/ui/icons";
+import { Camera, Check, Plus } from "@/components/ui/icons";
 import React from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Colors, Fonts, Glass } from "@/constants/theme";
@@ -176,30 +178,29 @@ export function ProfileCardHero({
         </TouchableOpacity>
       )}
 
-      <View
-        style={styles.bar}
-        accessible
-        accessibilityRole="progressbar"
-        accessibilityLabel={
-          complete
-            ? "Profile complete"
-            : `${progress.done} of ${progress.total} done`
-        }
-      >
-        {Array.from({ length: progress.total }, (_, i) => (
-          <View
-            key={i}
-            style={[
-              styles.seg,
-              i < progress.done && (complete ? styles.segDone : styles.segOn),
-            ]}
-          />
-        ))}
-      </View>
-      <View style={styles.barRow}>
-        <Text style={[styles.barText, complete && styles.barTextDone]}>
-          {complete ? "Complete" : `${progress.done} of ${progress.total} done`}
-        </Text>
+      {complete ? null : (
+        <View
+          style={styles.bar}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={`${progress.done} of ${progress.total} done`}
+        >
+          {Array.from({ length: progress.total }, (_, i) => (
+            <View key={i} style={[styles.seg, i < progress.done && styles.segOn]} />
+          ))}
+        </View>
+      )}
+      <View style={[styles.barRow, complete && styles.readyRow]}>
+        {complete ? (
+          <View style={styles.ready} accessible accessibilityLabel={`Complete. ${Audience} see this card.`}>
+            <View style={styles.readySeal}>
+              <Check size={11} color={Colors.paper} strokeWidth={3} />
+            </View>
+            <Text style={styles.readyText}>{Audience} see this card</Text>
+          </View>
+        ) : (
+          <Text style={styles.barText}>{`${progress.done} of ${progress.total} done`}</Text>
+        )}
         <PressableScale
           onPress={onPreview}
           hitSlop={hitSlopTo44(100, 24)}
@@ -323,7 +324,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: "row", gap: 4, marginTop: 16 },
   seg: { flex: 1, height: 5, borderRadius: 3, backgroundColor: Colors.border },
   segOn: { backgroundColor: Colors.ink },
-  segDone: { backgroundColor: Colors.go },
   barRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -331,7 +331,23 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   barText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.ink },
-  barTextDone: { color: Colors.go },
+  // Finished: a hairline closes the card instead of the bar.
+  readyRow: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Glass.hairline,
+  },
+  ready: { flexDirection: "row", alignItems: "center", gap: 8 },
+  readySeal: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.go,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  readyText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.ink },
   previewLink: {
     fontFamily: Fonts.sansSemiBold,
     fontSize: 13,

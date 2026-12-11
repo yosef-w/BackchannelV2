@@ -257,32 +257,3 @@ export function orderQueue(
   return queue;
 }
 
-export interface MomentumStat {
-  label: string;
-  value: number;
-}
-
-/** The three numbers at the top of the tab, from one side. */
-export function momentum(rows: ReferralRow[], role: ReferralRole): MomentumStat[] {
-  const yourMove = rows.filter((r) => r.group === "action").length;
-  if (role === "applicant") {
-    const live = rows.filter((r) => r.group !== "closed" && r.group !== "waiting");
-    return [
-      { label: "Your move", value: yourMove },
-      { label: "In motion", value: rows.filter((r) => r.group === "progress").length },
-      {
-        label: "Interviewing",
-        value: live.filter((r) => r.stage && r.stage.step >= 2).length,
-      },
-    ];
-  }
-  return [
-    { label: "Your move", value: yourMove },
-    {
-      label: "Referred",
-      value: rows.filter((r) => r.stage && r.stage.step >= 1 && r.stage.label !== "Withdrawn")
-        .length,
-    },
-    { label: "Hired", value: rows.filter((r) => r.stage?.label === "Hired").length },
-  ];
-}

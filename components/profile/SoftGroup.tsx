@@ -13,16 +13,20 @@ import { PressableScale } from "../ui/PressableScale";
 export function SoftGroup({
   title,
   note,
+  flush = false,
   children,
 }: {
   title?: string;
+  /** Drop the section's top margin — for a group placed straight under a
+   * heading the caller renders itself (Profile's Account). */
+  flush?: boolean;
   note?: string;
   children: React.ReactNode;
 }) {
   const rows = React.Children.toArray(children).filter(Boolean);
   if (!rows.length) return null;
   return (
-    <View style={styles.section}>
+    <View style={flush ? undefined : styles.section}>
       {!!title && (
         <Text style={styles.title} accessibilityRole="header">
           {title}

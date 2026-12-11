@@ -155,14 +155,15 @@ function allText(json: ReturnType<ReturnType<typeof render>["toJSON"]>): string 
 }
 
 describe("SponsorApplicantCard", () => {
-  it("hero: role chip, strong-match tag with the reason, identity and sections", () => {
+  it("hero: role chip, strong-match tag, the count once in the strip, identity and sections", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={ROLE} fit={FIT} layout="hero" />);
-    expect(r.getByText("Strong match · 3 of 4 for your role")).toBeTruthy();
+    expect(r.getByText("Strong match")).toBeTruthy();
     // The role rides on the photo as a chip (RoleChip), still a button.
     expect(r.getByLabelText(/^Asked for your referral on, /)).toBeTruthy();
     // The "For your role" strip joined under the photo.
     expect(r.getByText("FOR YOUR ROLE")).toBeTruthy();
     expect(r.getByText("Fits 3 of 4 · level is a step up")).toBeTruthy();
+    expect(r.queryByText(/3 of 4 for your role/)).toBeNull();
     expect(r.getByText("Asked for your referral 2d ago")).toBeTruthy();
     expect(r.getByText("Amy Smith")).toBeTruthy();
     // Section eyebrow + the stat grid's label on the photo card.
@@ -210,7 +211,7 @@ describe("SponsorApplicantCard", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={null} fit={FIT} layout="fit" />);
     expect(r.queryByText("YOUR ROLE", { includeHiddenElements: true })).toBeNull();
     expect(r.queryByText("FOR YOUR ROLE")).toBeNull();
-    expect(r.getByText("Strong match · 3 of 4 for your role")).toBeTruthy();
+    expect(r.getByText("Strong match")).toBeTruthy();
   });
 
   it.each(["hero", "connector", "fit"] as const)(
