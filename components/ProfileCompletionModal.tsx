@@ -19,6 +19,9 @@ interface ProfileCompletionModalProps {
   onGoToProfile: () => void;
   onTesterMode: () => void;
   profileCompletion: ProfileCompletenessResult;
+  /** Who the held interest is for (Home's gates that remember): "Finish
+   * your card, then Daniel sees it." Null → the generic copy. */
+  heldFor?: string | null;
 }
 
 export function ProfileCompletionModal({
@@ -27,6 +30,7 @@ export function ProfileCompletionModal({
   onGoToProfile,
   onTesterMode,
   profileCompletion,
+  heldFor = null,
 }: ProfileCompletionModalProps) {
   if (!profileCompletion) return null;
   
@@ -51,13 +55,25 @@ export function ProfileCompletionModal({
           style={styles.modalContent}
         >
         <ScreenContainer variant="sheet">
-        <Text style={styles.eyebrow}>BEFORE YOU DECIDE</Text>
+        <Text style={styles.eyebrow}>
+          {heldFor ? "YOUR INTEREST IS SAVED" : "BEFORE YOU DECIDE"}
+        </Text>
         <Text style={styles.title}>
-          Finish your <Text style={styles.titleEm}>profile.</Text>
+          {heldFor ? (
+            <>
+              Finish your card,{" "}
+              <Text style={styles.titleEm}>then {heldFor} sees it.</Text>
+            </>
+          ) : (
+            <>
+              Finish your <Text style={styles.titleEm}>card first.</Text>
+            </>
+          )}
         </Text>
         <Text style={styles.subtitle}>
-          Your profile is {profileCompletion.percentage}% complete. Add the missing
-          information to unlock autofill for job applications.
+          {heldFor
+            ? `Sponsors only see finished cards. We'll send your interest the moment yours is done. You don't need to find this role again.`
+            : `Sponsors only see finished cards. Anything you choose before then is saved and sent the moment yours is done.`}
         </Text>
 
         <View style={styles.missingFieldsContainer}>
@@ -80,7 +96,7 @@ export function ProfileCompletionModal({
           onPress={onGoToProfile}
           activeOpacity={0.8}
         >
-          <Text style={styles.primaryButtonText}>Complete Profile</Text>
+          <Text style={styles.primaryButtonText}>Finish my card</Text>
           <ChevronRight color={Colors.paper} size={20} />
         </TouchableOpacity>
 
@@ -89,7 +105,7 @@ export function ProfileCompletionModal({
           onPress={onClose}
           activeOpacity={0.8}
         >
-          <Text style={styles.secondaryButtonText}>Maybe Later</Text>
+          <Text style={styles.secondaryButtonText}>Not now</Text>
         </TouchableOpacity>
 
         {/* Dev-only bypass for internal testing — never shown in a production

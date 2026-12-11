@@ -73,10 +73,13 @@ describe("buildJobFacts", () => {
     });
     expect(f.ledger).toEqual([
       { label: "Salary", value: "$145–170k" },
-      { label: "Your fit", value: "2 of 3 skills" },
       { label: "Where", value: "Hybrid · Austin" },
       { label: "Level", value: "Senior" },
+      { label: "Type", value: "Full-time" },
     ]);
+    // Where you stand is the hero's tag, not a ledger cell.
+    expect(f.fitLine).toBe("You have 2 of 3 skills they want");
+    expect(f.fitStrong).toBe(false);
     expect(f.skillsMatched).toHaveLength(2);
     expect(f.skillsOther).toEqual(["Healthcare"]);
     expect(f.brief).toBe("Lead design for the scheduling app. You work with two PMs.");
@@ -102,11 +105,13 @@ describe("buildJobFacts", () => {
       ["Figma"],
     );
     expect(f.ledger).toEqual([]);
+    expect(f.fitLine).toBeNull();
   });
 
   it("falls back to the relevance score when no skills overlap", () => {
     const f = buildJobFacts(job({ relevanceScore: 0.82 }), null, []);
-    expect(f.ledger).toContainEqual({ label: "Your fit", value: "82% match" });
+    expect(f.fitLine).toBe("82% match for you");
+    expect(f.fitStrong).toBe(true);
   });
 
   it("promotes the first sponsor answer and keeps the rest", () => {

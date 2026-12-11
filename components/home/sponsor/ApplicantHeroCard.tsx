@@ -20,14 +20,14 @@
 // Gradient is react-native-svg (expo-linear-gradient isn't in the binary,
 // and a native dep would block OTA — runtimeVersion is fingerprint-based).
 
-import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { Check, Flag } from "@/components/ui/icons";
+import { Flag } from "@/components/ui/icons";
 import { Colors, Fonts } from "@/constants/theme";
-import { FontScale, hitSlopTo44 } from "@/lib/responsive";
+import { hitSlopTo44 } from "@/lib/responsive";
+import { CARD_RADIUS, FrostedLedger, GlassTag } from "../shared/CardParts";
 import { joinFacts } from "../dossierFacts";
 import type { ApplicantFacts, RoleContext, StatCell } from "./model";
 import { RoleChip } from "./RoleChip";
@@ -44,14 +44,19 @@ interface ApplicantHeroCardProps {
    * the floating pills (stageLayout.heroPhotoHeight). A minHeight, so large
    * Dynamic Type grows the card instead of clipping the overlay. */
   height?: number;
-  /** Sits under a RoleContextRow: square top, rounded bottom. */
+  /** Where this person stands for the role, as the glass tag ("Strong
+   * match · 4 of 5 for your role"). Omitted → "Strong match" when strength
+   * is strong, otherwise no tag. */
+  tagText?: string | null;
+  tagTone?: "go" | "amber";
+  /** A ConnectionStrip is joined under it: rounded top, square bottom. */
   joined?: boolean;
   /** Report affordance on the photo's top-right corner (scrim flag). */
   onReport?: () => void;
   /** The role this card is for, as a glass chip on the photo's top-left
    * (RoleChip). Omitted → no chip. */
   role?: RoleContext | null;
-  /** "Interested" / "Suggested" — the chip's lead word. */
+  /** "Asked for" / "Suggested for" — the chip's lead words. */
   roleLabel?: string;
   onOpenRoleSwitcher?: () => void;
 }
@@ -60,11 +65,13 @@ export function ApplicantHeroCard({
   facts,
   strength,
   stats,
+  tagText,
+  tagTone,
   height = HERO_MIN,
   joined = false,
   onReport,
   role = null,
-  roleLabel = "Suggested",
+  roleLabel = "Suggested for",
   onOpenRoleSwitcher,
 }: ApplicantHeroCardProps) {
   const { fontScale } = useWindowDimensions();
@@ -85,14 +92,15 @@ export function ApplicantHeroCard({
   });
   const subline = joinFacts([facts.currentTitle, facts.currentCompany, facts.location]);
 
-  const cells = (stats ?? []).slice(0, 4);
-  const rows: StatCell[][] = [];
-  for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2));
+  const cells: StatCell[] = (stats ?? []).slice(0, 4);
+  const tag =
+    tagText !== undefined ? tagText : strength === "strong" ? "Strong match" : null;
+  const tone = tagTone ?? (strength === "strong" ? "go" : "amber");
 
   const a11y = [
     facts.name,
     subline,
-    strength === "strong" ? "Strong match" : null,
+    tag,
     ...cells.map((c) => `${c.label}: ${c.value}`),
   ]
     .filter(Boolean)
@@ -177,45 +185,15 @@ export function ApplicantHeroCard({
       ) : null}
 
       <View style={styles.bottom}>
-        {/* Strong match rides with the name as a glass tag — it used to be
-            a white sticker in the photo's corner, the loudest thing on the
-            card. Same frosted recipe as the stat grid below it. */}
-        {strength === "strong" ? (
-          <View style={styles.tag}>
-            <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
-            <View style={[StyleSheet.absoluteFill, styles.gridTint]} />
-            <Check size={13} color={Colors.paper} strokeWidth={2.6} />
-            <Text style={styles.tagText} maxFontSizeMultiplier={FontScale.control}>
-              Strong match
-            </Text>
-          </View>
-        ) : null}
+        {/* Where they stand, as a glass tag — the same part the job card
+            uses for "You have 3 of 4 skills they want". */}
+        {tag ? <GlassTag text={tag} tone={tone} /> : null}
         <Text style={styles.name} numberOfLines={fontScale > 1.3 ? 3 : 2}>
           {facts.name}
         </Text>
         {subline ? <Text style={styles.subline}>{subline}</Text> : null}
 
-        {rows.length > 0 ? (
-          <View style={styles.grid}>
-            <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
-            <View style={[StyleSheet.absoluteFill, styles.gridTint]} />
-            {rows.map((row, i) => (
-              <View key={i} style={[styles.gridRow, i > 0 && styles.gridRowGap]}>
-                {row.map((cell) => (
-                  <View key={cell.label} style={styles.cell}>
-                    <Text style={styles.cellLabel} numberOfLines={1}>
-                      {cell.label.toUpperCase()}
-                    </Text>
-                    <Text style={styles.cellValue} numberOfLines={2}>
-                      {cell.value}
-                    </Text>
-                  </View>
-                ))}
-                {row.length === 1 ? <View style={styles.cell} /> : null}
-              </View>
-            ))}
-          </View>
-        ) : null}
+        <FrostedLedger cells={cells} />
       </View>
     </View>
     {/* Outside the card's grouped a11y element so it stays reachable. */}
@@ -251,8 +229,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.ink,
     justifyContent: "flex-end",
   },
-  cardAlone: { borderRadius: 24 },
-  cardJoined: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  cardAlone: { borderRadius: CARD_RADIUS },
+  cardJoined: { borderTopLeftRadius: CARD_RADIUS, borderTopRightRadius: CARD_RADIUS },
   initialWrap: {
     position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     alignItems: "center",
@@ -264,24 +242,6 @@ const styles = StyleSheet.create({
     fontSize: 120,
     lineHeight: 136,
     color: Colors.mutedOnInk,
-  },
-  tag: {
-    alignSelf: "flex-start",
-    minHeight: 28,
-    borderRadius: 14,
-    paddingHorizontal: 11,
-    marginBottom: 10,
-    overflow: "hidden",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.26)",
-  },
-  tagText: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 13,
-    color: Colors.paper,
   },
   bottom: {
     // Keeps text that grows at large sizes clear of the report flag.
@@ -301,34 +261,5 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: Colors.paper,
     marginTop: 4,
-  },
-  // The frosted stat grid (Figma "Overlay+Border+OverlayBlur").
-  grid: {
-    marginTop: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.22)",
-    overflow: "hidden",
-    padding: 17,
-  },
-  gridTint: { backgroundColor: "rgba(255,255,255,0.10)" },
-  gridRow: { flexDirection: "row", gap: 14 },
-  gridRowGap: { marginTop: 14 },
-  cell: { flex: 1, minWidth: 0 },
-  cellLabel: {
-    fontFamily: Fonts.sansMedium,
-    fontSize: 11,
-    lineHeight: 14,
-    letterSpacing: 1.5,
-    color: "rgba(255,255,255,0.7)",
-  },
-  // Values in the serif, like every other figure in the app (HeroLedger,
-  // the Matches stat strip) — the grid reads as a statement, not a form.
-  cellValue: {
-    fontFamily: Fonts.serif,
-    fontSize: 20,
-    lineHeight: 24,
-    color: Colors.paper,
-    marginTop: 2,
   },
 });

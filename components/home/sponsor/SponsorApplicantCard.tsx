@@ -11,7 +11,7 @@
 // — HomeView owns the ScrollView, gestures and the floating DecisionPills.
 // The 140pt tail spacer keeps those pills off the last section.
 
-import React from "react";
+import React, { useState } from "react";
 import type { SharedValue } from "react-native-reanimated";
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Flag } from "@/components/ui/icons";
@@ -23,7 +23,9 @@ import { ApplicantHeroCard } from "./ApplicantHeroCard";
 import { ConnectorHeader } from "./ConnectorHeader";
 import { FitHeader } from "./FitHeader";
 import { FitTable } from "./FitTable";
-import { heroStats, relativeAgo } from "./facts";
+import { heroStats, relativeAgo, sponsorStanding } from "./facts";
+import { LogoTile } from "./LogoTile";
+import { ConnectionStrip } from "../shared/CardParts";
 import {
   AboutSection,
   AchievementsSection,
@@ -76,6 +78,9 @@ export interface SponsorApplicantCardProps {
 /** Space reserved under the last section for the floating decision pills. */
 export const SPONSOR_CARD_TAIL = 140;
 
+/** First-frame guess at the strip's height, before it measures itself. */
+const STRIP_ESTIMATE = 76;
+
 function SponsorApplicantCardImpl({
   facts,
   role,
@@ -104,12 +109,16 @@ function SponsorApplicantCardImpl({
     shouldStackForFontScale(fontScale),
   );
   const heroMinHeight = heroOpeningMinHeight(stageHeight, windowHeight, reserve);
+  // The "For your role" strip joined under the photo (2026-12, "one card,
+  // two sides" — the applicant's job card has the same strip showing the
+  // sponsor). Measured, so photo + strip together end above the pills.
+  const [stripH, setStripH] = useState(STRIP_ESTIMATE);
+  const [showFit, setShowFit] = useState(false);
+  const standing = sponsorStanding(fit, facts);
+  const hasStrip = !!role;
   const photoHeight =
     photoHeightOverride ??
-    // The photo card IS the opening now (stats on the photo, the role as a
-    // chip on it), so it takes all the room and its bottom edge is what
-    // clears the pills.
-    heroPhotoHeight(heroMinHeight, 0, 0);
+    heroPhotoHeight(heroMinHeight, hasStrip ? stripH : 0, 0);
 
   let opening: React.ReactNode;
   if (effective === "connector" && role) {
@@ -130,18 +139,49 @@ function SponsorApplicantCardImpl({
   } else {
     opening = (
       <View style={styles.heroWrap}>
-        {/* The role rides on the photo as a glass chip (RoleChip) — the
-            grey RoleContextRow strip used to sit on top of it here. */}
         <ApplicantHeroCard
           facts={facts}
           height={photoHeight}
           strength={fit.strength}
+          tagText={standing.tag}
+          tagTone={standing.tagTone}
           stats={heroStats(facts)}
           onReport={onReport}
           role={role}
-          roleLabel={facts.likedRole ? "Interested" : "Suggested"}
+          roleLabel={facts.likedRole ? "Asked for" : "Suggested for"}
           onOpenRoleSwitcher={onOpenRoleSwitcher}
+          joined={hasStrip}
         />
+        {role ? (
+          <View
+            onLayout={(e) => {
+              const h = Math.round(e.nativeEvent.layout.height);
+              setStripH((prev) => (Math.abs(prev - h) < 2 ? prev : h));
+            }}
+          >
+            <ConnectionStrip
+              lead={
+                <LogoTile logoUrl={role.logoUrl} name={role.company} size={40} borderRadius={10} />
+              }
+              eyebrow="For your role"
+              title={standing.fitLine ?? role.title}
+              detail={standing.askedLine}
+              onPress={fit.rows.length > 0 ? () => setShowFit((v) => !v) : undefined}
+              accessibilityLabel={[
+                `For your role, ${role.title}`,
+                standing.fitLine,
+                standing.askedLine,
+              ]
+                .filter(Boolean)
+                .join(". ")}
+            />
+          </View>
+        ) : null}
+        {showFit && role ? (
+          <View style={styles.fitWrap}>
+            <FitTable fit={fit} firstName={facts.firstName || facts.name} />
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -199,6 +239,7 @@ export const SponsorApplicantCard = React.memo(SponsorApplicantCardImpl);
 
 const styles = StyleSheet.create({
   heroWrap: { paddingHorizontal: 16, paddingTop: 8 },
+  fitWrap: { marginTop: 12 },
   tail: { height: SPONSOR_CARD_TAIL },
   report: {
     flexDirection: "row",

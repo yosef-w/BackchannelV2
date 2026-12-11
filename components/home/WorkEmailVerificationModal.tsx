@@ -28,6 +28,9 @@ interface WorkEmailVerificationModalProps {
   /** Parent flips the shared isTester flag and closes the modal; this
    * component only triggers the analytics event. */
   onTesterBypass: () => void;
+  /** Who the held connect is for (Home's gates that remember). Named in
+   * the sheet so they know it isn't lost. */
+  heldFor?: string | null;
 }
 
 /**
@@ -43,6 +46,7 @@ export function WorkEmailVerificationModal({
   visible,
   onClose,
   onTesterBypass,
+  heldFor = null,
 }: WorkEmailVerificationModalProps) {
   const profileData = useUserProfileStore((state) => state.data);
   const pendingWorkEmail = useUserProfileStore(
@@ -168,12 +172,14 @@ export function WorkEmailVerificationModal({
             <ConfirmPop size={72} />
             <Text style={styles.emailVerifTitle}>Verified. You&apos;re in.</Text>
             <Text style={styles.verifiedBeatSub}>
-              You can now see applicants.
+              {heldFor ? `Your connect with ${heldFor} is on its way.` : "You can connect now."}
             </Text>
           </View>
         ) : (
           <>
-        <Text style={styles.emailVerifEyebrow}>FOR SPONSORS</Text>
+        <Text style={styles.emailVerifEyebrow}>
+          {heldFor ? `YOUR CONNECT WITH ${heldFor.toUpperCase()} IS SAVED` : "FOR SPONSORS"}
+        </Text>
         <Text style={styles.emailVerifTitle}>
           Verify your <Text style={styles.emailVerifTitleEm}>work email.</Text>
         </Text>
@@ -269,7 +275,7 @@ export function WorkEmailVerificationModal({
           onPress={() => Linking.openURL("message:")}
           activeOpacity={0.8}
         >
-          <Text style={styles.emailVerifPrimaryBtnText}>Open Email App</Text>
+          <Text style={styles.emailVerifPrimaryBtnText}>Open mail</Text>
           <ChevronRight color={Colors.paper} size={20} />
         </TouchableOpacity>
 
@@ -311,7 +317,7 @@ export function WorkEmailVerificationModal({
             <ActivityIndicator size="small" color={Colors.ink} />
           ) : (
             <Text style={styles.emailVerifSecondaryBtnText}>
-              I&apos;ve Verified My Email
+              I&apos;ve verified it
             </Text>
           )}
         </TouchableOpacity>
