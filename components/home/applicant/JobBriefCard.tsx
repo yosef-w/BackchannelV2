@@ -299,13 +299,8 @@ function JobBriefCardImpl({
 
       {facts.skillsMatched.length + facts.skillsOther.length > 0 ? (
         <View style={styles.section}>
-          <Eyebrow>
-            {facts.skillsMatched.length > 0
-              ? `Where you stand · ${facts.skillsMatched.length} of ${
-                  facts.skillsMatched.length + facts.skillsOther.length
-                } skills`
-              : "Skills they want"}
-          </Eyebrow>
+          {/* The count lives once, on the hero's tag; the chips show which. */}
+          <Eyebrow>Skills they want</Eyebrow>
           <View style={styles.chips}>
             {facts.skillsMatched.map((skill) => (
               <View

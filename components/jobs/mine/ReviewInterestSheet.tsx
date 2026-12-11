@@ -47,7 +47,7 @@ export function ReviewInterestSheet({
   const waiting = ordered.filter((a) => !isDone(a)).length;
 
   return (
-    <RoleSheet visible={!!job} onClose={onClose} heightFraction={0.8} scrollDismiss>
+    <RoleSheet visible={!!job} onClose={onClose} heightFraction={0.8} scrollDismiss fixedHeight>
       {job && (
         <>
           <Text style={styles.eyebrow}>WANTS YOUR REFERRAL</Text>
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   eyebrow: { fontFamily: Fonts.sansMedium, fontSize: 12, letterSpacing: 2, color: Colors.muted, marginTop: 4 },
   title: { fontFamily: Fonts.serif, fontSize: 23, lineHeight: 28, color: Colors.ink, marginTop: 8 },
   sub: { fontFamily: Fonts.sans, fontSize: 13.5, color: Colors.muted, marginTop: 4 },
-  list: { marginTop: 8 },
+  list: { flex: 1, marginTop: 8 },
   center: { paddingVertical: 32, alignItems: "center", gap: 10 },
   errText: { fontFamily: Fonts.sansMedium, fontSize: 14, color: Colors.body },
   retry: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.ink },

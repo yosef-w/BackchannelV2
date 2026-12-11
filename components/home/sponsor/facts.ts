@@ -1031,7 +1031,8 @@ export function statsCardCells(a: ApplicantFacts): StatCell[] {
  * when nothing compares, no "asked" when they didn't.
  */
 export interface SponsorStandingCopy {
-  /** "Strong match · 4 of 5 for your role" / "3 of 5 for your role" / null. */
+  /** "Strong match" / null. The count is said once, in the strip under the
+   * photo ("Fits 4 of 5") — the tag used to repeat it (2026-12-11). */
   tag: string | null;
   tagTone: "go" | "amber";
   /** "Fits 4 of 5 · level is a step up" / "Fits 4 of 5" / null. */
@@ -1047,13 +1048,7 @@ export function sponsorStanding(
 ): SponsorStandingCopy {
   const counted = fit.total > 0;
   const count = `${fit.matched} of ${fit.total}`;
-  const tag = counted
-    ? fit.strength === "strong"
-      ? `Strong match · ${count} for your role`
-      : `${count} for your role`
-    : fit.strength === "strong"
-      ? "Strong match"
-      : null;
+  const tag = fit.strength === "strong" ? "Strong match" : null;
   const stretch = fit.rows.find((r) => r.status === "stretch");
   const fitLine = counted
     ? `Fits ${count}${stretch ? ` · ${stretch.label.toLowerCase()} is a step up` : ""}`

@@ -17,7 +17,7 @@ describe("sponsorStanding", () => {
       { likedRole: true, likedAt: new Date(2026, 11, 9).toISOString() },
       NOW,
     );
-    expect(s.tag).toBe("Strong match · 4 of 5 for your role");
+    expect(s.tag).toBe("Strong match");
     expect(s.tagTone).toBe("go");
     expect(s.fitLine).toBe("Fits 4 of 5 · level is a step up");
     expect(s.askedLine).toBe("Asked for your referral 2d ago");
@@ -29,7 +29,7 @@ describe("sponsorStanding", () => {
       { likedRole: false, likedAt: null },
       NOW,
     );
-    expect(s.tag).toBe("2 of 4 for your role");
+    expect(s.tag).toBeNull();
     expect(s.tagTone).toBe("amber");
     expect(s.fitLine).toBe("Fits 2 of 4");
     expect(s.askedLine).toBe("Hasn't asked yet. Connect invites them.");

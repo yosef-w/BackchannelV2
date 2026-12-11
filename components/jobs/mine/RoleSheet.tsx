@@ -23,6 +23,7 @@ export function RoleSheet({
   children,
   heightFraction = 0.88,
   scrollDismiss = false,
+  fixedHeight = false,
   style,
 }: {
   visible: boolean;
@@ -31,6 +32,11 @@ export function RoleSheet({
   heightFraction?: number;
   /** Pass true when the sheet's content is a SheetScrollView. */
   scrollDismiss?: boolean;
+  /** Fixed at the fraction instead of sizing to content. Required for a
+   * sheet whose content arrives after it opens (a fetched list): a
+   * content-sized sheet with only a maxHeight wedges at its first size and
+   * clips what loads into it. */
+  fixedHeight?: boolean;
   style?: ViewStyle;
 }) {
   const { height } = useWindowDimensions();
@@ -55,7 +61,9 @@ export function RoleSheet({
           style={[
             styles.sheet,
             sheetColumn,
-            { maxHeight: sheetMaxHeight(height, heightFraction) },
+            fixedHeight
+              ? { height: sheetMaxHeight(height, heightFraction) }
+              : { maxHeight: sheetMaxHeight(height, heightFraction) },
             ...(style ? [style] : []),
           ]}
         >

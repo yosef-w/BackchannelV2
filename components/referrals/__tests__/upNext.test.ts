@@ -8,7 +8,6 @@ import {
 } from "../referralRows";
 import {
   fitLines,
-  momentum,
   orderQueue,
   quickCheckInChips,
   upNextContent,
@@ -259,34 +258,6 @@ describe("orderQueue", () => {
   });
   it("ignores keys that are gone", () => {
     expect(orderQueue(rows, ["interest:zzz"])).toHaveLength(3);
-  });
-});
-
-describe("momentum", () => {
-  it("counts your move, in motion and interviewing for applicants", () => {
-    const rows = build({
-      conversations: [
-        thread({ id: "c1", unreadCount: 1 }),
-        thread({
-          id: "c2",
-          otherParticipant: { id: "sp2", name: "Sam", profileImageUrl: null },
-          jobContext: { jobId: "job2", jobTitle: "PM", company: "Ramp" },
-        }),
-      ],
-      referrals: [
-        referral({
-          referralId: "r2",
-          jobId: "job2",
-          sponsorUserId: "sp2",
-          checkInStage: "Final Round",
-        }),
-      ],
-    });
-    expect(momentum(rows, "applicant")).toEqual([
-      { label: "Your move", value: 1 },
-      { label: "In motion", value: 1 },
-      { label: "Interviewing", value: 1 },
-    ]);
   });
 });
 

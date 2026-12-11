@@ -42,8 +42,8 @@ describe("ProfileCardHero", () => {
     expect(hero.onBio).toHaveBeenCalled();
   });
 
-  it("says Complete when every part is filled", () => {
-    const { getByText, queryByText } = render(
+  it("drops the progress bar once every part is filled", () => {
+    const { getByText, queryByText, queryByRole } = render(
       <ProfileCardHero
         {...hero}
         location="Brooklyn, NY"
@@ -52,7 +52,8 @@ describe("ProfileCardHero", () => {
         progress={{ done: 11, total: 11 }}
       />,
     );
-    expect(getByText("Complete")).toBeTruthy();
+    expect(getByText(/see this card$/)).toBeTruthy();
+    expect(queryByRole("progressbar")).toBeNull();
     expect(queryByText(/Add where/)).toBeNull();
   });
 });
