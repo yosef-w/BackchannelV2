@@ -818,6 +818,15 @@ export function HomeView({
   // own progress header. If there's no deck, deck progress says nothing —
   // so it says nothing. Opacity (not unmount) keeps the flex layout
   // stable so the role-switcher pill doesn't shift.
+  // Every state that replaces the deck with something else (done, empty,
+  // error) — shared by deckIsActive and showingDeckSkeleton below.
+  const deckBlocked =
+    isDeckFinished ||
+    (userType === "sponsor" && sponsoredJobs.length === 0) ||
+    hasNoApplicants ||
+    (userType === "sponsor" && !!profilesError && profiles.length === 0) ||
+    (userType === "applicant" && !!jobsError && jobs.length === 0) ||
+    (userType === "applicant" && !jobsLoading && jobs.length === 0);
   const deckIsActive =
     !isDeckFinished &&
     !isLoading &&
@@ -836,9 +845,15 @@ export function HomeView({
   // card is on screen and the role has resolved; empty/loading/done states
   // keep the pill so the sponsor can always switch roles.
   const showDeckGauge = !deckV2;
+  // The loading card is up (same branch order as the render below). On the
+  // hero layout it draws the role chip itself, so the header pill stays
+  // away too — otherwise it shows while loading and vanishes when the card
+  // lands, jolting the card up.
+  const showingDeckSkeleton = !deckBlocked && (isLoading || !currentData);
   const showHeaderRolePill =
     userType === "sponsor" &&
     sponsoredJobs.length > 0 &&
+    !(sponsorV2 && SPONSOR_CARD_LAYOUT === "hero" && showingDeckSkeleton) &&
     !(
       sponsorV2 &&
       deckIsActive &&
@@ -2530,8 +2545,10 @@ export function HomeView({
               </Animated.View>
             </View>
           ) : isLoading || !currentData ? (
-            <View style={styles.fullEmptyContainer}>
-              <SkeletonCard />
+            /* The loading card, drawn as the card about to land, in the
+               same flex box the real card gets (cardStage). */
+            <View style={styles.cardStage}>
+              <SkeletonCard variant={userType === "sponsor" ? "sponsor" : "applicant"} />
             </View>
           ) : (
             <>
