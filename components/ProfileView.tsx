@@ -9,7 +9,7 @@ import {
     Check,
     CheckCircle2,
     ChevronRight,
-    Edit,
+    Eye,
     FileText,
     GraduationCap,
     ImageIcon,
@@ -18,9 +18,9 @@ import {
     MessageSquareQuote,
     Mail,
     RefreshCw,
+    User,
     UserPlus,
     Star,
-    Target,
     Trash2,
     Upload,
     X,
@@ -64,7 +64,6 @@ import {
 } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJobsStore } from "@/stores/useJobsStore";
-import { GlassSegmented } from "@/components/ui/GlassSegmented";
 import { ProfilePreview } from "@/components/profile/ProfilePreview";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { shareInvite } from "@/lib/invite";
@@ -97,17 +96,37 @@ import { ProfileActionSheet } from "./profile/ProfileActionSheet";
 import { PhotoFramingGuide } from "./profile/PhotoFramingGuide";
 import { useResumePipeline } from "./profile/useResumePipeline";
 import { EditProfileScreen } from "./profile/EditProfileScreen";
-import { HubRow } from "./profile/HubRow";
-import { HubSection } from "./profile/HubSection";
+import { ProfileCardHero } from "./profile/ProfileCardHero";
+import {
+  ProfileNextStep,
+  type NextStepAction,
+  type NextStepKind,
+} from "./profile/ProfileNextStep";
+import { SoftGroup, SoftRow } from "./profile/SoftGroup";
+import {
+  ageInWords,
+  bioStarter,
+  freshnessNudge,
+  isoToMs,
+  orderSteps,
+  profileProgress,
+  profileSteps,
+  stepCopy,
+  PROMPTS_NEEDED,
+  type StepKey,
+} from "./profile/profileSteps";
+import {
+  getProfileConfirmedAt,
+  setProfileConfirmedAt,
+} from "@/utils/profileFreshness";
 import { NotificationsScreen } from "./profile/NotificationsScreen";
 import { PrivacySecurityScreen } from "./profile/PrivacySecurityScreen";
-import { ProfileIdentityCard } from "./profile/ProfileIdentityCard";
 import { ResumeScreen } from "./profile/ResumeScreen";
 import { PromptsIntake } from "./ui/PromptsIntake";
 import { normalizeLocation } from "@/utils/normalizeLocation";
 import { contentColumn, hitSlopTo44 } from "@/lib/responsive";
-import { cardStyles } from "./home/cardStyles";
-import { Colors, Fonts } from "@/constants/theme";
+import { Colors, Fonts, Glass } from "@/constants/theme";
+import { PressableScale } from "@/components/ui/PressableScale";
 
 interface ProfileViewProps {
   userType: "applicant" | "sponsor";
@@ -152,6 +171,13 @@ interface ProfileInsight {
   answer: string;
 }
 
+// "Not now" on the Profile tab's Up next step: lasts the session across tab
+// switches (the tab unmounts on blur) and resets on the next launch.
+let snoozedStepsThisSession: StepKey[] = [];
+function rememberStepSnoozes(steps: StepKey[]) {
+  snoozedStepsThisSession = steps;
+}
+
 export function ProfileView({ userType }: ProfileViewProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -164,6 +190,8 @@ export function ProfileView({ userType }: ProfileViewProps) {
     (state) => state.serverSupportsSides,
   );
   const resetJobsStore = useJobsStore((state) => state.reset);
+  // Only filled once My Roles has loaded — the row stays neutral until then.
+  const myJobs = useJobsStore((state) => state.myJobs);
   const clearOnboarding = useOnboardingStore((state) => state.clearProfile);
   const deviceToken = useAuthStore((state) => state.deviceToken);
   const clearUserProfileData = useUserProfileStore((state) => state.clearData);
@@ -228,7 +256,24 @@ export function ProfileView({ userType }: ProfileViewProps) {
 
   // "Two Faces": EDIT is the management hub, PREVIEW renders the live
   // deck card exactly as the other side sees it.
-  const [profileTab, setProfileTab] = useState<"edit" | "preview">("edit");
+  // Full-card preview (EditorScreen) — replaced the old Edit/Preview tabs.
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // "Not now" on the Up next step lasts the session (profile/profileSteps).
+  const [snoozedSteps, setSnoozedSteps] = useState<StepKey[]>(
+    () => snoozedStepsThisSession,
+  );
+  const [pinnedStep, setPinnedStep] = useState<StepKey | null>(null);
+  // When this account last confirmed its card is still true; undefined
+  // while loading so the freshness check never flashes.
+  // Kept with the account it was read for, so switching accounts reads as
+  // "loading" (undefined) until that account's value arrives.
+  const [confirmed, setConfirmed] = useState<{
+    uid: string | null;
+    at: number | null;
+  } | null>(null);
+  const confirmedAt =
+    confirmed && confirmed.uid === profileStoreUserId ? confirmed.at : undefined;
+  const [mountedAt] = useState(() => Date.now());
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [showEditInsights, setShowEditInsights] = useState(false);
   const [showEditResume, setShowEditResume] = useState(false);
@@ -344,9 +389,30 @@ export function ProfileView({ userType }: ProfileViewProps) {
     return result;
   }, [userProfileData, userType]);
 
-  // Mirror the swipe gate: incomplete = any required field still missing
-  // (not a percentage threshold), so the banner/prompts and the gate agree.
-  const hasIncompleteProfile = !profileCompletion.isComplete;
+  // Freshness check (profile/profileSteps): load when this account last
+  // confirmed its card, and start the clock the first time it's complete,
+  // so a brand-new account is never asked "still current?" on day one.
+  useEffect(() => {
+    let live = true;
+    const uid = profileStoreUserId;
+    getProfileConfirmedAt(uid).then((at) => {
+      if (live) setConfirmed({ uid, at });
+    });
+    return () => {
+      live = false;
+    };
+  }, [profileStoreUserId]);
+  const cardIsFull =
+    profileCompletion.isComplete && profileInsights.length >= PROMPTS_NEEDED;
+  useEffect(() => {
+    if (confirmedAt === null && cardIsFull && profileStoreUserId) {
+      const uid = profileStoreUserId;
+      const now = Date.now();
+      setProfileConfirmedAt(uid, now)
+        .catch(() => {})
+        .then(() => setConfirmed({ uid, at: now }));
+    }
+  }, [confirmedAt, cardIsFull, profileStoreUserId]);
 
   useEffect(() => {
     // Mirror the store faithfully on every change — no truthy guards. The
@@ -451,23 +517,6 @@ export function ProfileView({ userType }: ProfileViewProps) {
   };
 
   const profileData = userType === "applicant" ? applicantData : sponsorData;
-
-  const getUserInitials = () => {
-    if (firstName && lastName) {
-      return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
-    }
-    if (firstName) {
-      return firstName.substring(0, 2).toUpperCase();
-    }
-    if (name) {
-      const nameParts = name.trim().split(" ");
-      if (nameParts.length >= 2) {
-        return `${nameParts[0].charAt(0)}${nameParts[nameParts.length - 1].charAt(0)}`.toUpperCase();
-      }
-      return name.substring(0, 2).toUpperCase();
-    }
-    return null;
-  };
 
   const handleEditField = (field: string, currentValue: string) => {
     setEditingField(field);
@@ -1409,7 +1458,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
     setShowImagePickerModal(true);
   };
 
-  const pickImage = async () => {
+  // `inline`: started from the Up next card, so a cancel just returns
+  // there instead of reopening the photo sheet.
+  const pickImage = async (opts?: { inline?: boolean }) => {
     logBreadcrumb("profile_photo: pick from library");
     // Close the action sheet BEFORE presenting the native picker rather than
     // after — leaving it visible let two modals (the sheet + the system
@@ -1420,7 +1471,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
     try {
       const hasPermission = await requestPermissions("gallery");
       if (!hasPermission) {
-        setShowImagePickerModal(true);
+        if (!opts?.inline) setShowImagePickerModal(true);
         return;
       }
 
@@ -1435,7 +1486,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         trackProfilePhotoUploaded({ source: "library" });
         handleImageSelected(result.assets[0].uri);
       } else {
-        setShowImagePickerModal(true);
+        if (!opts?.inline) setShowImagePickerModal(true);
       }
     } catch (err) {
       // launchImageLibraryAsync can reject (e.g. no photo library access in
@@ -1446,18 +1497,20 @@ export function ProfileView({ userType }: ProfileViewProps) {
         tags: { feature: "profile_photo_picker" },
       });
       showToast("Couldn't open your photo library. Please try again.", "error");
-      setShowImagePickerModal(true);
+      if (!opts?.inline) setShowImagePickerModal(true);
     }
   };
 
-  const takePhoto = async () => {
+  // `inline`: started from the Up next card, so a cancel just returns
+  // there instead of reopening the photo sheet.
+  const takePhoto = async (opts?: { inline?: boolean }) => {
     logBreadcrumb("profile_photo: take photo (camera)");
     // See pickImage above — same close-before-present fix.
     setShowImagePickerModal(false);
     try {
       const hasPermission = await requestPermissions("camera");
       if (!hasPermission) {
-        setShowImagePickerModal(true);
+        if (!opts?.inline) setShowImagePickerModal(true);
         return;
       }
 
@@ -1471,7 +1524,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         trackProfilePhotoUploaded({ source: "camera" });
         handleImageSelected(result.assets[0].uri);
       } else {
-        setShowImagePickerModal(true);
+        if (!opts?.inline) setShowImagePickerModal(true);
       }
     } catch (err) {
       // launchCameraAsync throws when no camera is available (iPad
@@ -1482,7 +1535,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         tags: { feature: "profile_photo_picker" },
       });
       showToast("Camera isn't available on this device.", "error");
-      setShowImagePickerModal(true);
+      if (!opts?.inline) setShowImagePickerModal(true);
     }
   };
 
@@ -2155,45 +2208,165 @@ export function ProfileView({ userType }: ProfileViewProps) {
     );
   };
 
-  // "Finish Your Profile" coaching rows — one per item profileCompletion
-  // flags as missing, each deep-linking to the exact screen that fixes it,
-  // plus a prompts nudge (not part of the official completion calculation,
-  // since PromptsIntake enforces its own 2-minimum, but still worth
-  // surfacing here). The ring on the identity card shows the official
-  // percentage; this list shows the "why".
-  const FINISH_PROFILE_ICON: Record<string, React.ReactNode> = {
-    profileImage: <Camera color={Colors.ink} size={16} strokeWidth={2} />,
-    skills: <Target color={Colors.ink} size={16} strokeWidth={2} />,
-    experiences: <Briefcase color={Colors.ink} size={16} strokeWidth={2} />,
-    entries: <GraduationCap color={Colors.ink} size={16} strokeWidth={2} />,
+  // ── Profile tab (2026-12 redesign) ─────────────────────────────────────
+  // Your card on top (edited by tapping the part you want to change), one
+  // "Up next" step at a time until it's complete, then nothing but an
+  // occasional freshness check. Order, copy and rules: profile/profileSteps.
+  const missingKeys = profileCompletion.missingFields.map((f) => f.field);
+  const hasResume = userType === "applicant" && !!resumeLastUpdated;
+  const allSteps = profileSteps({
+    role: userType,
+    missing: missingKeys,
+    promptsAnswered: profileInsights.length,
+    hasResume,
+  });
+  const stepQueue = orderSteps(allSteps, snoozedSteps, pinnedStep);
+  const frontStep: StepKey | undefined = stepQueue[0];
+  const progress = profileProgress(
+    userType,
+    missingKeys.length,
+    profileInsights.length,
+  );
+  const cardComplete = progress.done >= progress.total;
+  const resumeMs = isoToMs(resumeLastUpdated);
+  const nudge =
+    confirmedAt === undefined
+      ? null
+      : freshnessNudge({
+          role: userType,
+          isComplete: cardComplete,
+          hasResume,
+          resumeUpdatedAt: resumeMs,
+          confirmedAt,
+          now: mountedAt,
+        });
+  const validExperiences = professionalExperiences.filter(
+    (e) => e.jobTitle?.trim() && e.company?.trim(),
+  );
+  const latestCompany =
+    (validExperiences.find((e) => e.current) ?? validExperiences[0])?.company ||
+    "";
+  const bioDraft = bioStarter({
+    role: userType,
+    title: role,
+    company,
+    years: yearsExperience,
+    latestCompany,
+    skills: expertise,
+  });
+  const promptExample = (() => {
+    const examples =
+      userType === "applicant"
+        ? APPLICANT_PROMPT_EXAMPLES
+        : SPONSOR_PROMPT_EXAMPLES;
+    const answered = new Set(
+      profileInsights.map((p) => p.question.trim().toUpperCase()),
+    );
+    const q = Object.keys(examples).find((k) => !answered.has(k));
+    return q ? { question: q, example: examples[q].replace(/^e\.g\.,\s*/, "") } : null;
+  })();
+
+  /** Bring a step to the top (tapping a gap on the card). */
+  const pinStep = (step: StepKey) => {
+    const next = snoozedSteps.filter((k) => k !== step);
+    rememberStepSnoozes(next);
+    setSnoozedSteps(next);
+    setPinnedStep(step);
   };
-  const FINISH_PROFILE_TARGET: Record<string, () => void> = {
-    profileImage: openImagePicker,
-    experiences: () => setShowEditResume(true),
-    entries: () => setShowEditResume(true),
+  const notNowStep = (step: StepKey) => {
+    const next = [...snoozedSteps.filter((k) => k !== step), step];
+    rememberStepSnoozes(next);
+    setSnoozedSteps(next);
+    if (pinnedStep === step) setPinnedStep(null);
   };
-  const finishProfileRows = profileCompletion.missingFields.map((f) => ({
-    key: f.field,
-    icon: FINISH_PROFILE_ICON[f.field] || (
-      <Edit color={Colors.ink} size={16} strokeWidth={2} />
-    ),
-    label:
-      f.label === "Photo"
-        ? "Add a profile photo"
-        : `Add your ${f.label.toLowerCase()}`,
-    onPress: FINISH_PROFILE_TARGET[f.field] || (() => setShowEditProfile(true)),
-  }));
-  if (profileInsights.length < 2) {
-    finishProfileRows.push({
-      key: "prompts",
-      icon: <MessageSquareQuote color={Colors.ink} size={16} strokeWidth={2} />,
-      label:
-        profileInsights.length === 0
-          ? "Answer 2 profile prompts"
-          : "Answer 1 more profile prompt",
-      onPress: () => setShowEditInsights(true),
-    });
-  }
+  /** A part of the card was tapped: finish it here if it's a gap, else edit. */
+  const editCardPart = (step: StepKey, fallback: () => void) => {
+    if (allSteps.includes(step)) pinStep(step);
+    else fallback();
+  };
+  const confirmFresh = () => {
+    const now = Date.now();
+    setProfileConfirmedAt(profileStoreUserId, now).catch(() => {});
+    setConfirmed({ uid: profileStoreUserId, at: now });
+  };
+
+  const onStepAction = (action: NextStepAction) => {
+    switch (action) {
+      case "takePhoto":
+        takePhoto({ inline: true });
+        return;
+      case "pickPhoto":
+        pickImage({ inline: true });
+        return;
+      case "uploadResume":
+        trackProfileEditOpened({ section: "resume" });
+        handleResumeUpload();
+        return;
+      case "resumeByHand":
+        trackProfileEditOpened({ section: "resume" });
+        setShowEditResume(true);
+        return;
+      case "openPrompts":
+        trackProfileEditOpened({ section: "insights" });
+        setShowEditInsights(true);
+        return;
+      case "openBasics":
+      case "openSkills":
+        trackProfileEditOpened({ section: "personal" });
+        setShowEditProfile(true);
+        return;
+      case "freshConfirm":
+        confirmFresh();
+        showToast("Thanks. We'll check again in a few months.", "success");
+        return;
+      case "freshUpdate":
+        confirmFresh();
+        setShowEditProfile(true);
+        return;
+    }
+  };
+
+  const nextStepKind: NextStepKind | null = frontStep
+    ? frontStep
+    : nudge === "resume"
+      ? "fresh-resume"
+      : nudge === "role"
+        ? "fresh-role"
+        : null;
+  const nextStepCopy =
+    nextStepKind === "fresh-resume"
+      ? {
+          eyebrow: "Keep it fresh",
+          headline: "Is your résumé still current?",
+          facts: `Last updated ${ageInWords(resumeMs, mountedAt)}`,
+          explain:
+            "If anything changed, upload the new one and we'll update your experience and skills. If not, one tap and we won't ask again for months.",
+        }
+      : nextStepKind === "fresh-role"
+        ? {
+            eyebrow: "Keep it fresh",
+            headline: role
+              ? `Still ${role}${userType === "sponsor" && company ? ` at ${company}` : ""}?`
+              : "Is your card still accurate?",
+            facts:
+              userType === "sponsor"
+                ? "Applicants see this on your card"
+                : "Sponsors see this on your card",
+            explain:
+              userType === "sponsor"
+                ? "If you've moved, update it so applicants ask the right person. If not, one tap and we'll leave you alone."
+                : "If anything changed, update it so sponsors see the real you. If not, one tap and we'll leave you alone.",
+          }
+        : frontStep
+          ? stepCopy(frontStep, userType, {
+              promptsAnswered: profileInsights.length,
+              missingBasics: profileCompletion.missingFields
+                .filter((f) =>
+                  ["firstName", "lastName", "role", "email"].includes(f.field),
+                )
+                .map((f) => f.label),
+            })
+          : null;
 
   // Résumé upload/replace pipeline — lives INSIDE the résumé editor now
   // (the hub's ledger RÉSUMÉ row is the single entry point; the old
@@ -2388,19 +2561,327 @@ export function ProfileView({ userType }: ProfileViewProps) {
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="always"
     >
-      {/* Page head — serif title + the Edit/Preview switcher */}
-      <Text style={styles.pageTitle}>
-        Your <Text style={styles.pageTitleEm}>profile.</Text>
-      </Text>
-      <GlassSegmented
-        style={styles.segTrack}
-        options={PROFILE_TABS}
-        value={profileTab}
-        onChange={setProfileTab}
+      {/* Page head — serif title + the full-card preview */}
+      <View style={styles.headRow}>
+        <Text style={styles.pageTitle} accessibilityRole="header">
+          Your <Text style={styles.pageTitleEm}>profile.</Text>
+        </Text>
+        <TouchableOpacity
+          style={styles.previewPill}
+          onPress={() => setPreviewOpen(true)}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={
+            userType === "applicant"
+              ? "Preview your card as sponsors see it"
+              : "Preview your card as applicants see it"
+          }
+        >
+          <Eye size={15} color={Colors.ink} strokeWidth={2} />
+          <Text style={styles.previewPillText}>Preview</Text>
+        </TouchableOpacity>
+      </View>
+
+      <ProfileCardHero
+        name={profileData.name}
+        photoUrl={profileImage}
+        roleLine={
+          userType === "sponsor"
+            ? [role, company].filter((x) => !!x && x.trim()).join(" · ")
+            : role
+        }
+        location={city ? location : ""}
+        bio={bio}
+        chips={expertise.slice(0, 3)}
+        audience={userType === "applicant" ? "sponsors" : "applicants"}
+        progress={progress}
+        onPhoto={openImagePicker}
+        onBasics={() => {
+          trackProfileEditOpened({ section: "personal" });
+          setShowEditProfile(true);
+        }}
+        onLocation={() => editCardPart("city", () => setShowEditProfile(true))}
+        onBio={() => editCardPart("bio", () => setShowEditProfile(true))}
+        onChips={() => editCardPart("skills", () => setShowEditProfile(true))}
+        onPreview={() => setPreviewOpen(true)}
       />
 
-      {profileTab === "preview" ? (
-        /* ── PREVIEW — you, as the other side's deck shows you ── */
+      {nextStepKind && nextStepCopy && (
+        <ProfileNextStep
+          // Remount per step so drafts and inputs start fresh.
+          key={nextStepKind}
+          kind={nextStepKind}
+          role={userType}
+          copy={nextStepCopy}
+          remaining={frontStep ? stepQueue.length : 1}
+          bioDraft={bioDraft}
+          promptExample={promptExample}
+          resume={{
+            step: resumeUploadStep,
+            elapsedSecs: resumeElapsedSecs,
+            error: resumeUploadError,
+          }}
+          onAction={onStepAction}
+          onSaveBio={(text) => handleSaveField("bio", text)}
+          onSaveCity={handleSaveLocation}
+          onNotNow={frontStep ? () => notNowStep(frontStep) : undefined}
+        />
+      )}
+
+      {/* The rest of the card — only what the top doesn't show. */}
+      <SoftGroup
+        title={userType === "applicant" ? "More on your card" : "What applicants see"}
+        note={
+          userType === "applicant"
+            ? "What sponsors see beyond the top. Tap one to change it."
+            : "Beyond the top of your card. Tap one to change it."
+        }
+      >
+        {userType === "applicant" && (
+          <SoftRow
+            icon={<Briefcase color={Colors.ink} size={17} strokeWidth={1.9} />}
+            label="Experience"
+            value={
+              validExperiences.length
+                ? `${validExperiences.length} role${validExperiences.length === 1 ? "" : "s"}${latestCompany ? ` · latest at ${latestCompany}` : ""}`
+                : "Missing · sponsors look here before they vouch"
+            }
+            missing={!validExperiences.length}
+            onPress={() => {
+              trackProfileEditOpened({ section: "resume" });
+              setShowEditResume(true);
+            }}
+          />
+        )}
+        {userType === "applicant" && (
+          <SoftRow
+            icon={<GraduationCap color={Colors.ink} size={17} strokeWidth={1.9} />}
+            label="Education"
+            value={
+              educationEntries[0]?.university
+                ? [educationEntries[0].university, educationEntries[0].graduationYear]
+                    .filter(Boolean)
+                    .join(" · ")
+                : "Missing"
+            }
+            missing={missingKeys.includes("entries")}
+            onPress={() => {
+              trackProfileEditOpened({ section: "resume" });
+              setShowEditResume(true);
+            }}
+          />
+        )}
+        {userType === "sponsor" && (
+          <SoftRow
+            icon={<Briefcase color={Colors.ink} size={17} strokeWidth={1.9} />}
+            label="Roles you refer for"
+            value={
+              myJobs.length
+                ? `${myJobs.length} role${myJobs.length === 1 ? "" : "s"} · ${myJobs
+                    .slice(0, 2)
+                    .map((j) => j.title)
+                    .join(", ")}${myJobs.length > 2 ? "…" : ""}`
+                : "See and manage them in My Roles"
+            }
+            onPress={() => router.navigate("/(tabs)/jobs")}
+          />
+        )}
+        <SoftRow
+          icon={<MessageSquareQuote color={Colors.ink} size={17} strokeWidth={1.9} />}
+          label="Prompts"
+          value={
+            profileInsights.length >= PROMPTS_NEEDED
+              ? `${profileInsights.length} of 3 answered`
+              : `${profileInsights.length} of 3 · ${PROMPTS_NEEDED - profileInsights.length === 1 ? "one more fills your card" : "answer two"}`
+          }
+          missing={profileInsights.length < PROMPTS_NEEDED}
+          onPress={() => {
+            trackProfileEditOpened({ section: "insights" });
+            setShowEditInsights(true);
+          }}
+        />
+        {userType === "applicant" && (
+          <SoftRow
+            icon={<FileText color={Colors.ink} size={17} strokeWidth={1.9} />}
+            label="Résumé"
+            value={
+              resumeLastUpdated
+                ? `Updated ${formatRelativeTime(resumeLastUpdated)} · keeps the rest in sync`
+                : "Not uploaded · fills in the rest for you"
+            }
+            missing={!resumeLastUpdated}
+            onPress={() => {
+              trackProfileEditOpened({ section: "resume" });
+              setShowEditResume(true);
+            }}
+          />
+        )}
+        <SoftRow
+          icon={<User color={Colors.ink} size={17} strokeWidth={1.9} />}
+          label="Name, title & contact"
+          value={
+            personalMissingCount > 0
+              ? `${personalMissingCount} missing`
+              : userType === "sponsor" && workEmailVerified
+                ? "Work email verified"
+                : email || "Name, title, email and city"
+          }
+          missing={personalMissingCount > 0}
+          onPress={() => {
+            trackProfileEditOpened({ section: "personal" });
+            setShowEditProfile(true);
+          }}
+        />
+      </SoftGroup>
+
+      {/* Invite, with the reason it helps you. */}
+      <PressableScale
+        pressedScale={0.985}
+        style={styles.inviteCard}
+        onPress={() => {
+          shareInvite(userType, profileStoreUserId, "settings").catch(() => {});
+        }}
+        accessibilityRole="button"
+      >
+        <View style={styles.inviteIcon}>
+          <UserPlus color={Colors.ink} size={18} strokeWidth={1.9} />
+        </View>
+        <View style={styles.inviteText}>
+          <Text style={styles.inviteTitle}>
+            {userType === "applicant"
+              ? "Know someone who could refer you?"
+              : "Bring a colleague."}
+          </Text>
+          <Text style={styles.inviteBody}>
+            {userType === "applicant"
+              ? "Invite them. Once they join as a sponsor, they can refer you right here."
+              : `Every sponsor${company ? ` at ${company}` : ""} is one more way in for someone you'd vouch for.`}
+          </Text>
+        </View>
+        <View style={styles.inviteCta}>
+          <Text style={styles.inviteCtaText}>Invite</Text>
+        </View>
+      </PressableScale>
+
+      <Text style={styles.accountTitle} accessibilityRole="header">
+        Account
+      </Text>
+      {/* One account, two sides (docs/DUAL_SIDES.md): switch between them,
+          or add the one this account doesn't have yet. */}
+      {DUAL_SIDES_ENABLED && authRole ? (
+        <AccountSideCard
+          roles={authRoles}
+          activeRole={authRole}
+          company={sponsorData.company}
+          canAdd={serverSupportsSides || DUAL_SIDES_PREVIEW}
+          onSwitch={(to) => {
+            router.navigate("/(tabs)/home");
+            switchSide(to, queryClient, "account").catch(() => {});
+          }}
+          onAdd={() => router.push("/add-side")}
+        />
+      ) : null}
+      <View style={styles.accountGroup}>
+        <SoftGroup>
+          <SoftRow
+            tile={false}
+            icon={<Bell color={Colors.ink} size={18} strokeWidth={1.9} />}
+            label="Notifications"
+            value="Matches, messages, referral updates"
+            onPress={() => setShowNotifications(true)}
+          />
+          <SoftRow
+            tile={false}
+            icon={<Lock color={Colors.ink} size={18} strokeWidth={1.9} />}
+            label="Privacy & security"
+            value="Sign-in, blocked people, delete account"
+            onPress={() => setShowPrivacySecurity(true)}
+          />
+          <SoftRow
+            tile={false}
+            icon={<Mail color={Colors.ink} size={18} strokeWidth={1.9} />}
+            label="Help & feedback"
+            value="Write to the team"
+            onPress={async () => {
+              trackSupportOpened();
+              // false = no mail app configured (fresh phone) — show the plain
+              // address instead of a button that silently does nothing.
+              const opened = await contactSupport("feedback", profileStoreUserId);
+              if (!opened) {
+                showToast(`Email us at ${SUPPORT_EMAIL}`, "info");
+              }
+            }}
+          />
+          {PREMIUM_ENABLED && (
+            <SoftRow
+              tile={false}
+              icon={<Star color={Colors.ink} size={18} strokeWidth={1.9} />}
+              label={isPremium ? "Manage subscription" : "Upgrade to Premium"}
+              disabled={isTogglingPremium}
+              onPress={async () => {
+                if (!isPremium) {
+                  setShowPremiumSheet(true);
+                  return;
+                }
+                // Guarded so a fast double-tap can't open two Customer
+                // Center sheets before the row reacts.
+                setIsTogglingPremium(true);
+                try {
+                  await presentCustomerCenter();
+                } finally {
+                  setIsTogglingPremium(false);
+                }
+              }}
+            />
+          )}
+          {PREMIUM_ENABLED && (
+            <SoftRow
+              tile={false}
+              icon={<RefreshCw color={Colors.ink} size={18} strokeWidth={1.9} />}
+              label="Restore purchases"
+              disabled={isRestoringPurchases}
+              onPress={async () => {
+                setIsRestoringPurchases(true);
+                try {
+                  const restored = await restorePurchases();
+                  showToast(
+                    restored
+                      ? "Subscription restored."
+                      : "No active subscription found to restore.",
+                    restored ? "success" : "info",
+                  );
+                } finally {
+                  setIsRestoringPurchases(false);
+                }
+              }}
+            />
+          )}
+        </SoftGroup>
+      </View>
+      {PREMIUM_ENABLED && (
+        <PremiumSheet
+          visible={showPremiumSheet}
+          trigger="profile_upgrade_row"
+          onClose={() => setShowPremiumSheet(false)}
+          onUnlocked={() => {}}
+        />
+      )}
+      <TouchableOpacity
+        style={styles.logoutLink}
+        onPress={handleLogout}
+        hitSlop={hitSlopTo44(120, 44)}
+        accessibilityRole="button"
+      >
+        <Text style={styles.logoutText}>Log out</Text>
+      </TouchableOpacity>
+
+      {/* Full card, as the other side sees it. */}
+      <EditorScreen
+        visible={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title={userType === "applicant" ? "How sponsors see you" : "How applicants see you"}
+        column="content"
+      >
         <ProfilePreview
           userType={userType}
           userId={profileStoreUserId}
@@ -2420,233 +2901,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
           jobTitle={role}
           company={company}
         />
-      ) : (
-        <>
-      <ProfileIdentityCard
-        profileImage={profileImage}
-        initials={getUserInitials()}
-        name={profileData.name}
-        roleLine={
-          userType === "sponsor"
-            ? `${sponsorData.role} @ ${sponsorData.company}`
-            : applicantData.role
-        }
-        location={profileData.location}
-        onOpenImagePicker={openImagePicker}
-        photoMissing={isFieldMissing("profileImage")}
-      />
-
-      {/* One account, two sides (docs/DUAL_SIDES.md): switch between them,
-          or add the one this account doesn't have yet. */}
-      {DUAL_SIDES_ENABLED && authRole ? (
-        <AccountSideCard
-          roles={authRoles}
-          activeRole={authRole}
-          company={sponsorData.company}
-          canAdd={serverSupportsSides || DUAL_SIDES_PREVIEW}
-          onSwitch={(to) => {
-            router.navigate("/(tabs)/home");
-            switchSide(to, queryClient, "account").catch(() => {});
-          }}
-          onAdd={() => router.push("/add-side")}
-        />
-      ) : null}
-
-      {/* Status ledger — the deck cards' hairline vocabulary. STRENGTH
-          replaces the old avatar completion ring; RÉSUMÉ and PROMPTS are
-          the status + entry points for their editors (the upload
-          pipeline itself stays in the RÉSUMÉ section below). */}
-      <View style={[cardStyles.kLedger, styles.profileLedger]}>
-        <View style={cardStyles.kLedgerRow}>
-          <Text style={cardStyles.kLedgerKey} numberOfLines={1}>
-            STRENGTH
-          </Text>
-          <View style={cardStyles.kLedgerValueWrap}>
-            <Text style={cardStyles.kLedgerValue}>
-              {profileCompletion.percentage}%
-            </Text>
-            <Text style={cardStyles.kLedgerValueSub} numberOfLines={2}>
-              {profileCompletion.isComplete
-                ? "Complete. Your profile shows in full"
-                : `${profileCompletion.missingFields.length} item${
-                    profileCompletion.missingFields.length === 1 ? "" : "s"
-                  } left. Finish below`}
-            </Text>
-          </View>
-        </View>
-        {userType === "applicant" && (
-          <TouchableOpacity
-            style={cardStyles.kLedgerRow}
-            onPress={() => {
-              trackProfileEditOpened({ section: "resume" });
-              setShowEditResume(true);
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={cardStyles.kLedgerKey} numberOfLines={1}>
-              RÉSUMÉ
-            </Text>
-            <View style={cardStyles.kLedgerValueWrap}>
-              <Text style={cardStyles.kLedgerValue}>
-                {resumeLastUpdated ? "Uploaded" : "Not uploaded yet"}
-              </Text>
-              {!!resumeLastUpdated && (
-                <Text style={cardStyles.kLedgerValueSub} numberOfLines={1}>
-                  Updated {formatRelativeTime(resumeLastUpdated)}
-                </Text>
-              )}
-            </View>
-            <View style={{ alignSelf: "center" }}>
-              <ChevronRight size={16} color={Colors.faint} />
-            </View>
-          </TouchableOpacity>
-        )}
-        <TouchableOpacity
-          style={cardStyles.kLedgerRow}
-          onPress={() => {
-            trackProfileEditOpened({ section: "insights" });
-            setShowEditInsights(true);
-          }}
-          activeOpacity={0.7}
-        >
-          <Text style={cardStyles.kLedgerKey} numberOfLines={1}>
-            PROMPTS
-          </Text>
-          <View style={cardStyles.kLedgerValueWrap}>
-            <Text style={cardStyles.kLedgerValue}>
-              {profileInsights.length} of 3 answered
-            </Text>
-          </View>
-          <View style={{ alignSelf: "center" }}>
-            <ChevronRight size={16} color={Colors.faint} />
-          </View>
-        </TouchableOpacity>
-      </View>
-
-      <HubSection
-        title="Finish your profile"
-        count={finishProfileRows.length}
-        hidden={finishProfileRows.length === 0}
-      >
-        {finishProfileRows.map((row) => (
-          <HubRow
-            key={row.key}
-            icon={row.icon}
-            label={row.label}
-            onPress={row.onPress}
-          />
-        ))}
-      </HubSection>
-
-      {/* Prompts + résumé editing moved up into the status ledger; this
-          group holds the personal-details editor entry. */}
-      <HubSection title="Profile">
-        <HubRow
-          icon={<Edit color={Colors.ink} size={16} strokeWidth={2} />}
-          label="Personal details"
-          badgeCount={personalMissingCount}
-          onPress={() => {
-            trackProfileEditOpened({ section: "personal" });
-            setShowEditProfile(true);
-          }}
-        />
-      </HubSection>
-
-      <HubSection title="Settings">
-        <HubRow
-          icon={<Bell color={Colors.ink} size={16} strokeWidth={2} />}
-          label="Notifications"
-          onPress={() => setShowNotifications(true)}
-        />
-        <HubRow
-          icon={<Lock color={Colors.ink} size={16} strokeWidth={2} />}
-          label="Privacy & security"
-          onPress={() => setShowPrivacySecurity(true)}
-        />
-        <HubRow
-          icon={<UserPlus color={Colors.ink} size={16} strokeWidth={2} />}
-          label={userType === "sponsor" ? "Invite a colleague" : "Invite someone"}
-          onPress={() => {
-            shareInvite(userType, profileStoreUserId, "settings").catch(
-              () => {},
-            );
-          }}
-        />
-        <HubRow
-          icon={<Mail color={Colors.ink} size={16} strokeWidth={2} />}
-          label="Help & feedback"
-          onPress={async () => {
-            trackSupportOpened();
-            // false = no mail app configured (fresh phone) — show the plain
-            // address instead of a button that silently does nothing.
-            const opened = await contactSupport(
-              "feedback",
-              profileStoreUserId,
-            );
-            if (!opened) {
-              showToast(`Email us at ${SUPPORT_EMAIL}`, "info");
-            }
-          }}
-        />
-        {PREMIUM_ENABLED && (
-          <HubRow
-            icon={<Star color={Colors.ink} size={16} strokeWidth={2} />}
-            label={isPremium ? "Manage subscription" : "Upgrade to Premium"}
-            disabled={isTogglingPremium}
-            onPress={async () => {
-              if (!isPremium) {
-                setShowPremiumSheet(true);
-                return;
-              }
-              // Guarded so a fast double-tap can't open two Customer
-              // Center sheets before the row reacts.
-              setIsTogglingPremium(true);
-              try {
-                await presentCustomerCenter();
-              } finally {
-                setIsTogglingPremium(false);
-              }
-            }}
-          />
-        )}
-        {PREMIUM_ENABLED && (
-          <PremiumSheet
-            visible={showPremiumSheet}
-            trigger="profile_upgrade_row"
-            onClose={() => setShowPremiumSheet(false)}
-            onUnlocked={() => {}}
-          />
-        )}
-        {PREMIUM_ENABLED && (
-          <HubRow
-            icon={<RefreshCw color={Colors.ink} size={16} strokeWidth={2} />}
-            label="Restore purchases"
-            disabled={isRestoringPurchases}
-            onPress={async () => {
-              setIsRestoringPurchases(true);
-              try {
-                const restored = await restorePurchases();
-                showToast(
-                  restored
-                    ? "Subscription restored."
-                    : "No active subscription found to restore.",
-                  restored ? "success" : "info",
-                );
-              } finally {
-                setIsRestoringPurchases(false);
-              }
-            }}
-          />
-        )}
-        <HubRow
-          icon={<LogOut color={Colors.danger} size={16} strokeWidth={2} />}
-          label="Log out"
-          destructive
-          onPress={handleLogout}
-        />
-      </HubSection>
-        </>
-      )}
+      </EditorScreen>
 
       {/* IMAGE PICKER MODAL */}
       <ProfileActionSheet
@@ -2655,10 +2910,10 @@ export function ProfileView({ userType }: ProfileViewProps) {
         subtitle="Choose how you'd like to add your profile photo"
         primaryLabel="Take photo"
         primaryIcon={<Camera color={Colors.paper} size={18} />}
-        onPrimary={takePhoto}
+        onPrimary={() => takePhoto()}
         secondaryLabel="Choose from library"
         secondaryIcon={<ImageIcon color={Colors.ink} size={18} />}
-        onSecondary={pickImage}
+        onSecondary={() => pickImage()}
         onClose={() => setShowImagePickerModal(false)}
       >
         {/* Sponsors only ever see an applicant's photo in the hero card —
@@ -2806,14 +3061,12 @@ function EditInsightsModal({
   );
 }
 
-/** The page column's side padding — the Preview cancels it so its card
+/** The page column's side padding. */
+const PAGE_GUTTER = 28;
+/** EditorScreen's content padding — the Preview cancels it so its card
  * gets the deck's own 16pt gutters. */
-const PREVIEW_BLEED = 28;
+const PREVIEW_BLEED = 20;
 
-const PROFILE_TABS = [
-  { key: "edit", label: "Edit" },
-  { key: "preview", label: "Preview" },
-] as const;
 
 const styles = StyleSheet.create({
   container: {
@@ -2822,10 +3075,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     // Caps the hub column at 640pt and centers it — on an iPad this used to
-    // stretch the segmented control, ledger, HubRows, the outlined Log Out
-    // button and the résumé cards to the full ~1024pt window width.
+    // stretch the rows and résumé cards to the full ~1024pt window width.
     ...contentColumn,
-    paddingHorizontal: PREVIEW_BLEED,
+    paddingHorizontal: PAGE_GUTTER,
     paddingTop: 20,
     paddingBottom: 140,
   },
@@ -2841,10 +3093,91 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.serifItalic,
     color: Colors.muted,
   },
-  segTrack: { marginTop: 16 },
-  profileLedger: {
-    marginTop: 20,
-    marginBottom: 24,
+  headRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 18,
+  },
+  previewPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: Glass.onPaper,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Glass.hairline,
+  },
+  previewPillText: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 13,
+    color: Colors.ink,
+  },
+  inviteCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 14,
+    padding: 16,
+    borderRadius: 20,
+    backgroundColor: Glass.group,
+  },
+  inviteIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.paper,
+  },
+  inviteText: { flex: 1 },
+  inviteTitle: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 15,
+    color: Colors.ink,
+  },
+  inviteBody: {
+    marginTop: 2,
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.muted,
+  },
+  inviteCta: {
+    minHeight: 32,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  inviteCtaText: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 13,
+    color: Colors.ink,
+  },
+  accountTitle: {
+    marginTop: 30,
+    marginBottom: 10,
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 12,
+    letterSpacing: 2,
+    textTransform: "uppercase",
+    color: Colors.muted,
+  },
+  accountGroup: { marginTop: 10 },
+  logoutLink: {
+    alignSelf: "center",
+    marginTop: 26,
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  logoutText: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 15,
+    color: Colors.danger,
   },
   blackBtn: {
     flexDirection: "row",
