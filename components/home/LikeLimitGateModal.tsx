@@ -280,12 +280,12 @@ const styles = StyleSheet.create({
   },
   heldBadgeText: {
     color: Colors.paper,
-    fontSize: 8.5,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 1.6,
   },
   eyebrow: {
-    fontSize: 10,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 2.4,
     color: Colors.muted,

@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
   },
   emailVerifEyebrow: {
     fontFamily: Fonts.sansBold,
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 2,
     color: Colors.muted,
     marginBottom: 12,
@@ -500,8 +500,8 @@ const styles = StyleSheet.create({
   },
   emailVerifPrimaryBtn: {
     backgroundColor: Colors.ink,
-    height: 56,
-    borderRadius: 28,
+    height: 54,
+    borderRadius: 27,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -510,11 +510,11 @@ const styles = StyleSheet.create({
   },
   emailVerifPrimaryBtnText: {
     color: Colors.paper,
-    fontSize: 17,
-    fontFamily: Fonts.sansBold,
+    fontSize: 16,
+    fontFamily: Fonts.sansSemiBold,
   },
   emailVerifSecondaryBtn: {
-    height: 56,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },

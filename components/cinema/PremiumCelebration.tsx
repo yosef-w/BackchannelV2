@@ -317,7 +317,7 @@ function CelebrationScene({ onDone }: { onDone: () => void }) {
           onPress={onDone}
           activeOpacity={0.85}
         >
-          <Text style={styles.ctaText}>Start Exploring</Text>
+          <Text style={styles.ctaText}>Start exploring</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   },
   bandText: {
     color: Colors.paper,
-    fontSize: 8.5,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 2,
   },
@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     color: Colors.paper,
-    fontSize: 8.5,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 1.3,
   },

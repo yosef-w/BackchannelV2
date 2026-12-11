@@ -1418,7 +1418,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== "granted") {
         Alert.alert(
-          "Permission Required",
+          "Allow access",
           "Camera permission is needed to take photos.",
         );
         return false;
@@ -1428,7 +1428,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== "granted") {
         Alert.alert(
-          "Permission Required",
+          "Allow access",
           "Gallery permission is needed to select photos.",
         );
         return false;

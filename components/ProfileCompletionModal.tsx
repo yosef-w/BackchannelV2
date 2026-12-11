@@ -205,8 +205,8 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     backgroundColor: Colors.ink,
-    height: 56,
-    borderRadius: 28,
+    height: 54,
+    borderRadius: 27,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -215,11 +215,11 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: Colors.paper,
-    fontSize: 17,
-    fontFamily: Fonts.sansBold,
+    fontSize: 16,
+    fontFamily: Fonts.sansSemiBold,
   },
   secondaryButton: {
-    height: 56,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },
