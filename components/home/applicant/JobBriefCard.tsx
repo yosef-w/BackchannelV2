@@ -1,38 +1,35 @@
-// JobBriefCard — applicant deck v2's card: the "role brief".
+// JobBriefCard — the applicant's Home card: a role, presented the way the
+// sponsor's card presents a person (2026-12, "one card, two sides";
+// docs/HOME_DECK.md). Same layers, same materials (components/home/shared):
+//   a dark full-bleed hero — the company's logo lit on its own deep tone,
+//   where the sponsor's card has a photo — with where you stand as a glass
+//   tag, the title in serif and four frosted facts; then, joined under it,
+//   your way in: the sponsor who can refer you. That strip is the point of
+//   the app for an applicant, so it sits on the card, not below it.
 //
-// The mirror of the sponsor deck's SponsorApplicantCard, so both sides of
-// the app read as one: an opening card sized to the stage above the floating
-// decision capsule, the decisive facts in a four-cell grid ON the card, then a
-// short read in the same Eyebrow voice. Where the sponsor's opening is a
-// portrait (the person leads), this one leads with the ROLE: the company's
-// logo as the picture, the title on a band beneath it — both in the calm
-// greys, no ink slab — and the sponsor as "your way in" on paper under the
-// card. A role nobody has sponsored yet keeps the same layout and says so.
+// One gesture: scroll. The read below is a digest — the sponsor's own
+// words first, then the role, where you stand skill by skill, what they
+// need — and the long job description waits behind a disclosure.
 //
-// One gesture: scroll. The plates' slide row, tap zones and hint lines are
-// gone. The scroll is a digest (your fit, what they need, the sponsor's
-// words, perks); the long job description waits behind a disclosure, so
-// nobody has to wade through a résumé-length page to decide.
-//
-// Purely presentational, like its sponsor twin: it takes JobFacts (derived
-// in jobFacts.ts) and renders a plain View — HomeView owns the ScrollView,
-// the gestures and the floating DecisionPills.
+// Purely presentational: JobFacts in (jobFacts.ts), a plain View out —
+// HomeView owns the ScrollView, the gestures and the decision pills.
 
 import { Image } from "expo-image";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import React, { useState } from "react";
 import type { SharedValue } from "react-native-reanimated";
+import { BlurView } from "expo-blur";
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { ExpandableText } from "@/components/ui/ExpandableText";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { Check, ChevronDown, ChevronUp, ExternalLink, Flag } from "@/components/ui/icons";
+import { Check, ChevronDown, ChevronUp, ExternalLink, Flag, Plus } from "@/components/ui/icons";
 import { Colors, Fonts } from "@/constants/theme";
 import { FontScale, hitSlopTo44, shouldStackForFontScale } from "@/lib/responsive";
 import { openExternalUrl } from "@/lib/openExternalUrl";
 import { extractDisplayDomain } from "../../jobs/jobTransforms";
 import { RevealOnScroll, REVEAL_END } from "../RevealOnScroll";
-import { Eyebrow, QUIET_FILL } from "../sponsor/Eyebrow";
+import { Eyebrow } from "../sponsor/Eyebrow";
 import { SPONSOR_CARD_TAIL } from "../sponsor/SponsorApplicantCard";
 import {
   floatingActionsBottom,
@@ -41,28 +38,29 @@ import {
   pillsReserve,
   revealTail,
 } from "../sponsor/stageLayout";
+import { CARD_RADIUS, ConnectionStrip, FrostedLedger, GlassTag } from "../shared/CardParts";
+import { brandTone } from "../shared/brandTone";
 import type { JobFacts, JobPassage } from "./jobFacts";
 
 export interface JobBriefCardProps {
   facts: JobFacts;
-  /** WAITLISTED / SPONSOR REQUESTED / APPLIED — what the applicant has
-   * already done with this role, or null. */
+  /** Where this role stands for you ("Applied", "Waitlisted"…), sentence
+   * case. Shown as a glass chip on the hero. */
   statusLabel?: string | null;
-  /** Measured height of HomeView's card stage; null until first layout. */
+  /** Measured height of HomeView's card stage; the hero sizes to the space
+   * above the decision pills. */
   stageHeight?: number | null;
-  /** Opens the report sheet for the role's sponsor. */
   onReport?: () => void;
-  /** The deck scroll's offset. When given, the short read under the
-   * opening is hidden at the top and fades in on scroll (RevealOnScroll),
-   * as on the sponsor's card. */
+  /** Opens the sponsor's full card from the way-in strip. */
+  onOpenSponsor?: () => void;
+  /** The deck scroll's offset — the read fades in on scroll when given. */
   scrollY?: SharedValue<number>;
-  /** Rendered between the opening and the short read — the profile
-   * PREVIEW's still copy of the decision controls. */
+  /** Rendered between the opening and the read (the profile preview puts a
+   * still copy of the decision controls here). */
   afterOpening?: React.ReactNode;
 }
 
-// ── Disclosure row ────────────────────────────────────────────────────────
-
+/** A tap-to-open row for the long read. */
 function Disclosure({
   title,
   hint,
@@ -115,49 +113,27 @@ function JobBriefCardImpl({
   statusLabel = null,
   stageHeight = null,
   onReport,
+  onOpenSponsor,
   scrollY,
   afterOpening,
 }: JobBriefCardProps) {
   const { height: windowHeight, fontScale } = useWindowDimensions();
-  // Same stage math as the sponsor hero: the ink card gets what's left
-  // above the floating capsule once the ledger is measured, so the ledger's
-  // last row always ends a clear gap above the pills.
   const reserve = pillsReserve(
     floatingActionsBottom(Platform.OS),
     shouldStackForFontScale(fontScale),
   );
   const openingMin = heroOpeningMinHeight(stageHeight, windowHeight, reserve);
-  const [wayInH, setWayInH] = useState(WAY_IN_ESTIMATE);
-  // The card takes all the room above the way-in row: the facts ride on it
-  // (as the stats ride on the sponsor's photo card), nothing follows them.
-  const cardHeight = heroPhotoHeight(openingMin, wayInH, 0);
-  const cells = facts.ledger.slice(0, 4);
-  const cellRows: (typeof cells)[] = [];
-  for (let i = 0; i < cells.length; i += 2) cellRows.push(cells.slice(i, i + 2));
-  // The logo is the card's picture, so it fills the panel: as large as the
-  // panel's shorter side allows inside an 18pt margin (measured — the panel
-  // is whatever height the title and stats leave). Until the first layout
-  // it uses a guess from the card height.
+  // The strip under the hero is measured so hero + strip fill the stage.
+  const [stripH, setStripH] = useState(STRIP_ESTIMATE);
+  const cardHeight = heroPhotoHeight(openingMin, stripH, 0);
   const [panel, setPanel] = useState<{ w: number; h: number } | null>(null);
   const logoSize = panel
     ? Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.min(panel.w, panel.h) - LOGO_MARGIN * 2))
-    : Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.round(cardHeight * 0.36)));
+    : Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.round(cardHeight * 0.24)));
+  const tone = brandTone(facts.company);
 
   const s = facts.sponsor;
-  const wayIn = s
-    ? s.canRefer
-      ? `${s.firstName} can refer you`
-      : `${s.firstName} put their name on this role`
-    : "No sponsor yet";
-  const wayInDetail = s
-    ? s.detail
-    : `You'll hear the moment someone at ${facts.company || "this company"} signs on.`;
-
-  const a11y = [
-    facts.title,
-    facts.subline,
-    statusLabel,
-  ]
+  const a11y = [facts.title, facts.subline, facts.fitLine, statusLabel]
     .filter(Boolean)
     .join(". ");
 
@@ -167,13 +143,50 @@ function JobBriefCardImpl({
   return (
     <View>
       <View style={styles.heroWrap}>
-        {/* ── The card: the company on top, the role beneath ── */}
+        {/* ── The hero: the company, lit ── */}
         <View
-          style={[styles.card, { minHeight: cardHeight }]}
+          style={[styles.card, { minHeight: cardHeight, backgroundColor: tone.deep }]}
           accessible
           accessibilityRole="summary"
           accessibilityLabel={a11y}
         >
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none" preserveAspectRatio="none">
+            <Defs>
+              <RadialGradient id="plateGlow" cx="50%" cy="30%" rx="80%" ry="55%">
+                <Stop offset="0" stopColor={tone.glow} stopOpacity={1} />
+                <Stop offset="1" stopColor={tone.deep} stopOpacity={1} />
+              </RadialGradient>
+              <LinearGradient id="plateFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0.35" stopColor={Colors.ink} stopOpacity={0} />
+                <Stop offset="0.7" stopColor={Colors.ink} stopOpacity={0.4} />
+                <Stop offset="1" stopColor={Colors.ink} stopOpacity={0.8} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#plateGlow)" />
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#plateFade)" />
+          </Svg>
+
+          {statusLabel ? (
+            <View style={styles.status}>
+              <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
+              <Check size={12} color={Colors.paper} strokeWidth={3} />
+              <Text style={styles.statusText} maxFontSizeMultiplier={FontScale.control}>
+                {statusLabel}
+              </Text>
+            </View>
+          ) : null}
+          {onReport && s ? (
+            <Pressable
+              onPress={onReport}
+              style={({ pressed }) => [styles.flag, pressed && styles.pressed]}
+              hitSlop={hitSlopTo44(30, 30)}
+              accessibilityRole="button"
+              accessibilityLabel={`Report ${s.name}`}
+            >
+              <Flag size={14} color={Colors.paper} strokeWidth={2.25} />
+            </Pressable>
+          ) : null}
+
           <View
             style={styles.logoPanel}
             onLayout={(e) => {
@@ -182,115 +195,81 @@ function JobBriefCardImpl({
               setPanel((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
             }}
           >
-            {/* A soft paper spotlight behind the logo (2026-12) — the panel
-                used to be flat grey, which read as an empty slot rather than
-                a picture. Drawn, not an asset, so it scales with the panel. */}
-            <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-              <Defs>
-                <RadialGradient id="logoSpot" cx="50%" cy="48%" rx="62%" ry="62%">
-                  <Stop offset="0" stopColor={Colors.paper} stopOpacity={1} />
-                  <Stop offset="0.4" stopColor={Colors.paper} stopOpacity={0.55} />
-                  <Stop offset="1" stopColor={Colors.paper} stopOpacity={0} />
-                </RadialGradient>
-              </Defs>
-              <Rect x="0" y="0" width="100%" height="100%" fill="url(#logoSpot)" />
-            </Svg>
-            {/* The tile lifts off the panel: an opaque wrapper carries a long
-                soft shadow (cheap on iOS — drawn from its path). */}
             <View
               style={[
                 styles.logoLift,
-                {
-                  width: logoSize,
-                  height: logoSize,
-                  borderRadius: Math.round(logoSize * 0.23),
-                },
+                { width: logoSize, height: logoSize, borderRadius: Math.round(logoSize * 0.24) },
               ]}
             >
               <CompanyLogo
                 logoUrl={facts.logoUrl}
                 name={facts.company}
                 size={logoSize}
-                borderRadius={Math.round(logoSize * 0.23)}
+                borderRadius={Math.round(logoSize * 0.24)}
                 backgroundColor={Colors.paper}
-                textColor={Colors.ink}
+                textColor={tone.deep}
                 initialFontSize={Math.round(logoSize * 0.5)}
               />
             </View>
           </View>
-          <View style={styles.band}>
-            {statusLabel ? (
-              <View style={styles.status}>
-                <Check size={12} color={Colors.ink} strokeWidth={3} />
-                <Text style={styles.statusText} maxFontSizeMultiplier={FontScale.control}>
-                  {statusLabel}
-                </Text>
-              </View>
+
+          <View style={styles.bottom}>
+            {facts.fitLine ? (
+              <GlassTag text={facts.fitLine} tone={facts.fitStrong ? "go" : "amber"} />
             ) : null}
             <Text style={styles.title} numberOfLines={fontScale > 1.3 ? 4 : 3}>
               {facts.title}
             </Text>
             {facts.subline ? <Text style={styles.subline}>{facts.subline}</Text> : null}
-
-            {/* The decisive facts, on the card — the light twin of the
-                frosted stat grid on the sponsor's photo card. */}
-            {cellRows.length > 0 ? (
-              <View style={styles.grid}>
-                {cellRows.map((row, i) => (
-                  <View key={i} style={[styles.gridRow, i > 0 && styles.gridRowGap]}>
-                    {row.map((cell) => (
-                      <View key={cell.label} style={styles.cell}>
-                        <Text style={styles.cellLabel} numberOfLines={1}>
-                          {cell.label.toUpperCase()}
-                        </Text>
-                        <Text style={styles.cellValue} numberOfLines={2}>
-                          {cell.value}
-                        </Text>
-                      </View>
-                    ))}
-                    {row.length === 1 ? <View style={styles.cell} /> : null}
-                  </View>
-                ))}
-              </View>
-            ) : null}
+            <FrostedLedger cells={facts.ledger} />
           </View>
         </View>
 
-        {/* ── Your way in, on paper under the card ── */}
+        {/* ── Your way in, joined to the card ── */}
         <View
-          style={styles.wayIn}
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
-            setWayInH((prev) => (prev === h ? prev : h));
+            setStripH((prev) => (prev === h ? prev : h));
           }}
         >
           {s ? (
-            s.image ? (
-              <Image
-                source={{ uri: s.image }}
-                style={styles.avatar}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-                transition={150}
-                accessibilityIgnoresInvertColors
-              />
-            ) : (
-              <View style={[styles.avatar, styles.avatarFallback]}>
-                <Text style={styles.avatarInitial} maxFontSizeMultiplier={1}>
-                  {s.name.charAt(0).toUpperCase()}
-                </Text>
-              </View>
-            )
-          ) : null}
-          <View style={styles.wayInText}>
-            <Text style={styles.wayInEyebrow} maxFontSizeMultiplier={FontScale.label}>
-              {s ? "YOUR WAY IN" : "OPEN ROLE"}
-            </Text>
-            <Text style={styles.wayInTitle}>{wayIn}</Text>
-            {wayInDetail ? <Text style={styles.wayInDetail}>{wayInDetail}</Text> : null}
-          </View>
+            <ConnectionStrip
+              lead={
+                s.image ? (
+                  <Image
+                    source={{ uri: s.image }}
+                    style={styles.avatar}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    transition={150}
+                    accessibilityIgnoresInvertColors
+                  />
+                ) : (
+                  <View style={[styles.avatar, styles.avatarFallback]}>
+                    <Text style={styles.avatarInitial} maxFontSizeMultiplier={1}>
+                      {s.name.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                )
+              }
+              eyebrow="Your way in"
+              title={s.canRefer ? `${s.firstName} can refer you` : `${s.firstName} put their name on this role`}
+              detail={s.detail || null}
+              onPress={onOpenSponsor}
+            />
+          ) : (
+            <ConnectionStrip
+              lead={
+                <View style={[styles.avatar, styles.avatarOpen]}>
+                  <Plus size={18} color={Colors.muted} strokeWidth={2.2} />
+                </View>
+              }
+              eyebrow="No sponsor yet"
+              title="Ask, and we'll find you one"
+              detail={`We'll tell you when someone at ${facts.company || "this company"} signs on.`}
+            />
+          )}
         </View>
-
       </View>
 
       {afterOpening}
@@ -299,6 +278,18 @@ function JobBriefCardImpl({
         const read = (
           <>
       {/* ── The short read ── */}
+      {/* The sponsor's own words lead: a person, not a posting. */}
+      {s && facts.quote ? (
+        <View style={styles.section}>
+          <Eyebrow>{`From ${s.firstName}`}</Eyebrow>
+          <ExpandableText style={styles.quote} numberOfLines={5}>
+            {`“${facts.quote.answer}”`}
+          </ExpandableText>
+          <Text style={styles.quoteAttr}>
+            {[facts.quote.question, s.verified ? "Verified" : ""].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+      ) : null}
       {facts.brief ? (
         <View style={styles.section}>
           <Eyebrow>About the role</Eyebrow>
@@ -310,7 +301,7 @@ function JobBriefCardImpl({
         <View style={styles.section}>
           <Eyebrow>
             {facts.skillsMatched.length > 0
-              ? `Your fit · ${facts.skillsMatched.length} of ${
+              ? `Where you stand · ${facts.skillsMatched.length} of ${
                   facts.skillsMatched.length + facts.skillsOther.length
                 } skills`
               : "Skills they want"}
@@ -352,17 +343,6 @@ function JobBriefCardImpl({
         </View>
       ) : null}
 
-      {s && facts.quote ? (
-        <View style={styles.section}>
-          <Eyebrow>{`From ${s.firstName}`}</Eyebrow>
-          <ExpandableText style={styles.quote} numberOfLines={5}>
-            {`“${facts.quote.answer}”`}
-          </ExpandableText>
-          <Text style={styles.quoteAttr}>
-            {[facts.quote.question, s.verified ? "Verified" : ""].filter(Boolean).join(" · ")}
-          </Text>
-        </View>
-      ) : null}
 
       {facts.perks.length > 0 ? (
         <View style={styles.section}>
@@ -445,7 +425,7 @@ const LOGO_MIN = 72;
 const LOGO_MAX = 220;
 const LOGO_MARGIN = 18;
 /** First-render guess for the measured way-in row. */
-const WAY_IN_ESTIMATE = 64;
+const STRIP_ESTIMATE = 76;
 
 const styles = StyleSheet.create({
   // Same gutters and top padding as the sponsor card's heroWrap.
@@ -455,131 +435,84 @@ const styles = StyleSheet.create({
   // ── The card: a logo panel over a title band, both in the calm greys ──
   card: {
     width: "100%",
-    borderRadius: 24,
+    borderTopLeftRadius: CARD_RADIUS,
+    borderTopRightRadius: CARD_RADIUS,
     overflow: "hidden",
-    backgroundColor: QUIET_FILL,
+    justifyContent: "flex-end",
   },
   logoPanel: {
     flexGrow: 1,
-    minHeight: 120,
+    minHeight: 150,
     alignItems: "center",
     justifyContent: "center",
+    paddingTop: 44,
   },
+  // The tile floats off the plate on a long, soft shadow.
   logoLift: {
     backgroundColor: Colors.paper,
     shadowColor: Colors.ink,
-    shadowOpacity: 0.13,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
+    shadowOpacity: 0.45,
+    shadowRadius: 30,
+    shadowOffset: { width: 0, height: 18 },
+    elevation: 10,
   },
-  // In the band above the title — the logo now fills the panel, so a
-  // badge up there would sit on top of it.
   status: {
-    alignSelf: "flex-start",
-    marginBottom: 10,
-    minHeight: 28,
-    borderRadius: 14,
+    position: "absolute",
+    top: 14,
+    left: 14,
+    zIndex: 1,
+    minHeight: 30,
+    borderRadius: 15,
     paddingHorizontal: 11,
+    overflow: "hidden",
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    borderWidth: 1.5,
-    borderColor: Colors.ink,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.26)",
   },
-  statusText: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 11,
-    letterSpacing: 1.2,
-    color: Colors.ink,
+  statusText: { fontFamily: Fonts.sansSemiBold, fontSize: 12.5, color: Colors.paper },
+  flag: {
+    position: "absolute",
+    top: 14,
+    right: 14,
+    zIndex: 1,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(10,10,10,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  band: {
-    backgroundColor: Colors.surface,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 18,
-  },
+  bottom: { paddingHorizontal: 20, paddingBottom: 20 },
   title: {
     fontFamily: Fonts.serif,
-    fontSize: 32,
-    lineHeight: 37,
-    color: Colors.ink,
+    fontSize: 31,
+    lineHeight: 36,
+    color: Colors.paper,
   },
   subline: {
     fontFamily: Fonts.sansMedium,
     fontSize: 15,
     lineHeight: 20,
-    color: Colors.body,
+    color: "rgba(255,255,255,0.82)",
     marginTop: 4,
   },
-  // Same box, spacing and type as the sponsor card's frosted grid — on
-  // paper with a hairline instead of frost on a photo.
-  grid: {
-    marginTop: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.paper,
-    padding: 17,
-  },
-  gridRow: { flexDirection: "row", gap: 14 },
-  gridRowGap: { marginTop: 14 },
-  cell: { flex: 1, minWidth: 0 },
-  cellLabel: {
-    fontFamily: Fonts.sansMedium,
-    fontSize: 11,
-    lineHeight: 14,
-    letterSpacing: 1.5,
-    color: Colors.muted,
-  },
-  // Serif values — the twin of the sponsor card's stat grid.
-  cellValue: {
-    fontFamily: Fonts.serif,
-    fontSize: 20,
-    lineHeight: 24,
-    color: Colors.ink,
-    marginTop: 2,
-  },
-
-  // ── Your way in ──
-  wayIn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 4,
-    paddingTop: 14,
-  },
-  avatar: { width: 46, height: 46, borderRadius: 23 },
+  avatar: { width: 44, height: 44, borderRadius: 22 },
   avatarFallback: {
     backgroundColor: Colors.ink,
     alignItems: "center",
     justifyContent: "center",
   },
+  avatarOpen: {
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: Colors.faint,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   avatarInitial: { fontFamily: Fonts.serif, fontSize: 20, color: Colors.paper },
-  wayInText: { flex: 1, minWidth: 0 },
-  wayInEyebrow: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 11,
-    lineHeight: 14,
-    letterSpacing: 1.5,
-    color: Colors.muted,
-  },
-  wayInTitle: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 15,
-    lineHeight: 20,
-    color: Colors.ink,
-    marginTop: 3,
-  },
-  wayInDetail: {
-    fontFamily: Fonts.sans,
-    fontSize: 13,
-    lineHeight: 18,
-    color: Colors.muted,
-    marginTop: 1,
-  },
 
-  // ── Short read (the sponsor card's section rhythm) ──
   section: { paddingHorizontal: 16, marginTop: 36 },
   sectionBody: { marginTop: 14 },
   briefText: {

@@ -9,7 +9,7 @@ import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import type { HeldLike } from "@/lib/heldLikes";
 import { priceAnchor } from "@/lib/premiumPricing";
 import { DAILY_DECK_SIZE, DAILY_LIKE_LIMITS, PREMIUM_ENABLED } from "@/constants/config";
-import { Colors, Fonts, Radii, Type } from "@/constants/theme";
+import { Colors, Fonts, Glass, Radii, Type } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
 
 interface DeckDoneCardProps {
@@ -28,6 +28,18 @@ interface DeckDoneCardProps {
   onInvite?: () => void;
   /** Deep-link to the Matches tab — turns the recap numbers into doors. */
   onViewMatches: () => void;
+  /** The one thing worth doing next (2026-12): another role where people
+   * are waiting, or sharpening the card sponsors read. Outranked by a fresh
+   * match. Null → nothing shown. */
+  upNext?: UpNext | null;
+}
+
+export interface UpNext {
+  eyebrow: string;
+  title: string;
+  detail?: string;
+  cta: string;
+  onPress: () => void;
 }
 
 const HELD_SHOWN = 3;
@@ -62,6 +74,7 @@ export function DeckDoneCard({
   onReviewAgain,
   onInvite,
   onViewMatches,
+  upNext = null,
 }: DeckDoneCardProps) {
   const packages = useSubscriptionStore((state) => state.packages);
   const anchor = useMemo(() => priceAnchor(packages), [packages]);
@@ -255,6 +268,27 @@ export function DeckDoneCard({
         )
       )}
 
+      {/* Up next — one step, only when a match isn't already the step. */}
+      {upNext && sessionMatches === 0 && !showUpsell ? (
+        <TouchableOpacity
+          style={styles.upNext}
+          onPress={upNext.onPress}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={`${upNext.title}. ${upNext.cta}`}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.upNextEyebrow}>{upNext.eyebrow.toUpperCase()}</Text>
+            <Text style={styles.upNextTitle}>{upNext.title}</Text>
+            {upNext.detail ? <Text style={styles.upNextDetail}>{upNext.detail}</Text> : null}
+          </View>
+          <View style={styles.upNextCta}>
+            <Text style={styles.upNextCtaText}>{upNext.cta}</Text>
+            <ChevronRight color={Colors.paper} size={14} strokeWidth={2.6} />
+          </View>
+        </TouchableOpacity>
+      ) : null}
+
       {/* Secondary CTAs — quiet text, never a second filled/boxed button. */}
       {sessionMatches > 0 && showUpsell && (
         <QuietAction label="Unlock Premium" onPress={onUnlockMore} />
@@ -322,6 +356,46 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: 10,
   },
+  upNext: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 20,
+    padding: 16,
+    borderRadius: 20,
+    backgroundColor: Glass.group,
+  },
+  upNextEyebrow: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 11,
+    letterSpacing: 1.5,
+    color: Colors.muted,
+  },
+  upNextTitle: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 15.5,
+    lineHeight: 20,
+    color: Colors.ink,
+    marginTop: 3,
+  },
+  upNextDetail: {
+    fontFamily: Fonts.sans,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Colors.muted,
+    marginTop: 1,
+  },
+  upNextCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: Colors.ink,
+  },
+  upNextCtaText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.paper },
   titleAccent: {
     fontFamily: Fonts.serifItalic,
     color: Colors.muted,

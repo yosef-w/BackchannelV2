@@ -155,11 +155,15 @@ function allText(json: ReturnType<ReturnType<typeof render>["toJSON"]>): string 
 }
 
 describe("SponsorApplicantCard", () => {
-  it("hero: role chip, strong-match tag, identity and sections", () => {
+  it("hero: role chip, strong-match tag with the reason, identity and sections", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={ROLE} fit={FIT} layout="hero" />);
-    expect(r.getByText("Strong match")).toBeTruthy();
+    expect(r.getByText("Strong match · 3 of 4 for your role")).toBeTruthy();
     // The role rides on the photo as a chip (RoleChip), still a button.
-    expect(r.getByLabelText(/^Interested in your role, /)).toBeTruthy();
+    expect(r.getByLabelText(/^Asked for your referral on, /)).toBeTruthy();
+    // The "For your role" strip joined under the photo.
+    expect(r.getByText("FOR YOUR ROLE")).toBeTruthy();
+    expect(r.getByText("Fits 3 of 4 · level is a step up")).toBeTruthy();
+    expect(r.getByText("Asked for your referral 2d ago")).toBeTruthy();
     expect(r.getByText("Amy Smith")).toBeTruthy();
     // Section eyebrow + the stat grid's label on the photo card.
     expect(r.getAllByText("EXPERIENCE").length).toBeGreaterThan(1);
@@ -171,6 +175,13 @@ describe("SponsorApplicantCard", () => {
     expect(r.getByText("ABOUT AMY")).toBeTruthy();
     // The report link closes every layout.
     expect(r.queryByText("Report Amy")).toBeNull(); // no onReport passed
+  });
+
+  it("hero: tapping the strip opens the fit table", () => {
+    const r = render(<SponsorApplicantCard facts={AMY} role={ROLE} fit={FIT} layout="hero" />);
+    expect(r.queryByText("$160–190K")).toBeNull();
+    fireEvent.press(r.getByLabelText(/^For your role, /));
+    expect(r.getByText("$160–190K")).toBeTruthy();
   });
 
   it("connector: 'Amy wants your role.' with the stats card", () => {
@@ -198,14 +209,15 @@ describe("SponsorApplicantCard", () => {
   it("falls back to the hero when there is no role", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={null} fit={FIT} layout="fit" />);
     expect(r.queryByText("YOUR ROLE", { includeHiddenElements: true })).toBeNull();
-    expect(r.getByText("Strong match")).toBeTruthy();
+    expect(r.queryByText("FOR YOUR ROLE")).toBeNull();
+    expect(r.getByText("Strong match · 3 of 4 for your role")).toBeTruthy();
   });
 
   it.each(["hero", "connector", "fit"] as const)(
     "sparse applicant (%s): omits empty sections, never renders placeholders",
     (layout) => {
       const r = render(<SponsorApplicantCard facts={SPARSE} role={ROLE} fit={EMPTY_FIT} layout={layout} />);
-      expect(r.queryByText("Strong match")).toBeNull();
+      expect(r.queryByText(/Strong match/)).toBeNull();
       expect(r.queryByText("YOUR ROLE", { includeHiddenElements: true })).toBeNull();
       expect(r.queryByText("ACHIEVEMENTS")).toBeNull();
       expect(r.queryByText("EXPERIENCE")).toBeNull();
@@ -214,7 +226,10 @@ describe("SponsorApplicantCard", () => {
       expect(r.queryByText(/^ABOUT/)).toBeNull();
       const text = allText(r.toJSON());
       expect(text).not.toMatch(/N\/A|undefined|null|NaN/);
-      if (layout === "hero") expect(r.getByLabelText(/^Suggested for your role, /)).toBeTruthy();
+      if (layout === "hero") {
+        expect(r.getByLabelText(/^Suggested for your role, /)).toBeTruthy();
+        expect(r.getByText("Hasn't asked yet. Connect invites them.")).toBeTruthy();
+      }
       if (layout === "connector") expect(r.getByText("SUGGESTED FOR YOU")).toBeTruthy();
     },
   );

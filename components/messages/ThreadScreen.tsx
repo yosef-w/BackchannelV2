@@ -47,50 +47,16 @@ import {
   type JobOpportunity,
 } from "../matches/matchesQueries";
 import { ThreadStatusCard } from "../referrals/ThreadStatusCard";
+import { Avatar } from "../ui/Avatar";
 import { CharCounter } from "../ui/CharCounter";
 import { ProfileDetailSheet } from "../ui/ProfileDetailSheet";
 import { ReferralSigningScreen } from "./ReferralSigningScreen";
 import { ThreadContextStrip } from "./ThreadContextStrip";
+import { getConversationStarters } from "./conversationStarters";
+import { takeThreadIntent } from "./threadIntent";
 import { ThreadMenuSheet } from "./ThreadMenuSheet";
 import { threadScreenStyles as styles } from "./threadScreenStyles";
 import { Colors, Fonts, Radii } from "@/constants/theme";
-
-function getConversationStarters(
-  conversation: Conversation | null | undefined,
-  userType: "applicant" | "sponsor",
-): string[] {
-  const jobTitle: string | undefined = conversation?.jobContext?.jobTitle;
-  const company: string | undefined =
-    conversation?.jobContext?.company || conversation?.company;
-  const skill: string | undefined =
-    Array.isArray(conversation?.skills) && conversation.skills.length > 0
-      ? conversation.skills[0]
-      : undefined;
-
-  if (userType === "applicant") {
-    return [
-      company
-        ? `What's the team culture like at ${company}?`
-        : "What's the team culture like there?",
-      jobTitle
-        ? `What's the interview process like for the ${jobTitle} role?`
-        : "What's the interview process like?",
-      company
-        ? `What made you want to work at ${company}?`
-        : "What made you want to work there?",
-    ];
-  }
-
-  return [
-    jobTitle
-      ? `What interests you about the ${jobTitle} role?`
-      : "What are you looking for in your next role?",
-    skill
-      ? `I noticed you know ${skill}. How have you used that day to day?`
-      : "Tell me a bit about your background.",
-    "What's most important to you in your next role?",
-  ];
-}
 
 /** Normalize a backend ISO string to UTC (append 'Z' when no offset present). */
 function normalizeToUtc(s: string): string {
@@ -263,6 +229,20 @@ export function ThreadScreen({
   useEffect(() => {
     messageTextRef.current = messageText;
   }, [messageText]);
+  // A one-shot intent from the Referrals tab's Up next card: the opener it
+  // suggested, or the referral flow it promised (threadIntent.ts). The
+  // screen is keyed per conversation, so mount is the right moment.
+  useEffect(() => {
+    const intent = takeThreadIntent(selectedConversation);
+    if (!intent) return;
+    if (intent.draft && messageTextRef.current === "") {
+      setMessageText(intent.draft);
+    }
+    if (intent.openReferral && userType === "sponsor") {
+      setShowReferralFlow(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [tappedMessageId, setTappedMessageId] = useState<string | null>(null);
   const [showUnmatchMenu, setShowUnmatchMenu] = useState(false);
   const [isUnmatching, setIsUnmatching] = useState(false);
@@ -550,29 +530,11 @@ return (
               style={styles.headerImage}
             />
           ) : (
-            <View
-              style={[
-                styles.headerImage,
-                {
-                  backgroundColor: Colors.surface,
-                  borderWidth: 1,
-                  borderColor: Colors.border,
-                  alignItems: "center",
-                  justifyContent: "center",
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  fontFamily: Fonts.serif,
-                  fontSize: 16,
-                  color: Colors.muted,
-                }}
-              >
-                {(conversation.otherParticipant.name ||
-                  "?")[0].toUpperCase()}
-              </Text>
-            </View>
+            <Avatar
+              name={conversation.otherParticipant.name}
+              size={40}
+              borderRadius={12}
+            />
           )}
           <View style={styles.headerInfo}>
             <Text style={styles.headerName} numberOfLines={1}>

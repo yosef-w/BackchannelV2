@@ -1023,3 +1023,51 @@ export function statsCardCells(a: ApplicantFacts): StatCell[] {
     [cell("Seeking", a.seeking), cell("Looking for", a.desiredRole)],
   );
 }
+
+/**
+ * What the sponsor's card says about this person and the role (2026-12,
+ * "one card, two sides"): the glass tag on the photo and the "For your
+ * role" strip joined under it. Same honesty rule as everywhere — no count
+ * when nothing compares, no "asked" when they didn't.
+ */
+export interface SponsorStandingCopy {
+  /** "Strong match · 4 of 5 for your role" / "3 of 5 for your role" / null. */
+  tag: string | null;
+  tagTone: "go" | "amber";
+  /** "Fits 4 of 5 · level is a step up" / "Fits 4 of 5" / null. */
+  fitLine: string | null;
+  /** "Asked for your referral 2d ago" / "Hasn't asked yet. Connect invites them." */
+  askedLine: string;
+}
+
+export function sponsorStanding(
+  fit: Pick<FitSummary, "matched" | "total" | "strength" | "rows">,
+  facts: Pick<ApplicantFacts, "likedRole" | "likedAt">,
+  now: Date = new Date(),
+): SponsorStandingCopy {
+  const counted = fit.total > 0;
+  const count = `${fit.matched} of ${fit.total}`;
+  const tag = counted
+    ? fit.strength === "strong"
+      ? `Strong match · ${count} for your role`
+      : `${count} for your role`
+    : fit.strength === "strong"
+      ? "Strong match"
+      : null;
+  const stretch = fit.rows.find((r) => r.status === "stretch");
+  const fitLine = counted
+    ? `Fits ${count}${stretch ? ` · ${stretch.label.toLowerCase()} is a step up` : ""}`
+    : null;
+  let askedLine = "Hasn't asked yet. Connect invites them.";
+  if (facts.likedRole) {
+    const ago = relativeAgo(facts.likedAt, now);
+    askedLine = !ago
+      ? "Asked for your referral"
+      : ago === "Today"
+        ? "Asked for your referral today"
+        : /ago$/.test(ago)
+          ? `Asked for your referral ${ago}`
+          : `Asked for your referral on ${ago}`;
+  }
+  return { tag, tagTone: fit.strength === "strong" ? "go" : "amber", fitLine, askedLine };
+}

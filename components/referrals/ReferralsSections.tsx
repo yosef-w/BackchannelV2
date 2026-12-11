@@ -1,24 +1,30 @@
 import { ChevronRight, Handshake } from "@/components/ui/icons";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
-import { Colors, Fonts } from "@/constants/theme";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { Colors, Fonts, Glass } from "@/constants/theme";
 import { createSeenOnce } from "@/lib/seenOnce";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Avatar } from "../ui/Avatar";
 import { PressableScale } from "../ui/PressableScale";
 import { ShimmerBlock, useShimmer } from "../ui/Shimmer";
 import { CompanyLogo } from "../ui/CompanyLogo";
-import { StatusChip } from "../ui/StatusChip";
 import { formatInboxTime } from "../messages/InboxList";
 import { QuietAction } from "../matches/JobSheetKit";
-import { ReferralStageBar } from "./ReferralStageBar";
+import { UpNextCard } from "./UpNextCard";
 import {
   groupRows,
   visibleRowKeys,
   type ReferralRole,
   type ReferralRow,
 } from "./referralRows";
+import {
+  momentum,
+  orderQueue,
+  type CheckInChip,
+  type UpNextAction,
+  type UpNextExtras,
+} from "./upNext";
 
 /** How many "Waiting to hear back" rows show before "Show all". */
 const WAITING_PREVIEW = 3;
@@ -27,7 +33,20 @@ const WAITING_PREVIEW = 3;
 // on blur, so without this every visit replayed the cascade over cached
 // rows and the list looked like it was reloading (lib/seenOnce.ts).
 const entered = createSeenOnce();
-const CTA_HIT_SLOP = hitSlopTo44(60, 27);
+
+// "Not now" lasts the session, across tab switches (the tab unmounts on
+// blur), and resets on the next launch: snoozing is "later", not "never".
+let snoozedThisSession: string[] = [];
+/** Test hook: forget this session's snoozes. */
+export function resetReferralsSnoozes() {
+  snoozedThisSession = [];
+}
+function rememberSnoozes(keys: string[]) {
+  snoozedThisSession = keys;
+}
+
+/** The soft card the sections sit in (no rules on its outer edges). */
+const GROUP_FILL = Glass.group;
 
 interface ReferralsSectionsProps {
   role: ReferralRole;
@@ -39,9 +58,16 @@ interface ReferralsSectionsProps {
   /** iPad split view: the thread open on the right gets a highlight. */
   selectedConversationId?: string | null;
   onPressRow: (row: ReferralRow) => void;
-  onPressCta: (row: ReferralRow) => void;
   /** Long-press a referral row for its details sheet. */
   onOpenDetails?: (row: ReferralRow) => void;
+  /** The Up next card's finishing actions. */
+  onUpNextAction?: (row: ReferralRow, action: UpNextAction) => void;
+  /** The Up next card's one-tap status answers. Reject to keep the card. */
+  onQuickCheckIn?: (row: ReferralRow, chip: CheckInChip) => Promise<void>;
+  /** Extra facts for the card (e.g. the sponsor role's skills). */
+  upNextExtras?: (row: ReferralRow) => UpNextExtras | undefined;
+  /** Row key whose primary action is in flight (spinner on the card). */
+  busyKey?: string | null;
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
@@ -49,13 +75,19 @@ interface ReferralsSectionsProps {
 }
 
 /**
- * The Referrals tab's list: Action needed → In progress → Waiting to hear
- * back → Closed. One row per relationship, built by referralRows.ts; this
- * file only lays them out. Docket voice throughout — flat ruled rows on the
- * paper, eyebrow section labels, their words quoted in the serif, the ink
- * margin bullet for unread — so it reads as the inbox it replaces. Row
- * actions are outlined (2026-12): the screen's one ink shape is the empty
- * state's call to action, never a pill on every row.
+ * The Referrals tab: a queue, not a ledger (2026-12 redesign).
+ *
+ *   Momentum   three numbers: where things stand at a glance
+ *   Up next    ONE card — who, what's going on, and the action that
+ *              finishes it (UpNextCard / upNext.ts)
+ *   Your move  the rest of the queue; tap one to bring it to the front
+ *   In motion  matched or referred and moving, nothing to do
+ *   Waiting    applicant interest nobody has answered yet
+ *   Closed     behind a "Show N closed" link
+ *
+ * Sections sit in soft grey cards with hairlines only BETWEEN rows, so
+ * there's never a rule stacked on a rule. Each row has one status line in
+ * plain words (row.what) instead of reason + preview + stage bar.
  */
 export function ReferralsSections({
   role,
@@ -64,8 +96,11 @@ export function ReferralsSections({
   partialError,
   selectedConversationId,
   onPressRow,
-  onPressCta,
   onOpenDetails,
+  onUpNextAction,
+  onQuickCheckIn,
+  upNextExtras,
+  busyKey,
   hasMore,
   loadingMore,
   onLoadMore,
@@ -73,8 +108,13 @@ export function ReferralsSections({
 }: ReferralsSectionsProps) {
   const [closedOpen, setClosedOpen] = useState(false);
   const [waitingOpen, setWaitingOpen] = useState(false);
+  const [snoozed, setSnoozed] = useState<string[]>(snoozedThisSession);
+  const [pinnedKey, setPinnedKey] = useState<string | null>(null);
 
   const groups = groupRows(rows);
+  const queue = orderQueue(groups.action, snoozed, pinnedKey);
+  const front = queue[0];
+  const rest = queue.slice(1);
   const waitingShown = waitingOpen
     ? groups.waiting
     : groups.waiting.slice(0, WAITING_PREVIEW);
@@ -98,7 +138,25 @@ export function ReferralsSections({
     );
   }
 
-  const renderRows = (list: ReferralRow[], offset = 0) =>
+  const notNow = (row: ReferralRow) => {
+    const next = [...snoozed.filter((k) => k !== row.key), row.key];
+    rememberSnoozes(next);
+    setSnoozed(next);
+    if (pinnedKey === row.key) setPinnedKey(null);
+  };
+
+  const bringToFront = (row: ReferralRow) => {
+    const next = snoozed.filter((k) => k !== row.key);
+    rememberSnoozes(next);
+    setSnoozed(next);
+    setPinnedKey(row.key);
+  };
+
+  const renderRows = (
+    list: ReferralRow[],
+    onPress: (row: ReferralRow) => void,
+    offset = 0,
+  ) =>
     list.map((row, i) => (
       <Animated.View
         key={row.key}
@@ -111,14 +169,14 @@ export function ReferralsSections({
             : undefined
         }
       >
+        {i > 0 && <View style={styles.rule} />}
         <RowView
           row={row}
           selected={
             row.source.kind === "thread" &&
             row.source.conversationId === selectedConversationId
           }
-          onPress={() => onPressRow(row)}
-          onPressCta={() => onPressCta(row)}
+          onPress={() => onPress(row)}
           onLongPress={
             onOpenDetails && rowHasReferral(row)
               ? () => onOpenDetails(row)
@@ -136,21 +194,34 @@ export function ReferralsSections({
         </Text>
       )}
 
-      <Section
-        title="Action needed"
-        count={groups.action.length}
-        emphasis
-      >
-        {groups.action.length ? (
-          renderRows(groups.action)
-        ) : (
-          <Text style={styles.caughtUp}>You&apos;re all caught up.</Text>
-        )}
-      </Section>
+      <MomentumStrip role={role} rows={rows} />
+
+      {front && onUpNextAction && onQuickCheckIn ? (
+        <UpNextCard
+          key={front.key}
+          row={front}
+          role={role}
+          index={0}
+          total={queue.length}
+          extras={upNextExtras?.(front)}
+          busy={busyKey === front.key}
+          onAction={onUpNextAction}
+          onCheckIn={onQuickCheckIn}
+          onNotNow={notNow}
+        />
+      ) : !front ? (
+        <CaughtUp role={role} onAction={onEmptyAction} />
+      ) : null}
+
+      {rest.length > 0 && (
+        <Section title="Also your move" count={rest.length}>
+          {renderRows(rest, bringToFront)}
+        </Section>
+      )}
 
       {groups.progress.length > 0 && (
-        <Section title="In progress" count={groups.progress.length}>
-          {renderRows(groups.progress, groups.action.length)}
+        <Section title="In motion" count={groups.progress.length}>
+          {renderRows(groups.progress, onPressRow, rest.length)}
         </Section>
       )}
 
@@ -159,43 +230,55 @@ export function ReferralsSections({
           title="Waiting to hear back"
           count={groups.waiting.length}
           note="Roles you're interested in. You'll hear when a sponsor says yes."
+          footer={
+            groups.waiting.length > WAITING_PREVIEW ? (
+              <TouchableOpacity
+                style={styles.inlineToggle}
+                onPress={() => setWaitingOpen((v) => !v)}
+                hitSlop={hitSlopTo44(320, 40)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.inlineToggleText}>
+                  {waitingOpen
+                    ? "Show less"
+                    : `Show all ${groups.waiting.length}`}
+                </Text>
+              </TouchableOpacity>
+            ) : null
+          }
         >
-          {renderRows(waitingShown)}
-          {groups.waiting.length > WAITING_PREVIEW && (
-            <TouchableOpacity
-              style={styles.inlineToggle}
-              onPress={() => setWaitingOpen((v) => !v)}
-              hitSlop={hitSlopTo44(320, 40)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.inlineToggleText}>
-                {waitingOpen ? "Show less" : `Show all ${groups.waiting.length}`}
-              </Text>
-            </TouchableOpacity>
-          )}
+          {renderRows(waitingShown, onPressRow)}
         </Section>
       )}
 
       {groups.closed.length > 0 && (
         <View style={styles.section}>
           <TouchableOpacity
-            style={styles.drawer}
+            style={styles.closedLink}
             onPress={() => setClosedOpen((v) => !v)}
-            activeOpacity={0.7}
+            hitSlop={hitSlopTo44(200, 32)}
             accessibilityRole="button"
             accessibilityState={{ expanded: closedOpen }}
-            accessibilityLabel={`Closed, ${groups.closed.length}`}
+            accessibilityLabel={
+              closedOpen
+                ? "Hide closed"
+                : `Show ${groups.closed.length} closed`
+            }
           >
-            <Text style={styles.sectionTitle}>
-              Closed · {groups.closed.length}
+            <Text style={styles.closedLinkText}>
+              {closedOpen ? "Hide closed" : `Show ${groups.closed.length} closed`}
             </Text>
             <ChevronRight
-              size={16}
+              size={14}
               color={Colors.muted}
               style={closedOpen && { transform: [{ rotate: "90deg" }] }}
             />
           </TouchableOpacity>
-          {closedOpen && <View>{renderRows(groups.closed)}</View>}
+          {closedOpen && (
+            <Animated.View entering={FadeIn.duration(200)} style={styles.group}>
+              {renderRows(groups.closed, onPressRow)}
+            </Animated.View>
+          )}
         </View>
       )}
 
@@ -217,30 +300,78 @@ const rowHasReferral = (row: ReferralRow) =>
   ((row.source.kind === "thread" || row.source.kind === "match") &&
     !!row.source.referral);
 
+function MomentumStrip({ role, rows }: { role: ReferralRole; rows: ReferralRow[] }) {
+  const stats = momentum(rows, role);
+  return (
+    <View
+      style={styles.momentum}
+      accessible
+      accessibilityLabel={stats.map((s) => `${s.label}: ${s.value}`).join(", ")}
+    >
+      {stats.map((s, i) => (
+        <React.Fragment key={s.label}>
+          {i > 0 && <View style={styles.momentumRule} />}
+          <View style={styles.momentumCell}>
+            <Text style={[styles.momentumValue, s.value === 0 && styles.momentumZero]}>
+              {s.value}
+            </Text>
+            <Text style={styles.momentumLabel}>{s.label}</Text>
+          </View>
+        </React.Fragment>
+      ))}
+    </View>
+  );
+}
+
+function CaughtUp({ role, onAction }: { role: ReferralRole; onAction: () => void }) {
+  return (
+    <View style={styles.caughtUp}>
+      <Text style={styles.caughtUpTitle} accessibilityRole="header">
+        You&apos;re all <Text style={styles.caughtUpEm}>caught up.</Text>
+      </Text>
+      <Text style={styles.caughtUpBody}>
+        {role === "applicant"
+          ? "Nothing's waiting on you. More sponsors means more ways in."
+          : "Nothing's waiting on you. Someone new might be worth vouching for."}
+      </Text>
+      <PressableScale
+        style={styles.caughtUpCta}
+        pressedScale={0.96}
+        onPress={onAction}
+        accessibilityRole="button"
+      >
+        <Text style={styles.caughtUpCtaText}>
+          {role === "applicant" ? "Find more sponsors" : "See today's applicants"}
+        </Text>
+      </PressableScale>
+    </View>
+  );
+}
+
 function Section({
   title,
   count,
   note,
-  emphasis,
+  footer,
   children,
 }: {
   title: string;
   count: number;
   note?: string;
-  emphasis?: boolean;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <View style={styles.section}>
-      <Text
-        style={[styles.sectionTitle, emphasis && count > 0 && styles.sectionTitleInk]}
-        accessibilityRole="header"
-      >
+      <Text style={styles.sectionTitle} accessibilityRole="header">
         {title}
         {count > 0 ? ` · ${count}` : ""}
       </Text>
       {!!note && <Text style={styles.sectionNote}>{note}</Text>}
-      <View style={styles.group}>{children}</View>
+      <View style={styles.group}>
+        {children}
+        {footer}
+      </View>
     </View>
   );
 }
@@ -249,24 +380,21 @@ function RowView({
   row,
   selected,
   onPress,
-  onPressCta,
   onLongPress,
 }: {
   row: ReferralRow;
   selected: boolean;
   onPress: () => void;
-  onPressCta: () => void;
   onLongPress?: () => void;
 }) {
-  const showStage = !!row.stage && row.group !== "closed";
   const time = row.at ? formatInboxTime(row.at) : null;
   const a11yParts = [
     row.title,
     row.context,
     row.unread ? "unread" : null,
-    row.reason ?? (row.preview ? `“${row.preview}”` : null),
-    row.chip?.label,
+    row.what,
   ].filter(Boolean);
+  const yourMove = row.group === "action";
 
   return (
     <PressableScale
@@ -277,6 +405,7 @@ function RowView({
       delayLongPress={350}
       accessibilityRole="button"
       accessibilityLabel={a11yParts.join(", ")}
+      accessibilityHint={yourMove ? "Brings it to the top" : undefined}
       accessibilityActions={
         onLongPress ? [{ name: "longpress", label: "Referral details" }] : undefined
       }
@@ -284,21 +413,20 @@ function RowView({
         if (e.nativeEvent.actionName === "longpress") onLongPress?.();
       }}
     >
-      {row.unread && <View style={styles.marginDot} pointerEvents="none" />}
       <View style={row.muted && styles.leadingMuted}>
         {row.avatar.kind === "person" ? (
           <Avatar
             photoUrl={row.avatar.photoUrl}
             name={row.avatar.name}
-            size={48}
-            borderRadius={16}
+            size={44}
+            borderRadius={15}
           />
         ) : (
           <CompanyLogo
             logoUrl={row.avatar.logoUrl}
             name={row.avatar.name}
-            size={48}
-            borderRadius={16}
+            size={44}
+            borderRadius={15}
           />
         )}
       </View>
@@ -311,59 +439,58 @@ function RowView({
           >
             {row.title}
           </Text>
-          {!!time && !row.cta && <Text style={styles.time}>{time}</Text>}
+          {row.unread && <View style={styles.unreadDot} />}
+          <View style={styles.flex} />
+          {!!time && <Text style={styles.time}>{time}</Text>}
         </View>
         {!!row.context && (
           <Text style={styles.context} numberOfLines={1}>
             {row.context}
           </Text>
         )}
-        {row.reason ? (
-          <Text style={styles.reason} numberOfLines={1}>
-            {row.reason}
-          </Text>
-        ) : row.preview ? (
-          <Text
-            style={[
-              styles.preview,
-              row.unread && styles.previewUnread,
-              row.muted && styles.previewMuted,
-            ]}
-            numberOfLines={1}
-          >
-            {`“${row.preview}”`}
-          </Text>
-        ) : null}
-        {showStage && row.stage && <ReferralStageBar stage={row.stage} />}
+        <Text
+          style={[
+            styles.what,
+            yourMove && styles.whatInk,
+            row.muted && styles.whatMuted,
+          ]}
+          numberOfLines={1}
+        >
+          {row.what}
+        </Text>
       </View>
 
-      {row.cta ? (
-        <TouchableOpacity
-          style={styles.ctaPill}
-          onPress={onPressCta}
-          hitSlop={CTA_HIT_SLOP}
-          accessibilityRole="button"
-          accessibilityLabel={`${row.cta}, ${row.title}`}
-        >
-          <Text style={styles.ctaText}>{row.cta}</Text>
-        </TouchableOpacity>
-      ) : row.chip ? (
-        <StatusChip label={row.chip.label} tone={row.chip.tone} />
-      ) : null}
+      {yourMove && row.verb ? (
+        <Text style={styles.verb}>{row.verb}</Text>
+      ) : (
+        <ChevronRight size={16} color={Colors.faint} />
+      )}
     </PressableScale>
   );
 }
 
-/** Loading: the rows that are about to land, in shimmer. */
+/** Loading: the strip, the card, and the rows that are about to land. */
 function RowsSkeleton() {
   const p = useShimmer();
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading referrals">
-      <ShimmerBlock progress={p} style={styles.skelHead} />
+      <ShimmerBlock progress={p} style={styles.skelStrip} />
+      <View style={styles.skelCard}>
+        <View style={styles.skelPerson}>
+          <ShimmerBlock progress={p} style={styles.skelAvatar} />
+          <View style={styles.skelText}>
+            <ShimmerBlock progress={p} style={[styles.skelTitle, { width: "55%" }]} />
+            <ShimmerBlock progress={p} style={[styles.skelLine, { width: "40%" }]} />
+          </View>
+        </View>
+        <ShimmerBlock progress={p} style={styles.skelHeadline} />
+        <ShimmerBlock progress={p} style={[styles.skelLine, { width: "90%" }]} />
+        <ShimmerBlock progress={p} style={styles.skelButton} />
+      </View>
       <View style={styles.group}>
-        {[0.62, 0.48, 0.7, 0.54].map((w, i) => (
+        {[0.62, 0.48, 0.7].map((w, i) => (
           <View key={i} style={styles.row}>
-            <ShimmerBlock progress={p} style={styles.skelAvatar} />
+            <ShimmerBlock progress={p} style={styles.skelAvatarSm} />
             <View style={styles.skelText}>
               <ShimmerBlock progress={p} style={[styles.skelTitle, { width: `${w * 100}%` }]} />
               <ShimmerBlock progress={p} style={styles.skelLine} />
@@ -422,8 +549,21 @@ function EmptyState({
 }
 
 const styles = StyleSheet.create({
-  skelHead: { height: 12, width: 132, borderRadius: 5, marginBottom: 10 },
-  skelAvatar: { width: 48, height: 48, borderRadius: 16 },
+  flex: { flex: 1 },
+  skelStrip: { height: 72, borderRadius: 20, marginBottom: 16 },
+  skelCard: {
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: Glass.hairline,
+    padding: 20,
+    gap: 10,
+    marginBottom: 28,
+  },
+  skelPerson: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 6 },
+  skelAvatar: { width: 52, height: 52, borderRadius: 17 },
+  skelAvatarSm: { width: 44, height: 44, borderRadius: 15 },
+  skelHeadline: { height: 22, width: "75%", borderRadius: 8 },
+  skelButton: { height: 50, borderRadius: 25, marginTop: 8 },
   skelText: { flex: 1, gap: 8 },
   skelTitle: { height: 14, borderRadius: 6 },
   skelLine: { height: 12, width: "82%", borderRadius: 6 },
@@ -433,7 +573,30 @@ const styles = StyleSheet.create({
     color: Colors.muted,
     marginBottom: 16,
   },
-  section: { marginBottom: 28 },
+  momentum: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: GROUP_FILL,
+    borderRadius: 20,
+    paddingVertical: 14,
+    marginBottom: 16,
+  },
+  momentumCell: { flex: 1, alignItems: "center" },
+  momentumRule: { width: 1, alignSelf: "stretch", backgroundColor: Glass.hairline },
+  momentumValue: {
+    fontFamily: Fonts.serif,
+    fontSize: 26,
+    lineHeight: 30,
+    color: Colors.ink,
+  },
+  momentumZero: { color: Colors.faint },
+  momentumLabel: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 12,
+    color: Colors.muted,
+    marginTop: 2,
+  },
+  section: { marginBottom: 24 },
   // The Eyebrow voice (home/sponsor/Eyebrow) — the app's one section label.
   sectionTitle: {
     fontSize: 12,
@@ -444,8 +607,6 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     marginBottom: 10,
   },
-  // The one group that's about you — it gets the ink.
-  sectionTitleInk: { color: Colors.ink },
   sectionNote: {
     fontFamily: Fonts.sans,
     fontSize: 12,
@@ -454,99 +615,104 @@ const styles = StyleSheet.create({
     marginTop: -4,
     marginBottom: 10,
   },
-  group: { borderTopWidth: 1, borderTopColor: Colors.border },
-  caughtUp: {
-    fontFamily: Fonts.serifItalic,
-    fontSize: 15,
-    color: Colors.muted,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+  group: {
+    backgroundColor: GROUP_FILL,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    overflow: "hidden",
   },
+  // Between rows only — never on a group's outer edge.
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: Colors.borderStrong, marginLeft: 56 },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 14,
+    paddingVertical: 13,
     gap: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    position: "relative",
   },
   rowSelected: {
-    backgroundColor: Colors.surface,
-    marginHorizontal: -12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  // Floats in the screen's content padding, exactly like the inbox's.
-  marginDot: {
-    position: "absolute",
-    left: -16,
-    top: "50%",
-    marginTop: -3.5,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: Colors.ink,
+    backgroundColor: Colors.paper,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: 14,
   },
   leadingMuted: { opacity: 0.55 },
   main: { flex: 1, minWidth: 0 },
   rowHeader: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    marginBottom: 3,
+    gap: 6,
+    marginBottom: 2,
   },
-  title: { fontSize: 15.5, fontFamily: Fonts.sansSemiBold, color: Colors.ink, flexShrink: 1 },
+  title: { fontSize: 15, fontFamily: Fonts.sansSemiBold, color: Colors.ink, flexShrink: 1 },
   titleMuted: { color: Colors.muted },
+  unreadDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: Colors.ink },
   time: { fontSize: 12, fontFamily: Fonts.sansMedium, color: Colors.muted },
   context: {
     fontSize: 13,
     lineHeight: 17,
     fontFamily: Fonts.sansMedium,
-    color: Colors.body,
-    marginBottom: 1,
-  },
-  reason: {
-    fontSize: 13.5,
-    fontFamily: Fonts.sansSemiBold,
-    color: Colors.ink,
-    marginTop: 2,
-  },
-  preview: {
-    fontFamily: Fonts.serifItalic,
-    fontSize: 14.5,
-    lineHeight: 20,
     color: Colors.muted,
+  },
+  what: {
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontFamily: Fonts.sansMedium,
+    color: Colors.body,
     marginTop: 2,
   },
-  previewUnread: { color: Colors.ink },
-  previewMuted: { color: Colors.muted },
-  // Outlined — a row's action, not the screen's (one ink shape per screen).
-  ctaPill: {
-    borderWidth: 1.5,
-    borderColor: Colors.ink,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  ctaText: {
-    color: Colors.ink,
+  whatInk: { color: Colors.ink, fontFamily: Fonts.sansSemiBold },
+  whatMuted: { color: Colors.muted },
+  verb: {
     fontSize: 13,
     fontFamily: Fonts.sansSemiBold,
+    color: Colors.ink,
   },
-  drawer: {
+  caughtUp: {
+    backgroundColor: GROUP_FILL,
+    borderRadius: 24,
+    padding: 22,
+    marginBottom: 28,
+    alignItems: "flex-start",
+  },
+  caughtUpTitle: {
+    fontFamily: Fonts.serif,
+    fontSize: 24,
+    lineHeight: 29,
+    color: Colors.ink,
+    marginBottom: 6,
+  },
+  caughtUpEm: { fontFamily: Fonts.serifItalic, color: Colors.muted },
+  caughtUpBody: {
+    fontFamily: Fonts.sans,
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: Colors.body,
+  },
+  caughtUpCta: {
+    marginTop: 16,
+    backgroundColor: Colors.ink,
+    paddingHorizontal: 22,
+    height: 46,
+    borderRadius: 23,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  caughtUpCtaText: { color: Colors.paper, fontSize: 14.5, fontFamily: Fonts.sansSemiBold },
+  closedLink: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: Colors.border,
-    minHeight: 44,
+    alignSelf: "center",
+    gap: 4,
+    paddingVertical: 8,
+    marginBottom: 8,
   },
-  inlineToggle: { paddingVertical: 12, alignItems: "center" },
+  closedLinkText: { fontSize: 13, fontFamily: Fonts.sansSemiBold, color: Colors.muted },
+  inlineToggle: {
+    paddingVertical: 12,
+    alignItems: "center",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.borderStrong,
+  },
   inlineToggleText: { fontSize: 13, fontFamily: Fonts.sansBold, color: Colors.ink },
   loadMore: { alignItems: "center", marginVertical: 8 },
   empty: { alignItems: "center", paddingVertical: 56, paddingHorizontal: 32 },

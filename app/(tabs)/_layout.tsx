@@ -355,7 +355,7 @@ export default function TabsLayout() {
     userType,
     isAuthenticated && !REFERRALS_TAB_ENABLED,
   );
-  // Referrals tab: one badge — the rows under "Action needed", computed by
+  // Referrals tab: one badge — the rows under "Your move", computed by
   // the same builder as the list itself (useReferralsActionCount).
   const referralsBadge = useReferralsActionCount(
     userType,

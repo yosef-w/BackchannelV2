@@ -2,6 +2,7 @@ import { Camera, Edit } from "@/components/ui/icons";
 import React from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Colors, Fonts, Glass } from "@/constants/theme";
+import { Avatar } from "@/components/ui/Avatar";
 
 interface ProfileIdentityCardProps {
   profileImage: string | null;
@@ -43,13 +44,13 @@ export function ProfileIdentityCard({
           {profileImage ? (
             <Image source={{ uri: profileImage }} style={styles.photo} />
           ) : (
-            <View style={styles.photoFallback}>
-              {initials ? (
-                <Text style={styles.photoInitials}>{initials}</Text>
-              ) : (
+            initials ? (
+              <Avatar name={name} size={88} borderRadius={18} initialFontSize={30} />
+            ) : (
+              <View style={styles.photoFallback}>
                 <Camera color={Colors.muted} size={26} strokeWidth={1.5} />
-              )}
-            </View>
+              </View>
+            )
           )}
         </TouchableOpacity>
         <TouchableOpacity
@@ -100,11 +101,6 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     alignItems: "center",
     justifyContent: "center",
-  },
-  photoInitials: {
-    fontFamily: Fonts.serif,
-    fontSize: 30,
-    color: Colors.muted,
   },
   // Glass, like every secondary control (theme Glass) — ink only when the
   // photo is missing, because then adding one IS the thing to do here.

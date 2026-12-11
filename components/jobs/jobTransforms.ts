@@ -202,6 +202,8 @@ export function transformMyJobRow(j: MyJobRow): Job {
     url: "",
     applicants: j.LIKES_COUNT ?? 0,
     pendingApplicants: Number(j.PENDING_LIKES_COUNT ?? 0) || 0,
+    createdAt: j.CREATED_AT || null,
+    expiresAt: j.EXPIRES_AT || null,
     image:
       j.LOGO_URL ||
       "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800",

@@ -4,7 +4,7 @@ import {
     trackReferralWithdrawn,
     trackSponsorLikedBack,
 } from "@/lib/analytics/mixpanel";
-import { Colors, Fonts, Spacing, Type } from "@/constants/theme";
+import { Colors, Fonts, Glass, Spacing, Type } from "@/constants/theme";
 import {
     getJobDetail,
     type SilverJobDetail,
@@ -23,6 +23,7 @@ import {
     ChevronRight,
     Clock,
     Handshake,
+    Info,
     MessageCircle,
     Zap,
 } from "@/components/ui/icons";
@@ -78,9 +79,15 @@ import { ScreenContainer } from "./ui/ScreenContainer";
 import { ReferralsSections } from "./referrals/ReferralsSections";
 import {
   buildReferralRows,
+  otherFirstName,
   type ReferralRow,
   type ThreadLike,
 } from "./referrals/referralRows";
+import { HowItWorksSheet } from "./referrals/HowItWorksSheet";
+import { submitQuickCheckIn } from "./referrals/quickCheckIn";
+import type { CheckInChip, UpNextAction } from "./referrals/upNext";
+import { suggestedOpener } from "./messages/conversationStarters";
+import { setThreadIntent } from "./messages/threadIntent";
 import { Layout } from "@/lib/responsive";
 import { createSeenOnce } from "@/lib/seenOnce";
 
@@ -1193,12 +1200,114 @@ export function MatchesView({
     }
   };
 
-  const onReferralRowCta = (row: ReferralRow) => {
-    if (row.cta === "Update") {
-      referralsList?.onUpdateStatus(row.checkInReferralId);
+  // ── Up next card (referrals/UpNextCard) ─────────────────────────────
+  // Every action finishes the job it names: Connect connects, Say hi opens
+  // the thread with the opener typed, Refer opens it with the referral flow
+  // up, a status chip saves the status. Nothing here opens a screen just to
+  // start the job over.
+  const [upNextBusyKey, setUpNextBusyKey] = useState<string | null>(null);
+  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  const myJobs = useJobsStore((s) => s.myJobs);
+
+  const upNextExtras = (row: ReferralRow) => {
+    if (row.source.kind !== "interestedApplicant") return undefined;
+    const jobId = row.source.applicant.jobId;
+    const job = myJobs.find((j) => j.id === jobId);
+    return { roleSkills: job?.skills ?? [] };
+  };
+
+  /** The match behind a thread/match row, for the profile sheet. */
+  const matchFor = (row: ReferralRow): Match | undefined => {
+    const src = row.source;
+    if (src.kind === "match") return src.match;
+    if (src.kind !== "thread") return undefined;
+    return matches.find(
+      (m) =>
+        (m.jobId || "") === src.jobId &&
+        (userType === "applicant" ? m.sponsorUserId : m.applicantUserId) ===
+          src.otherUserId,
+    );
+  };
+
+  const onUpNextAction = async (row: ReferralRow, action: UpNextAction) => {
+    const src = row.source;
+    switch (action) {
+      case "connect":
+        setUpNextBusyKey(row.key);
+        try {
+          if (src.kind === "interestedSponsor") {
+            await handleLikeBackSponsor(src.sponsor);
+          } else if (src.kind === "interestedApplicant") {
+            await handleLikeBackApplicant(src.applicant);
+          }
+        } finally {
+          setUpNextBusyKey(null);
+        }
+        return;
+      case "sayHi":
+        if (src.kind === "thread") {
+          const [jobTitle, company] = row.context.split(" · ");
+          setThreadIntent(src.conversationId, {
+            draft: suggestedOpener(
+              otherFirstName(row.title),
+              { jobContext: { jobTitle, company } },
+              userType,
+            ),
+          });
+        }
+        openReferralRow(row);
+        return;
+      case "refer":
+        if (src.kind === "thread") {
+          setThreadIntent(src.conversationId, { openReferral: true });
+        }
+        openReferralRow(row);
+        return;
+      case "ask":
+        referralsList?.onEmptyAction();
+        return;
+      case "moreOptions":
+        referralsList?.onUpdateStatus(row.checkInReferralId);
+        return;
+      case "profile": {
+        const match = matchFor(row);
+        if (match) {
+          openProfile(match, "view");
+          return;
+        }
+        openReferralRow(row);
+        return;
+      }
+      case "review":
+      case "reply":
+      default:
+        openReferralRow(row);
+    }
+  };
+
+  const onQuickCheckIn = async (row: ReferralRow, chip: CheckInChip) => {
+    const referralId = row.checkInReferralId;
+    if (!referralId) {
+      referralsList?.onUpdateStatus();
       return;
     }
-    openReferralRow(row);
+    try {
+      await submitQuickCheckIn(referralId, chip.stage, userType);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      showToast(msg || "Couldn't save that. Try again.", "error");
+      throw err;
+    }
+    const at = new Date().toISOString();
+    patchReferrals((prev) =>
+      prev.map((r) =>
+        r.referralId === referralId
+          ? { ...r, checkInStage: chip.stage, lastLocalCheckInAt: at }
+          : r,
+      ),
+    );
+    queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root });
+    showToast(`Updated. ${otherFirstName(row.title)} will see it.`, "success");
   };
 
   const openReferralDetails = (row: ReferralRow) => {
@@ -1254,13 +1363,25 @@ export function MatchesView({
               same thing. */}
           {isReferralsTab ? (
             <>
-              <Text style={styles.title} accessibilityRole="header">
-                Your <Text style={styles.titleEm}>referrals.</Text>
-              </Text>
+              <View style={styles.titleRow}>
+                <Text style={styles.title} accessibilityRole="header">
+                  Your <Text style={styles.titleEm}>referrals.</Text>
+                </Text>
+                <TouchableOpacity
+                  style={styles.howPill}
+                  onPress={() => setHowItWorksOpen(true)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="How it works"
+                >
+                  <Info size={14} color={Colors.ink} strokeWidth={2.25} />
+                  <Text style={styles.howPillText}>How it works</Text>
+                </TouchableOpacity>
+              </View>
               <Text style={styles.subtitle}>
                 {userType === "applicant"
-                  ? "Your sponsors, and where every referral stands"
-                  : "The people you vouch for, and where each one stands"}
+                  ? "People helping you get in, and where each one stands."
+                  : "People you could vouch for, and where each one stands."}
               </Text>
             </>
           ) : (
@@ -1312,8 +1433,11 @@ export function MatchesView({
             partialError={referralsPartialError}
             selectedConversationId={referralsList!.selectedConversationId}
             onPressRow={openReferralRow}
-            onPressCta={onReferralRowCta}
             onOpenDetails={openReferralDetails}
+            onUpNextAction={onUpNextAction}
+            onQuickCheckIn={onQuickCheckIn}
+            upNextExtras={upNextExtras}
+            busyKey={upNextBusyKey}
             hasMore={referralsList!.hasMore}
             loadingMore={referralsList!.loadingMore}
             onLoadMore={referralsList!.onLoadMore}
@@ -1381,6 +1505,14 @@ export function MatchesView({
         )}
         </ScreenContainer>
       </ScrollView>
+
+      {isReferralsTab && (
+        <HowItWorksSheet
+          visible={howItWorksOpen}
+          role={userType}
+          onClose={() => setHowItWorksOpen(false)}
+        />
+      )}
 
       {/* Matched-profile detail sheet — applicants see sponsor capabilities,
           sponsors see applicant bio/skills/insights. Powered by the shared
@@ -1806,6 +1938,25 @@ const styles = StyleSheet.create({
   header: { marginBottom: Spacing.xxl },
   title: { ...Type.title, color: Colors.ink },
   titleEm: { fontFamily: Fonts.serifItalic, color: Colors.muted },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  // Glass pill — the tab bar's material, not ink (JobsView's createAction).
+  howPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: Glass.onPaper,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Glass.hairline,
+    paddingHorizontal: 12,
+    height: 34,
+    borderRadius: 17,
+  },
+  howPillText: { fontSize: 13, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
   subtitle: {
     fontFamily: Fonts.sansLight,
     fontSize: 16,

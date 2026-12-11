@@ -157,6 +157,11 @@ export interface Job {
    * My Sponsored cards. Only populated for the sponsor's own jobs.
    */
   pendingApplicants?: number;
+  /** ISO timestamps for the sponsor's own roles (/api/jobs/mine/): when the
+   * sponsorship started and when it lapses. My Roles shows "posted N days
+   * ago" and "Closes Dec 17" from these. */
+  createdAt?: string | null;
+  expiresAt?: string | null;
   image: string;
   currentSponsors: JobSponsor[];
   // Optional fields for UI

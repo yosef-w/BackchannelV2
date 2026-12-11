@@ -17,7 +17,8 @@ interface CreateJobUrlScreenProps {
   visible: boolean;
   url: string;
   onSetUrl: (url: string) => void;
-  onContinue: () => void;
+  /** Pass a link to read that one (the clipboard chip) instead of the field. */
+  onContinue: (link?: string) => void;
   onClose: () => void;
 }
 
@@ -73,7 +74,7 @@ export function CreateJobUrlScreen({
 
   return (
     <View style={styles.screen}>
-      <CreateJobStepHeader title="Add a role" onClose={onClose} />
+      <CreateJobStepHeader title="New role" step={1} totalSteps={3} onClose={onClose} />
       {/* Keyboard avoidance is handled once at the flow root
           (CreateJobFlowScreen) — no per-screen KAV. */}
       <View style={styles.flex}>
@@ -87,15 +88,18 @@ export function CreateJobUrlScreen({
           {clipboardUrl && clipboardUrl !== url && (
             <TouchableOpacity
               style={styles.clipboardChip}
+              // They copied it to use it: start reading straight away.
               onPress={() => {
                 onSetUrl(clipboardUrl);
                 setClipboardUrl(null);
+                onContinue(clipboardUrl);
               }}
+              accessibilityRole="button"
               activeOpacity={0.8}
             >
               <Link2 size={15} color={Colors.ink} />
               <Text style={styles.clipboardChipText} numberOfLines={1}>
-                Use copied link: {clipboardUrl.replace(/^https?:\/\//, "")}
+                Read copied link: {clipboardUrl.replace(/^https?:\/\//, "")}
               </Text>
             </TouchableOpacity>
           )}
@@ -112,7 +116,7 @@ export function CreateJobUrlScreen({
               autoCapitalize="none"
               autoCorrect={false}
               autoFocus
-              onSubmitEditing={canContinue ? onContinue : undefined}
+              onSubmitEditing={canContinue ? () => onContinue() : undefined}
               returnKeyType="go"
             />
             {url.trim().length > 0 && (
@@ -134,7 +138,7 @@ export function CreateJobUrlScreen({
           <TouchableOpacity
             style={[styles.continueBtn, !canContinue && styles.continueBtnDisabled]}
             disabled={!canContinue}
-            onPress={onContinue}
+            onPress={() => onContinue()}
             activeOpacity={0.85}
           >
             <Text

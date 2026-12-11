@@ -85,9 +85,17 @@ import { checkProfileCompleteness } from "@/utils/profileCompletion";
 import { saveSponsorRequestOutcome } from "@/utils/sponsorRequestCache";
 import { AlreadyLikedOverlay } from "./home/AlreadyLikedOverlay";
 import { ApplicantProfileCard } from "./home/ApplicantProfileCard";
-import { DeckDoneCard } from "./home/DeckDoneCard";
+import { DeckDoneCard, type UpNext } from "./home/DeckDoneCard";
 import { FullBioModal } from "./home/FullBioModal";
-import { GetSponsorModal } from "./home/GetSponsorModal";
+import { GateLine } from "./home/GateLine";
+import {
+  holdDecision,
+  peekHeldDecision,
+  takeHeldDecision,
+  type HeldDecision,
+} from "./home/heldDecision";
+import { askedFirst, isDividerAt, roleToOpen, suggestedCount } from "./home/sponsor/deckOrder";
+import { SponsorDivider } from "./home/sponsor/SponsorDivider";
 import { JobCardContent } from "./home/JobCardContent";
 import { JobBriefCard } from "./home/applicant/JobBriefCard";
 import { buildJobFacts } from "./home/applicant/jobFacts";
@@ -202,6 +210,19 @@ const PAGE_PADDING = Spacing.xxl;
 // re-entry (so new applicants surface). Keeps rapid role-switching instant
 // without serving a stale deck all day.
 const DECK_CACHE_TTL_MS = 5 * 60 * 1000;
+
+/** How long a Pass or an Ask can be undone before it's sent. Under the
+ * toast's own 5.5s, so Undo is never shown for something already sent. */
+const UNDO_MS = 5000;
+type PendingUndo = { timer: ReturnType<typeof setTimeout>; commit: () => void };
+
+/** Set once a sponsor has seen the match celebration — every connect after
+ * that is a quiet toast. */
+const SPONSOR_FIRST_CONNECT_KEY = "home.sponsorFirstConnectCelebrated";
+
+function firstNameOf(name: unknown): string {
+  return typeof name === "string" ? name.trim().split(/\s+/)[0] || "" : "";
+}
 
 export function HomeView({
   userType,
@@ -520,18 +541,8 @@ export function HomeView({
     ? checkProfileCompleteness(profileData, userType)
     : { isComplete: false, percentage: 0, missingFields: [] };
 
-  // Apply Modal State (for non-sponsored jobs)
-  const [showApplyModal, setShowApplyModal] = useState(false);
-  const [applyStep, setApplyStep] = useState<"select" | "requested">("select");
-  const [pendingJob, setPendingJob] = useState<Job | null>(null);
-  const [isRequestingSponsor, setIsRequestingSponsor] = useState(false);
-  // Server-rendered message for the "requested" success step. The backend
-  // returns context-aware copy (count of sponsors notified, "already has a
-  // sponsor", "no sponsors at this company yet", etc.) — surface it verbatim
-  // so the user sees the actual outcome.
-  const [sponsorRequestMessage, setSponsorRequestMessage] = useState<
-    string | null
-  >(null);
+  // "Ask for a sponsor" is one tap now (2026-12): no two-step modal. The
+  // request goes out after the Undo window (deferWithUndo below).
   const [waitlistedJobIds, setWaitlistedJobIds] = useState<Set<string>>(
     new Set(),
   );
@@ -573,6 +584,18 @@ export function HomeView({
     isActionPendingRef.current = pending;
     setIsActionPendingState(pending);
   };
+
+  // The decision waiting out its Undo window (deferWithUndo). Sent at once
+  // when another decision replaces it, and when Home unmounts.
+  const pendingUndoRef = useRef<PendingUndo | null>(null);
+  const flushPendingUndo = useCallback(() => {
+    const p = pendingUndoRef.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    pendingUndoRef.current = null;
+    p.commit();
+  }, []);
+  useEffect(() => () => flushPendingUndo(), [flushPendingUndo]);
 
   // Drives the cross-fade between profiles. The old swipeX horizontal
   // translation + rotateY card-flip shared values were removed with the
@@ -764,12 +787,90 @@ export function HomeView({
   const jobStatusLabel = !jobFacts?.id
     ? null
     : waitlistedJobIds.has(jobFacts.id)
-      ? "WAITLISTED"
+      ? "Waitlisted"
       : requestedSponsorJobIds.has(jobFacts.id)
-        ? "SPONSOR REQUESTED"
+        ? "Sponsor requested"
         : appliedJobIds.has(jobFacts.id)
-          ? "APPLIED"
+          ? "Applied"
           : null;
+
+  // The divider between the people who asked and the people we suggest
+  // (deckOrder): shown in place of the first suggested card, once per deck
+  // position. Not a card — the deck index doesn't move for it.
+  const [dividerPassed, setDividerPassed] = useState<string | null>(null);
+  const dividerKey = `${profilesJobId ?? ""}:${currentProfileIndex}`;
+  const showDivider =
+    sponsorV2 &&
+    !isDeckFinished &&
+    profilesJobId === activeSponsoredJobId &&
+    currentProfileIndex < sponsorProfiles.length &&
+    isDividerAt(sponsorProfiles, currentProfileIndex) &&
+    dividerPassed !== dividerKey;
+  const dividerSwitchTo = showDivider
+    ? sponsoredJobs
+        .filter((j) => j.jobId !== activeSponsoredJobId && (j.likesCount ?? 0) > 0)
+        .sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0))[0] ?? null
+    : null;
+
+  // The gate line over the card: what's left before an accept can go out.
+  const gateLine =
+    isTester
+      ? null
+      : userType === "applicant" && profileData && !profileCompletion.isComplete
+        ? {
+            text: `Finish your card to send interest · ${profileCompletion.missingFields.length} left`,
+            onPress: () => setShowProfileCompletionModal(true),
+          }
+        : userType === "sponsor" && !workEmailVerified
+          ? {
+              text: "Verify your work email to connect",
+              onPress: () => setShowEmailVerificationModal(true),
+            }
+          : null;
+
+  // Who the held decision is for, named in the gate's sheet ("Finish your
+  // card, then Daniel sees it"). Read when a gate sheet opens.
+  const held = peekHeldDecision();
+  const heldForLabel = !held
+    ? null
+    : held.kind === "connect"
+      ? held.name
+      : held.ask
+        ? null
+        : ((currentData as Job | undefined)?.id != null &&
+            String((currentData as Job).id) === held.jobId &&
+            (currentData as Job).sponsorInfo?.name
+            ? firstNameOf((currentData as Job).sponsorInfo?.name)
+            : held.label);
+
+  // The done card's one Up next. Sponsors: another role where people are
+  // waiting. Applicants: the card sponsors read when they open the interest.
+  const otherWaitingRole =
+    userType === "sponsor"
+      ? sponsoredJobs
+          .filter((j) => j.jobId !== activeSponsoredJobId && (j.likesCount ?? 0) > 0)
+          .sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0))[0] ?? null
+      : null;
+  const doneUpNext: UpNext | null =
+    userType === "sponsor"
+      ? otherWaitingRole
+        ? {
+            eyebrow: "Up next",
+            title: `${otherWaitingRole.likesCount} asked for ${otherWaitingRole.title}`,
+            detail: "They're waiting on your read.",
+            cta: "Switch",
+            onPress: () => handleSwitchRole(otherWaitingRole.jobId),
+          }
+        : null
+      : sessionLikes > 0 && onNavigateToProfile
+        ? {
+            eyebrow: "Up next",
+            title: "Sponsors read your card next",
+            detail: "A sharper prompt is the best thing you can add today.",
+            cta: "Open my card",
+            onPress: onNavigateToProfile,
+          }
+        : null;
 
   const isAlreadyLiked =
     !!currentItemId &&
@@ -889,10 +990,9 @@ export function HomeView({
   // from the backend on mount — previously these Sets only ever grew from
   // in-session swipes, so a restart lost the "Waitlisted" / "Applied"
   // banner on every already-actioned card, and a re-swipe on one could
-  // re-open the Get-a-Sponsor modal for a job the applicant already
-  // requested. `getWaitlistedJobs` seeds both waitlistedJobIds and
+  // re-ask for a sponsor on a job the applicant already asked about. `getWaitlistedJobs` seeds both waitlistedJobIds and
   // requestedSponsorJobIds — the backend doesn't distinguish "waitlisted
-  // only" from "waitlisted + requested a sponsor" (handleGetSponsor always
+  // only" from "waitlisted + requested a sponsor" (commitAsk always
   // does both together), so both banners resolve to the same signal here;
   // that matches how the two are actually always set in tandem.
   useEffect(() => {
@@ -996,6 +1096,25 @@ export function HomeView({
         const response = await getMyJobs();
         if (useJobsStore.getState().myJobs.length === 0) {
           setMyJobs((response.jobs || []).map(transformMyJobRow));
+        }
+        // The remembered role keeps its place unless nobody is waiting on
+        // it and someone is waiting on another (deckOrder.roleToOpen) —
+        // land where the work is. Only before the first decision.
+        const remembered = useJobsStore.getState().activeSponsoredJobId;
+        const open = roleToOpen(
+          (response.jobs || []).map((j) => ({
+            jobId: String(j.JOB_ID),
+            waiting: Number(j.PENDING_LIKES_COUNT ?? j.LIKES_COUNT ?? 0),
+          })),
+          remembered,
+        );
+        if (
+          open &&
+          open !== remembered &&
+          useJobsStore.getState().progress <= 1 &&
+          !isActionPendingRef.current
+        ) {
+          setActiveSponsoredJobId(open);
         }
       } catch {
         // silent — the card just shows fewer role-side fit rows
@@ -1126,9 +1245,10 @@ export function HomeView({
           // `fetchFullProfileFor` call below still runs for the deeper
           // sections (experiences / education / certifications / languages
           // / achievements) which the pack does NOT include.
-          const transformedProfiles = transformProfilePackRows(
-            response.profiles,
-          );
+          // People who asked for the sponsor's referral first (deckOrder).
+          const transformedProfiles = SPONSOR_DECK_V2
+            ? askedFirst(transformProfilePackRows(response.profiles))
+            : transformProfilePackRows(response.profiles);
 
           console.log(
             "[HomeView] Transformed first profile:",
@@ -1346,16 +1466,39 @@ export function HomeView({
   };
 
   const handleSwipe = async (isAccept: boolean) => {
-    // Check profile completeness for applicants before any swipe action (unless they're a tester).
-    // Gate on isComplete (every required field present) rather than a percentage
-    // threshold, so no single required field — e.g. photo or bio — can be skipped.
-    if (userType === "applicant" && !profileCompletion.isComplete && !isTester) {
+    // Gates that remember (2026-12, docs/HOME_DECK.md). Only an ACCEPT is
+    // gated — passing tells nobody anything, so it never needed a finished
+    // profile. The accept they made is held (heldDecision) and sent the
+    // moment the gate clears, instead of being dropped.
+    // Applicants: isComplete (every required field present), not a
+    // percentage, so no single required field — photo, bio — is skippable.
+    if (isAccept && userType === "applicant" && !profileCompletion.isComplete && !isTester) {
+      const job = currentData as Job;
+      if (job?.id) {
+        holdDecision({
+          kind: "interest",
+          jobId: String(job.id),
+          label: job.company || job.title || "this role",
+          ask: job.isSponsored === false,
+          sponsorUserId: job.sponsorInfo?.userId ? String(job.sponsorInfo.userId) : undefined,
+        });
+      }
       setShowProfileCompletionModal(true);
       return;
     }
 
-    // Block sponsors from swiping until they've verified their work email
-    if (userType === "sponsor" && !workEmailVerified && !isTester) {
+    // Sponsors connect once their work email is verified.
+    if (isAccept && userType === "sponsor" && !workEmailVerified && !isTester) {
+      const card = currentData as ProfileDeckCard;
+      const uid = card?.USER_ID || card?.id;
+      if (uid) {
+        holdDecision({
+          kind: "connect",
+          applicantUserId: String(uid),
+          jobId: activeSponsoredJobId || null,
+          name: firstNameOf(card?.name) || "this applicant",
+        });
+      }
       setShowEmailVerificationModal(true);
       return;
     }
@@ -1383,12 +1526,21 @@ export function HomeView({
         nextProfile(true);
         return;
       }
-      // Applicant branch — currentData is a Job here (deck invariant). Opens
-      // a separate modal rather than advancing the deck itself, so this
-      // doesn't set the pending guard — nothing here would ever release it.
-      setPendingJob(currentData as Job);
-      setApplyStep("select");
-      setShowApplyModal(true);
+      // One tap (2026-12): the deck moves on at once and the ask goes out
+      // after the Undo window. It used to open a two-step modal.
+      const job = currentData as Job;
+      const jobId = String(job.id);
+      const label = job.company || job.title || "this role";
+      const at = { index: currentProfileIndex, progress };
+      setActionPending(true);
+      nextProfile(true);
+      deferWithUndo(
+        `Asked for a sponsor at ${label}.`,
+        () => {
+          void commitAsk(jobId, label);
+        },
+        at,
+      );
       return;
     }
 
@@ -1455,6 +1607,9 @@ export function HomeView({
     if (isAccept) {
       // Call like API when accepting
       let didMatch = false;
+      // A sponsor's connect that matched, after their first: a toast with
+      // "Say hi" instead of the full-screen celebration (quiet connect).
+      let quietMatch: { name: string; jobId?: string; userId: string } | null = null;
       let jobGone = false;
       let apiError = false;
       try {
@@ -1552,23 +1707,38 @@ export function HomeView({
               ).catch(() => {});
             }
 
-            // Show match celebration modal on mutual like
+            // On a mutual like: the celebration once, on a sponsor's
+            // first connect ever; after that a quiet toast with "Say hi"
+            // (2026-12) — a sponsor connecting with their tenth person
+            // doesn't need a full-screen moment, and it held the deck.
             if (response.matched) {
               console.log("[HomeView] 🎉 It's a match!");
-              didMatch = true;
               onMatchCreated?.();
               incrementSessionMatches();
               const matchName =
                 card.name ||
                 `${(card.FIRST_NAME as string) || ""} ${(card.LAST_NAME as string) || ""}`.trim() ||
                 "Applicant";
-              setMatchedUser({
-                name: matchName,
-                image: card.image || (card.PHOTO_URL as string) || "",
-                role: card.desiredRole || (card.role as string) || "",
-                jobId: activeSponsoredJobId || undefined,
-                userId: String(applicantUserId),
-              });
+              const celebrated = await AsyncStorage.getItem(SPONSOR_FIRST_CONNECT_KEY).catch(
+                () => null,
+              );
+              if (celebrated) {
+                quietMatch = {
+                  name: firstNameOf(matchName) || matchName,
+                  jobId: activeSponsoredJobId || undefined,
+                  userId: String(applicantUserId),
+                };
+              } else {
+                didMatch = true;
+                AsyncStorage.setItem(SPONSOR_FIRST_CONNECT_KEY, "1").catch(() => {});
+                setMatchedUser({
+                  name: matchName,
+                  image: card.image || (card.PHOTO_URL as string) || "",
+                  role: card.desiredRole || (card.role as string) || "",
+                  jobId: activeSponsoredJobId || undefined,
+                  userId: String(applicantUserId),
+                });
+              }
               trackMatchCreated({
                 jobId: activeSponsoredJobId || undefined,
                 origin: "sponsor_swipe",
@@ -1607,6 +1777,15 @@ export function HomeView({
         // eventually call nextProfile (which releases it for every other
         // outcome).
         setActionPending(false);
+      } else if (quietMatch) {
+        const m = quietMatch;
+        showToast(`Connected with ${m.name}.`, "success", {
+          label: "Say hi",
+          onPress: () => {
+            if (m.jobId) onNavigateToMessages?.(m.jobId, m.userId);
+          },
+        });
+        nextProfile(true);
       } else if (!didMatch) {
         // No mutual match: a quiet note, and the deck moves on at once.
         const subject =
@@ -1627,42 +1806,203 @@ export function HomeView({
       }
       // When didMatch=true, nextProfile is called when the match modal is dismissed
     } else {
-      // Skip / swipe-left analytics — fired regardless of role.
+      // Pass, with Undo (2026-12): the deck moves on at once, but nothing
+      // is recorded (feed history, analytics) until the Undo window closes.
+      const at = { index: currentProfileIndex, progress };
+      let label = "this one";
+      let commit: () => void = () => {};
       if (userType === "applicant") {
-        const skippedJobId = currentData?.id;
+        const job = currentData as Job;
+        const skippedJobId = job?.id;
+        label = job?.company || job?.title || "this role";
         if (skippedJobId) {
-          trackJobSkipped({
-            jobId: String(skippedJobId),
-            isSponsored:
-              "isSponsored" in currentData
-                ? Boolean(currentData.isSponsored)
-                : false,
-          });
-          // Record "passed" in the feed history (fire-and-forget)
-          recordJobFeedAction(String(skippedJobId), "passed").catch(() => {});
+          const isSponsored = "isSponsored" in currentData ? Boolean(currentData.isSponsored) : false;
+          commit = () => {
+            trackJobSkipped({ jobId: String(skippedJobId), isSponsored });
+            recordJobFeedAction(String(skippedJobId), "passed").catch(() => {});
+          };
         }
       } else {
         // Sponsor skipping — currentData is a ProfileDeckCard (deck invariant).
         const card = currentData as ProfileDeckCard;
         const skippedApplicantId = card?.USER_ID || card?.id;
+        label = firstNameOf(card?.name) || "this applicant";
+        const jobId = activeSponsoredJobId;
         if (skippedApplicantId) {
-          trackProfileSkipped({
-            applicantUserId: String(skippedApplicantId),
-            jobId: activeSponsoredJobId || undefined,
-          });
-          // Record "passed" in the feed history (fire-and-forget)
-          if (activeSponsoredJobId) {
-            recordProfileFeedAction(
-              activeSponsoredJobId,
-              String(skippedApplicantId),
-              "passed",
-            ).catch(() => {});
-          }
+          commit = () => {
+            trackProfileSkipped({
+              applicantUserId: String(skippedApplicantId),
+              jobId: jobId || undefined,
+            });
+            if (jobId) {
+              recordProfileFeedAction(jobId, String(skippedApplicantId), "passed").catch(() => {});
+            }
+          };
         }
       }
       nextProfile(false);
+      deferWithUndo(`Passed on ${label}.`, commit, at);
     }
   };
+
+  // ── Undo (2026-12) ────────────────────────────────────────────────────
+  // A Pass or an Ask goes out UNDO_MS after the tap, not at the tap; the
+  // toast's Undo cancels it and steps the deck back to the card. One at a
+  // time — a new decision sends the previous one straight away — and
+  // leaving Home sends whatever's waiting.
+  const deferWithUndo = (
+    message: string,
+    commit: () => void,
+    at: { index: number; progress: number },
+  ) => {
+    flushPendingUndo();
+    const entry: PendingUndo = {
+      commit,
+      timer: setTimeout(() => {
+        if (pendingUndoRef.current === entry) pendingUndoRef.current = null;
+        commit();
+      }, UNDO_MS),
+    };
+    pendingUndoRef.current = entry;
+    showToast(message, "info", {
+      label: "Undo",
+      onPress: () => {
+        if (pendingUndoRef.current !== entry) return;
+        clearTimeout(entry.timer);
+        pendingUndoRef.current = null;
+        // If the leaving card is still fading out, let that finish first
+        // or its index bump would land after ours.
+        const stepBack = () => {
+          scrollRef.current?.scrollTo({ y: 0, animated: false });
+          setCurrentProfileIndex(at.index);
+          setProgress(at.progress);
+          AccessibilityInfo.announceForAccessibility("Undone");
+        };
+        if (isActionPendingRef.current) setTimeout(stepBack, 260);
+        else stepBack();
+      },
+    });
+  };
+
+  // The ask itself (was handleGetSponsor + the two-step modal). Both calls
+  // in parallel: request-sponsor notifies people at the company;
+  // join-waitlist queues the applicant for when ANYONE sponsors the role.
+  // allSettled so one failing doesn't lose the other half, and only the
+  // half that succeeded is tracked or marked.
+  const commitAsk = async (jobId: string, label: string) => {
+    const [requestRes, waitlistRes] = await Promise.allSettled([
+      requestSponsorForJob(jobId),
+      joinWaitlist(jobId),
+    ]);
+    if (requestRes.status === "fulfilled") {
+      trackSponsorRequested({ jobId });
+      // The backend's context-aware copy isn't persisted server-side —
+      // mirror it for the Matches screen's Waitlisted detail
+      // (utils/sponsorRequestCache.ts).
+      if (requestRes.value.message) {
+        saveSponsorRequestOutcome(jobId, requestRes.value.message);
+      }
+      setRequestedSponsorJobIds((prev) => new Set([...prev, jobId]));
+    } else {
+      console.warn("[HomeView] request-sponsor failed:", requestRes.reason);
+    }
+    if (waitlistRes.status === "fulfilled") {
+      trackJobWaitlistJoined({ jobId });
+      setWaitlistedJobIds((prev) => new Set([...prev, jobId]));
+    } else {
+      console.warn("[HomeView] join-waitlist failed:", waitlistRes.reason);
+    }
+    if (requestRes.status !== "fulfilled" && waitlistRes.status !== "fulfilled") {
+      showToast(`Couldn't ask for a sponsor at ${label}. Try again from its card.`, "error");
+      return false;
+    }
+    return true;
+  };
+
+  // Sends a decision a gate held, once the gate clears (heldDecision.ts).
+  const sendHeldDecision = async (d: HeldDecision) => {
+    const stillShowing = currentItemId != null && (
+      (d.kind === "interest" && String(currentItemId) === d.jobId) ||
+      (d.kind === "connect" && String(currentItemId) === d.applicantUserId)
+    );
+    try {
+      if (d.kind === "interest") {
+        if (d.ask) {
+          if (await commitAsk(d.jobId, d.label)) {
+            showToast(`Your ask for a sponsor at ${d.label} went out.`, "success");
+          }
+        } else {
+          const response = await likeJob(d.jobId);
+          setAppliedJobIds((prev) => new Set([...prev, d.jobId]));
+          setLikedIds((prev) => new Set([...prev, d.jobId]));
+          incrementSessionLikes();
+          recordJobFeedAction(d.jobId, "liked").catch(() => {});
+          trackJobLiked({ jobId: d.jobId, isSponsored: true, matched: Boolean(response.matched) });
+          if (response.matched) {
+            onMatchCreated?.();
+            incrementSessionMatches();
+            trackMatchCreated({ jobId: d.jobId, origin: "applicant_swipe" });
+            showToast(`Your interest in ${d.label} went out, and it's a match.`, "success", {
+              label: "Say hi",
+              onPress: () => onNavigateToMessages?.(d.jobId, d.sponsorUserId),
+            });
+          } else {
+            showToast(`Your interest in ${d.label} went out.`, "success");
+          }
+        }
+      } else {
+        const response = await likeProfile(d.applicantUserId, d.jobId || undefined);
+        setLikedIds((prev) => new Set([...prev, d.applicantUserId]));
+        incrementSessionLikes();
+        trackProfileLiked({
+          applicantUserId: d.applicantUserId,
+          jobId: d.jobId || undefined,
+          matched: Boolean(response.matched),
+        });
+        if (d.jobId) {
+          recordProfileFeedAction(d.jobId, d.applicantUserId, "liked").catch(() => {});
+        }
+        if (response.matched) {
+          onMatchCreated?.();
+          incrementSessionMatches();
+          trackMatchCreated({ jobId: d.jobId || undefined, origin: "sponsor_swipe" });
+          showToast(`Connected with ${d.name}.`, "success", {
+            label: "Say hi",
+            onPress: () => {
+              if (d.jobId) onNavigateToMessages?.(d.jobId, d.applicantUserId);
+            },
+          });
+        } else {
+          showToast(`Your connect with ${d.name} went out.`, "success");
+        }
+      }
+      if (stillShowing && !isActionPendingRef.current) {
+        setActionPending(true);
+        nextProfile(true);
+      }
+    } catch (err) {
+      console.warn("[HomeView] Held decision failed:", err);
+      const who = d.kind === "interest" ? d.label : d.name;
+      showToast(`Couldn't send that to ${who}. Try again from the card.`, "error");
+    }
+  };
+
+  // Gate cleared → send what it held. Applicants: the profile is complete
+  // (profileData loaded, so a cold "incomplete" never counts as a change).
+  // Sponsors: the work email just verified.
+  const profileReady = !!profileData && profileCompletion.isComplete;
+  useEffect(() => {
+    if (userType !== "applicant" || !(profileReady || isTester)) return;
+    const d = takeHeldDecision("interest");
+    if (d) void sendHeldDecision(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userType, profileReady, isTester]);
+  useEffect(() => {
+    if (userType !== "sponsor" || !(workEmailVerified || isTester)) return;
+    const d = takeHeldDecision("connect");
+    if (d) void sendHeldDecision(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userType, workEmailVerified, isTester]);
 
   // Profile transition: the decided card leaves the way the user chose —
   // a short drift and tilt left for Pass, right for an accept — as it
@@ -1730,6 +2070,9 @@ export function HomeView({
     // switch land mid-action regardless of how it was triggered.
     if (isActionPendingRef.current) return;
     if (!newJobId || newJobId === activeSponsoredJobId) return;
+    // A Pass waiting out its Undo belongs to the role we're leaving — send
+    // it now, so Undo can't step the NEW role's deck back.
+    flushPendingUndo();
     if (
       activeSponsoredJobId &&
       profilesJobId === activeSponsoredJobId &&
@@ -1772,66 +2115,6 @@ export function HomeView({
     if (jobId && onNavigateToMessages) {
       onNavigateToMessages(jobId, userId);
     }
-  };
-
-  // Combined "Get a Sponsor" — fires both APIs in parallel. Request-sponsor
-  // pushes notifications to employees at the company; join-waitlist makes
-  // sure the applicant is queued for a notification when *anyone* sponsors
-  // the job (whether through our outbound notification or any other path).
-  // Promise.allSettled so a single failure doesn't lose the other half.
-  const handleGetSponsor = async () => {
-    if (!pendingJob?.id) return;
-    const jobId = String(pendingJob.id);
-    setIsRequestingSponsor(true);
-    setSponsorRequestMessage(null);
-    const [requestRes, waitlistRes] = await Promise.allSettled([
-      requestSponsorForJob(jobId),
-      joinWaitlist(jobId),
-    ]);
-    // Only track + flip local pending state for the half of the pair that
-    // actually succeeded — previously both fired unconditionally, so a
-    // fully-failed request (e.g. offline) still recorded
-    // trackSponsorRequested/trackJobWaitlistJoined and showed "Request
-    // sent!" with a badge, overcounting the funnel and lying to the user.
-    if (requestRes.status === "fulfilled") {
-      trackSponsorRequested({ jobId });
-      // Backend's context-aware copy: count of sponsors, "already has a
-      // sponsor", "no sponsors at this company yet", duplicate request, etc.
-      setSponsorRequestMessage(requestRes.value.message ?? null);
-      // Mirror it locally so the Matches screen's Waitlisted detail can show
-      // it later — the backend doesn't persist/return this message anywhere
-      // (see utils/sponsorRequestCache.ts), so without this it's gone the
-      // moment the user navigates away.
-      if (requestRes.value.message) {
-        saveSponsorRequestOutcome(jobId, requestRes.value.message);
-      }
-      setRequestedSponsorJobIds((prev) => new Set([...prev, jobId]));
-    } else {
-      console.warn("[HomeView] request-sponsor failed:", requestRes.reason);
-    }
-    if (waitlistRes.status === "fulfilled") {
-      trackJobWaitlistJoined({ jobId });
-      setWaitlistedJobIds((prev) => new Set([...prev, jobId]));
-    } else {
-      console.warn("[HomeView] join-waitlist failed:", waitlistRes.reason);
-    }
-    setIsRequestingSponsor(false);
-    // Only show the "Request sent!" success step if at least one half
-    // actually succeeded; otherwise let the user retry from the select step.
-    if (requestRes.status === "fulfilled" || waitlistRes.status === "fulfilled") {
-      setApplyStep("requested");
-    } else {
-      showToast("Couldn't send that right now. Please try again.", "error");
-    }
-  };
-
-  const handleApplyModalDone = () => {
-    setShowApplyModal(false);
-    setPendingJob(null);
-    // Advance the deck so the actioned card moves to the back. Use
-    // nextProfile so progress advances in lock-step with currentIndex —
-    // a bare setCurrentProfileIndex left the progress bar frozen.
-    nextProfile(true);
   };
 
   // The card transition (see nextProfile): while exitDir is set the card
@@ -2163,6 +2446,7 @@ export function HomeView({
                       : "/(tabs)/matches",
                   )
                 }
+                upNext={doneUpNext}
               />
             </View>
           ) : userType === "sponsor" && sponsoredJobs.length === 0 ? (
@@ -2224,7 +2508,7 @@ export function HomeView({
               >
                 <View style={styles.livePill}>
                   <Animated.View style={[styles.liveDot, livePulseStyle]} />
-                  <Text style={styles.livePillText}>LIVE</Text>
+                  <Text style={styles.livePillText}>Live</Text>
                 </View>
 
                 {activeSponsoredJob && (
@@ -2271,7 +2555,7 @@ export function HomeView({
                     activeOpacity={0.85}
                   >
                     <Text style={styles.sponsorEmptyPrimaryText}>
-                      Sponsor Another
+                      Sponsor another role
                     </Text>
                     <ChevronRight color={Colors.paper} size={18} strokeWidth={2.5} />
                   </TouchableOpacity>
@@ -2292,7 +2576,9 @@ export function HomeView({
                             const response =
                               await fetchProfilesPack(fetchingForJobId);
                             setProfiles(
-                              transformProfilePackRows(response.profiles),
+                              SPONSOR_DECK_V2
+                                ? askedFirst(transformProfilePackRows(response.profiles))
+                                : transformProfilePackRows(response.profiles),
                             );
                             setProfilesJobId(fetchingForJobId);
                           } catch (err) {
@@ -2324,7 +2610,7 @@ export function HomeView({
                 <View style={styles.emptyIconCircle}>
                   <RefreshCcw color={Colors.ink} size={32} />
                 </View>
-                <Text style={styles.emptyTitle}>Couldn&apos;t Load Profiles</Text>
+                <Text style={styles.emptyTitle}>Couldn&apos;t load applicants</Text>
                 <Text style={styles.emptySub}>
                   We hit a snag fetching applicants for this role.
                   {"\n\n"}
@@ -2346,7 +2632,9 @@ export function HomeView({
                           setProfilesLoading(true);
                           const response = await fetchProfilesPack(id);
                           setProfiles(
-                            transformProfilePackRows(response.profiles),
+                            SPONSOR_DECK_V2
+                              ? askedFirst(transformProfilePackRows(response.profiles))
+                              : transformProfilePackRows(response.profiles),
                           );
                           setProfilesJobId(id);
                         } catch (err) {
@@ -2363,7 +2651,7 @@ export function HomeView({
                   }}
                 >
                   <RefreshCcw color={Colors.paper} size={18} />
-                  <Text style={styles.primaryBtnText}>Try Again</Text>
+                  <Text style={styles.primaryBtnText}>Try again</Text>
                 </TouchableOpacity>
               </Animated.View>
             </View>
@@ -2377,7 +2665,7 @@ export function HomeView({
                 <View style={styles.emptyIconCircle}>
                   <RefreshCcw color={Colors.ink} size={32} />
                 </View>
-                <Text style={styles.emptyTitle}>Couldn&apos;t Load Roles</Text>
+                <Text style={styles.emptyTitle}>Couldn&apos;t load roles</Text>
                 <Text style={styles.emptySub}>
                   Something went wrong loading your roles. Check your connection
                   and try again.
@@ -2408,7 +2696,7 @@ export function HomeView({
                   }}
                 >
                   <RefreshCcw color={Colors.paper} size={18} />
-                  <Text style={styles.primaryBtnText}>Try Again</Text>
+                  <Text style={styles.primaryBtnText}>Try again</Text>
                 </TouchableOpacity>
               </Animated.View>
             </View>
@@ -2477,8 +2765,27 @@ export function HomeView({
             <View style={styles.cardStage}>
               <SkeletonCard variant={userType === "sponsor" ? "sponsor" : "applicant"} />
             </View>
+          ) : showDivider ? (
+            <View style={styles.fullEmptyContainer}>
+              <SponsorDivider
+                roleTitle={activeSponsoredJob?.title || "this role"}
+                suggested={suggestedCount(sponsorProfiles)}
+                onSeeMore={() => setDividerPassed(dividerKey)}
+                switchTo={
+                  dividerSwitchTo
+                    ? { title: dividerSwitchTo.title, waiting: dividerSwitchTo.likesCount ?? 0 }
+                    : null
+                }
+                onSwitch={
+                  dividerSwitchTo
+                    ? () => handleSwitchRole(dividerSwitchTo.jobId)
+                    : undefined
+                }
+              />
+            </View>
           ) : (
             <>
+              {gateLine ? <GateLine text={gateLine.text} onPress={gateLine.onPress} /> : null}
               {/* Wraps the scrollable card AND whatever sits on top of it
                   (the floating Pass/Connect buttons, or — when the card is
                   one we've already liked, most commonly because "Review
@@ -2595,6 +2902,17 @@ export function HomeView({
                           facts={jobFacts}
                           statusLabel={jobStatusLabel}
                           stageHeight={stageHeight}
+                          onOpenSponsor={(() => {
+                            const sp = (currentData as Job).sponsorInfo;
+                            return onShowPublicProfile && sp?.userId
+                              ? () =>
+                                  onShowPublicProfile({
+                                    USER_ID: String(sp.userId),
+                                    name: sp.name || "",
+                                    profileImageUrl: sp.image || null,
+                                  })
+                              : undefined;
+                          })()}
                           scrollY={plateScrollY}
                           onReport={
                             reportTarget?.userId
@@ -2703,8 +3021,8 @@ export function HomeView({
                   {/* The decide control — a glass Pass circle and the
                       accept verb as one ink pill (DecisionPills). Verbs
                       know the role and the card: Connect (sponsor),
-                      Interested (applicant), Waitlist (a role with no
-                      sponsor yet).
+                      Interested (applicant), Ask for a sponsor (a role
+                      with no sponsor yet).
                       Capped and centered (styles.verdictBarWrap) — on
                       iPad this control row would otherwise stretch to
                       ~1000pt+, same phone-only oversight ScreenContainer
@@ -2712,18 +3030,18 @@ export function HomeView({
                   <View style={styles.verdictBarWrap}>
                     {applicantV2 ? (
                       /* The same control the sponsor decides with — the
-                         accept verb knows the card: Interested, or Waitlist
-                         for a role with no sponsor yet. */
+                         accept verb knows the card: Interested, or Ask for
+                         a sponsor on a role with no sponsor yet. */
                       <DecisionPills
                         passLabel="Pass"
-                        acceptLabel={jobFacts?.unsponsored ? "Waitlist" : "Interested"}
+                        acceptLabel={jobFacts?.unsponsored ? "Ask for a sponsor" : "Interested"}
                         onPass={() => handleSwipe(false)}
                         onAccept={() => handleSwipe(true)}
                         disabled={isActionPending}
                         passAccessibilityLabel="Pass on this role"
                         acceptAccessibilityLabel={
                           jobFacts?.unsponsored
-                            ? "Join the waitlist for this role"
+                            ? "Ask for a sponsor for this role"
                             : "Show interest in this role"
                         }
                       />
@@ -2780,24 +3098,12 @@ export function HomeView({
         onMessage={handleMatchModalMessage}
       />
 
-      {/* Get-a-Sponsor Action Modal (For Non-Sponsored Jobs) */}
-      <Modal visible={showApplyModal} animationType="none" transparent>
-        <GetSponsorModal
-          visible={showApplyModal}
-          applyStep={applyStep}
-          companyName={pendingJob?.company}
-          isRequestingSponsor={isRequestingSponsor}
-          onClose={() => setShowApplyModal(false)}
-          onGetSponsor={handleGetSponsor}
-          onDone={handleApplyModalDone}
-        />
-      </Modal>
-
       {/* Profile Completion Modal */}
       <ProfileCompletionModal
         visible={showProfileCompletionModal}
         onClose={() => setShowProfileCompletionModal(false)}
         profileCompletion={profileCompletion}
+        heldFor={heldForLabel}
         onGoToProfile={() => {
           setShowProfileCompletionModal(false);
           onNavigateToProfile?.();
@@ -2832,6 +3138,7 @@ export function HomeView({
       >
         <WorkEmailVerificationModal
           visible={showEmailVerificationModal}
+          heldFor={heldForLabel}
           onClose={() => setShowEmailVerificationModal(false)}
           onTesterBypass={() => {
             setIsTester(true);
@@ -3376,9 +3683,8 @@ const styles = StyleSheet.create({
   },
   livePillText: {
     color: Colors.paper,
-    fontSize: 10,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 1.2,
+    fontSize: 12,
+    fontFamily: Fonts.sansSemiBold,
   },
 
   // Compact preview of the active sponsored job, anchored under the
