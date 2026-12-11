@@ -17,7 +17,11 @@ jest.mock("@/components/ui/icons", () => {
 jest.mock("@/components/ui/DismissibleSheet", () => {
   const { View, ScrollView } = jest.requireActual("react-native");
   return {
-    DismissibleSheet: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    DismissibleSheet: ({ children, style }: { children: React.ReactNode; style?: unknown }) => (
+      <View testID="sheet" style={style}>
+        {children}
+      </View>
+    ),
     SheetScrollView: ScrollView,
   };
 });
@@ -166,6 +170,19 @@ describe("ReviewInterestSheet", () => {
     );
     expect(queryByLabelText("Connect with Maya Chen")).toBeNull();
     expect(getByLabelText("Connected with Maya Chen. Say hi")).toBeTruthy();
+  });
+
+  it("sizes to its content instead of a fixed 80%", () => {
+    const { StyleSheet } = jest.requireActual("react-native");
+    const { getByTestId, getByText, UNSAFE_getByType } = render(<ReviewInterestSheet {...props} />);
+    // Header block ends 120pt down the sheet; the list is 150pt tall.
+    fireEvent(getByText("WANTS YOUR REFERRAL").parent!.parent!, "layout", {
+      nativeEvent: { layout: { x: 0, y: 40, width: 360, height: 80 } },
+    });
+    const { ScrollView } = jest.requireActual("react-native");
+    fireEvent(UNSAFE_getByType(ScrollView), "contentSizeChange", 360, 150);
+    // 120 + 8 gap + 150 + 36 bottom padding.
+    expect(StyleSheet.flatten(getByTestId("sheet").props.style).height).toBe(314);
   });
 
   it("a failed load offers a retry", () => {

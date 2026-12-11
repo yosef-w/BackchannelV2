@@ -462,6 +462,9 @@ export function MatchesView({
   // Only one toast shows at a time, but every referral's own commit still
   // happens independently regardless of which one currently owns it.
   const pendingWithdrawReferralIdRef = useRef<string | null>(null);
+  // The page scroll — Referrals scrolls it to the top when a row is
+  // brought up to Up next, so the swap happens in view.
+  const scrollRef = useRef<ScrollView>(null);
   const setPendingWithdraw = (id: string | null, name = "") => {
     pendingWithdrawReferralIdRef.current = id;
     setPendingWithdrawApplicantName(name);
@@ -1340,6 +1343,7 @@ export function MatchesView({
   return (
     <View style={styles.container}>
       <ScrollView
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
@@ -1442,6 +1446,7 @@ export function MatchesView({
             loadingMore={referralsList!.loadingMore}
             onLoadMore={referralsList!.onLoadMore}
             onEmptyAction={referralsList!.onEmptyAction}
+            onScrollToTop={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
           />
         ) : userType === "sponsor" ? (
           <SponsorMatchesSections
