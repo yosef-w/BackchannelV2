@@ -153,15 +153,6 @@ export function ApplicantHeroCard({
         </Svg>
       </View>
 
-      {strength === "strong" ? (
-        <View style={styles.pill}>
-          <Check size={16} color={Colors.ink} strokeWidth={2.5} />
-          <Text style={styles.pillText} maxFontSizeMultiplier={FontScale.control}>
-            STRONG MATCH
-          </Text>
-        </View>
-      ) : null}
-
       {onReport ? (
         <Pressable
           onPress={onReport}
@@ -175,6 +166,19 @@ export function ApplicantHeroCard({
       ) : null}
 
       <View style={styles.bottom}>
+        {/* Strong match rides with the name as a glass tag — it used to be
+            a white sticker in the photo's corner, the loudest thing on the
+            card. Same frosted recipe as the stat grid below it. */}
+        {strength === "strong" ? (
+          <View style={styles.tag}>
+            <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
+            <View style={[StyleSheet.absoluteFill, styles.gridTint]} />
+            <Check size={13} color={Colors.paper} strokeWidth={2.6} />
+            <Text style={styles.tagText} maxFontSizeMultiplier={FontScale.control}>
+              Strong match
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.name} numberOfLines={fontScale > 1.3 ? 3 : 2}>
           {facts.name}
         </Text>
@@ -241,26 +245,26 @@ const styles = StyleSheet.create({
     lineHeight: 136,
     color: Colors.mutedOnInk,
   },
-  pill: {
-    position: "absolute",
-    top: 14,
-    left: 11,
-    minHeight: 30,
-    borderRadius: 15,
-    paddingHorizontal: 12,
+  tag: {
+    alignSelf: "flex-start",
+    minHeight: 28,
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    marginBottom: 10,
+    overflow: "hidden",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: Colors.paper,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.26)",
   },
-  pillText: {
+  tagText: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 12,
-    letterSpacing: 1.5,
-    color: Colors.ink,
+    fontSize: 13,
+    color: Colors.paper,
   },
   bottom: {
-    // Leaves room for the badge at the top when the text grows.
+    // Keeps text that grows at large sizes clear of the report flag.
     marginTop: 56,
     paddingHorizontal: 20,
     paddingBottom: 20,
@@ -298,11 +302,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     color: "rgba(255,255,255,0.7)",
   },
+  // Values in the serif, like every other figure in the app (HeroLedger,
+  // the Matches stat strip) — the grid reads as a statement, not a form.
   cellValue: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 16,
-    lineHeight: 21,
+    fontFamily: Fonts.serif,
+    fontSize: 20,
+    lineHeight: 24,
     color: Colors.paper,
-    marginTop: 3,
+    marginTop: 2,
   },
 });

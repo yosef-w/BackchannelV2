@@ -341,11 +341,14 @@ const styles = StyleSheet.create({
   },
   glyph: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  // Hairline pills, the same as the applicant card's skills.
   chip: {
-    backgroundColor: QUIET_FILL,
-    borderRadius: 6,
+    backgroundColor: Colors.paper,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
   chipText: {
     fontFamily: Fonts.sansMedium,

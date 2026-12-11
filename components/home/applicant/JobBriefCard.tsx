@@ -188,7 +188,7 @@ function JobBriefCardImpl({
           <View style={styles.band}>
             {statusLabel ? (
               <View style={styles.status}>
-                <Check size={12} color={Colors.paper} strokeWidth={3} />
+                <Check size={12} color={Colors.ink} strokeWidth={3} />
                 <Text style={styles.statusText} maxFontSizeMultiplier={FontScale.control}>
                   {statusLabel}
                 </Text>
@@ -288,7 +288,7 @@ function JobBriefCardImpl({
                 accessible
                 accessibilityLabel={`${skill}, on your profile`}
               >
-                <Check size={13} color={Colors.paper} strokeWidth={3} />
+                <Check size={13} color={Colors.ink} strokeWidth={3} />
                 <Text style={[styles.chipText, styles.chipTextMatched]}>{skill}</Text>
               </View>
             ))}
@@ -440,13 +440,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: Colors.ink,
+    borderWidth: 1.5,
+    borderColor: Colors.ink,
   },
   statusText: {
     fontFamily: Fonts.sansSemiBold,
     fontSize: 11,
     letterSpacing: 1.2,
-    color: Colors.paper,
+    color: Colors.ink,
   },
   band: {
     backgroundColor: Colors.surface,
@@ -487,12 +488,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     color: Colors.muted,
   },
+  // Serif values — the twin of the sponsor card's stat grid.
   cellValue: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 16,
-    lineHeight: 21,
+    fontFamily: Fonts.serif,
+    fontSize: 20,
+    lineHeight: 24,
     color: Colors.ink,
-    marginTop: 3,
+    marginTop: 2,
   },
 
   // ── Your way in ──
@@ -550,23 +552,27 @@ const styles = StyleSheet.create({
     color: Colors.body,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 14 },
+  // Hairline pills. A matched skill is an ink OUTLINE with a tick, not a
+  // solid ink chip: the accept pill is the one filled shape on the screen.
   chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: QUIET_FILL,
-    borderRadius: 6,
+    backgroundColor: Colors.paper,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
-  chipMatched: { backgroundColor: Colors.ink },
+  chipMatched: { borderColor: Colors.ink, borderWidth: 1.5, paddingHorizontal: 11.5, paddingVertical: 4.5 },
   chipText: {
     fontFamily: Fonts.sansMedium,
     fontSize: 15,
     lineHeight: 20,
     color: Colors.ink,
   },
-  chipTextMatched: { color: Colors.paper },
+  chipTextMatched: { color: Colors.ink },
   needs: { marginTop: 14, gap: 12 },
   needRow: { flexDirection: "row", gap: 12 },
   needNumber: {

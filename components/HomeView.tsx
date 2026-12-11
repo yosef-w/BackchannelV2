@@ -43,7 +43,6 @@ import {
     type PublicProfileUserData,
 } from "@/types/profiles";
 import type { PublicProfileResponse } from "@/lib/api";
-import { BlurView } from "expo-blur";
 import { Image as ExpoImage } from "expo-image";
 import { useRouter } from "expo-router";
 import {
@@ -54,12 +53,10 @@ import {
   RefreshCcw,
 } from "@/components/ui/icons";
 import { hitSlopTo44 } from "@/lib/responsive";
-import { isScreenReaderOn } from "@/lib/useScreenReader";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Modal,
-  Pressable,
   Platform,
   SafeAreaView,
   ScrollView,
@@ -70,7 +67,7 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  FadeIn,
+  useReducedMotion,
   FadeInDown,
   FadeInUp,
   useAnimatedScrollHandler,
@@ -114,7 +111,7 @@ import { CompanyLogo } from "./ui/CompanyLogo";
 import { ReportUserSheet } from "./ui/ReportUserSheet";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { HOME_INTRO_PENDING_KEY, HomeIntro } from "./ui/HomeIntro";
-import { ConfirmPop } from "@/components/cinema/ConfirmPop";
+import { SentNote } from "./home/SentNote";
 import { QuietAction } from "@/components/matches/JobSheetKit";
 import {
   DAILY_LIKE_LIMITS,
@@ -503,24 +500,19 @@ export function HomeView({
   const [isLoading, setIsLoading] = useState(() => {
     return userType === "applicant" ? jobs.length === 0 : false;
   });
-  const [showCelebration, setShowCelebration] = useState(false);
-  // The name/title the celebration copy below reads — captured at the
-  // moment the like actually succeeds, not derived live from currentData
-  // at render time. currentData can't actually change while the
-  // celebration is up now that isActionPending blocks a second tap for its
-  // whole duration, but snapshotting is what makes that true by
-  // construction rather than by relying on that guard staying correct
-  // forever elsewhere.
-  const [celebrationSubject, setCelebrationSubject] = useState("");
-  // Auto-dismiss timer for the "Interest Sent!" moment; null = nothing in
-  // flight. finishCelebration's null guard makes the timer and
-  // tap-anywhere-to-continue idempotent (the loser of the race no-ops).
-  const celebrationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+  // The quiet "Interest sent to Priya" note (SentNote) that replaced the
+  // blocking full-screen "Interest Sent!" modal (2026-12): a like no longer
+  // holds the deck for 1.8s — the note floats over the stage while the
+  // next card is already arriving. `id` re-keys it so back-to-back sends
+  // each animate in.
+  const [sentNote, setSentNote] = useState<{ id: number; text: string } | null>(
     null,
   );
-  // True while the celebration is up WITHOUT a timer (screen reader on: it
-  // waits for Continue instead of vanishing after 1.8s — WCAG 2.2.1).
-  const celebrationHeldRef = useRef(false);
+  const sentNoteSeq = useRef(0);
+  // Which way the decided card leaves: -1 Pass (left), 1 accept (right),
+  // 0 while the next card settles in. Read by mainAnimatedStyle.
+  const exitDir = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
   const [matchedUser, setMatchedUser] = useState<{
     name: string;
     image: string;
@@ -595,10 +587,10 @@ export function HomeView({
   const [leavingItemId, setLeavingItemId] = useState<string | null>(null);
   // Guards handleSwipe against a second tap landing while the first is
   // still resolving — the like API's network round-trip, or the
-  // celebration/match-modal window before nextProfile actually fires.
+  // match-modal window before nextProfile actually fires.
   // Without this, tapping accept then pass on the same still-visible card
   // (well within human reach, not an exotic double-tap) could: show the
-  // "Interest Sent!" celebration with a title read live off whatever card
+  // "Interest sent" note with a name read live off whatever card
   // nextProfile has *already* advanced to by the time it resolves; call
   // nextProfile a second time and silently skip a card the user never
   // actually saw a decision register for; or double-fire the like API and
@@ -698,14 +690,12 @@ export function HomeView({
   // re-swipe fire a duplicate like.
   //
   // `likedIds` is updated the moment a like API call succeeds — which is
-  // BEFORE the "Interest Sent!" celebration (or match modal) plays for that
-  // same still-on-screen card, and that card also stays on screen for a
-  // further ~220ms fade-out AFTER the celebration closes (nextProfile only
-  // swaps currentData once its cross-fade-out finishes — see nextProfile).
-  // Both showCelebration/matchedUser (the celebration window) and
-  // leavingItemId (the trailing fade-out window) need to suppress the
-  // overlay, or it flashes in right as the celebration disappears and just
-  // before the new card swaps in.
+  // BEFORE the match modal (if any) plays for that same still-on-screen
+  // card, and that card also stays on screen for a further ~220ms fade-out
+  // (nextProfile only swaps currentData once its fade-out finishes — see
+  // nextProfile). matchedUser (the modal window) and leavingItemId (the
+  // trailing fade-out window) both suppress the overlay, or it would flash
+  // in just before the new card swaps in.
   const currentItemId = currentData
     ? userType === "applicant"
       ? (currentData as Job)?.id
@@ -815,7 +805,6 @@ export function HomeView({
   const isAlreadyLiked =
     !!currentItemId &&
     likedIds.has(String(currentItemId)) &&
-    !showCelebration &&
     !matchedUser &&
     String(currentItemId) !== leavingItemId;
 
@@ -1676,28 +1665,22 @@ export function HomeView({
         // outcome).
         setActionPending(false);
       } else if (!didMatch) {
-        // Standard swipe-right toast — only shown when there is no mutual match
-        setCelebrationSubject(
+        // No mutual match: a quiet note, and the deck moves on at once.
+        const subject =
           userType === "sponsor"
-            ? "name" in currentData
-              ? String(currentData.name)
+            ? "name" in currentData && currentData.name
+              ? String(currentData.name).trim().split(/\s+/)[0]
               : "this applicant"
-            : "title" in currentData
-              ? String(currentData.title)
-              : "this role",
-        );
-        setShowCelebration(true);
-        // Ref set synchronously so an early tap can't race the async check.
-        celebrationHeldRef.current = true;
-        void isScreenReaderOn().then((sr) => {
-          if (!celebrationHeldRef.current) return; // already dismissed
-          if (sr) {
-            AccessibilityInfo.announceForAccessibility("Interest sent");
-            return;
-          }
-          celebrationHeldRef.current = false;
-          celebrationTimerRef.current = setTimeout(finishCelebration, 1800);
-        });
+            : "company" in currentData && currentData.company
+              ? String(currentData.company)
+              : "title" in currentData && currentData.title
+                ? String(currentData.title)
+                : "this role";
+        const text = `Interest sent to ${subject}`;
+        sentNoteSeq.current += 1;
+        setSentNote({ id: sentNoteSeq.current, text });
+        AccessibilityInfo.announceForAccessibility(text);
+        nextProfile(true);
       }
       // When didMatch=true, nextProfile is called when the match modal is dismissed
     } else {
@@ -1738,26 +1721,11 @@ export function HomeView({
     }
   };
 
-  // Completes the "Interest Sent!" moment exactly once — fired by the
-  // 1.8s auto-dismiss timer or by tap-anywhere-to-continue, whichever
-  // comes first.
-  const finishCelebration = () => {
-    if (celebrationTimerRef.current === null && !celebrationHeldRef.current)
-      return;
-    if (celebrationTimerRef.current !== null)
-      clearTimeout(celebrationTimerRef.current);
-    celebrationTimerRef.current = null;
-    celebrationHeldRef.current = false;
-    setShowCelebration(false);
-    nextProfile(true);
-  };
-
-  // Hinge-style profile transition. The card-flip metaphor is gone, so
-  // there's no horizontal swipe to animate — we just cross-fade with a
-  // subtle vertical lift to keep the action feeling responsive. The
-  // `isAccept` arg is retained for API compatibility but no longer drives
-  // a direction since both Pass and Connect feel the same to the layout.
-  const nextProfile = (_isAccept: boolean) => {
+  // Profile transition: the decided card leaves the way the user chose —
+  // a short drift and tilt left for Pass, right for an accept — as it
+  // fades, and the next one settles in from a slight scale. Reduce Motion
+  // gets the plain cross-fade.
+  const nextProfile = (isAccept: boolean) => {
     // Mark the card we're leaving so the "already liked" overlay can
     // suppress itself for it specifically during the fade-out below, even
     // after showCelebration/matchedUser have already cleared.
@@ -1785,9 +1753,11 @@ export function HomeView({
     // mid-bio. Snap (not animated) — the cross-fade hides the jump.
     scrollRef.current?.scrollTo({ y: 0, animated: false });
 
+    exitDir.value = reduceMotion ? 0 : isAccept ? 1 : -1;
     swipeOpacity.value = withTiming(0, { duration: 220 });
 
     setTimeout(() => {
+      exitDir.value = 0;
       if (everyCardLiked) {
         setProgress(deckSize + 1); // → isDeckFinished: the "all done" state
       } else {
@@ -1800,7 +1770,7 @@ export function HomeView({
       // happened — safe to accept another swipe. Every handleSwipe outcome
       // that isn't the immediate-retry apiError path (which releases this
       // itself) eventually reaches nextProfile, directly or via
-      // finishCelebration/handleMatchModalDismiss/handleMatchModalMessage.
+      // handleMatchModalDismiss/handleMatchModalMessage.
       setActionPending(false);
     }, 220);
   };
@@ -1921,10 +1891,10 @@ export function HomeView({
     nextProfile(true);
   };
 
-  // Hinge-style transition — pure opacity cross-fade with a subtle 8px
-  // lift so the swap feels responsive without the abrupt swipe-out the
-  // old card UI used. translateX is intentionally dropped; the page is
-  // a vertical scroll now, so horizontal motion would feel mis-aligned.
+  // The card transition (see nextProfile): while exitDir is set the card
+  // drifts 140pt and tilts 5° toward the decision as it fades — short
+  // enough that it reads as direction, not as a swipe deck; the incoming
+  // card settles up from a 3% scale.
   //
   // The dimmed-background look for an "already liked" card is computed
   // HERE rather than via a separate plain style layered on top in the
@@ -1935,18 +1905,20 @@ export function HomeView({
   // into the worklet (with it listed as a dependency, since it's a plain
   // JS/React value, not a shared value) is what actually applies it.
   const mainAnimatedStyle = useAnimatedStyle(
-    () => ({
-      opacity: isAlreadyLiked ? 0.35 : swipeOpacity.value,
-      // Plates: the decided card LIFTS away (and the next one settles
-      // down from the same lift) — the sheet-lift beat. Classic card:
-      // the original 8px settle.
-      transform: PLATES_ENABLED
-        ? [
-            { translateY: (1 - swipeOpacity.value) * -22 },
-            { scale: 1 - (1 - swipeOpacity.value) * 0.02 },
-          ]
-        : [{ translateY: (1 - swipeOpacity.value) * 8 }],
-    }),
+    () => {
+      const out = 1 - swipeOpacity.value; // 0 at rest → 1 fully faded
+      const dir = exitDir.value;
+      return {
+        opacity: isAlreadyLiked ? 0.35 : swipeOpacity.value,
+        transform:
+          dir !== 0
+            ? [
+                { translateX: out * dir * 140 },
+                { rotate: `${out * dir * 5}deg` },
+              ]
+            : [{ translateY: out * 10 }, { scale: 1 - out * 0.03 }],
+      };
+    },
     [isAlreadyLiked],
   );
 
@@ -2186,7 +2158,7 @@ export function HomeView({
                 onPress={() => {
                   // A swipe action still in flight for the CURRENT role
                   // closes over this render's deck position (nextProfile/
-                  // finishCelebration aren't functional updates) — if a
+                  // the match-modal handlers aren't functional updates) — if a
                   // role switch resets the deck position for a NEW role
                   // while that stale completion is still pending, it lands
                   // on the new role's fresh state and silently advances (or
@@ -2847,55 +2819,14 @@ export function HomeView({
                   </View>
                 </Animated.View>
               )}
+              {/* The quiet "Interest sent" note — last child of the stage
+                  so it paints over the card. */}
+              <SentNote note={sentNote} onDone={() => setSentNote(null)} />
               </View>
             </>
           )}
         </View>
       </SafeAreaView>
-
-      {/* Celebration Message — in a transparent Modal so the frost covers
-          the ENTIRE screen, header and tab bar included (PM feedback: the
-          confirmation should be the sole focus, with every other action
-          blocked). Tap anywhere to continue early; otherwise the 1.8s
-          timer completes the moment. Never overlaps the match modal —
-          didMatch and this branch are mutually exclusive. */}
-      {showCelebration && (
-        <Modal
-          visible
-          transparent
-          statusBarTranslucent
-          animationType="fade"
-          onRequestClose={finishCelebration}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={finishCelebration}
-            accessibilityRole="button"
-            accessibilityLabel="Continue"
-          >
-            <BlurView
-              intensity={80}
-              style={StyleSheet.absoluteFill}
-              tint="light"
-            />
-            <View style={styles.overlayCenter} pointerEvents="none">
-              <Animated.View
-                entering={FadeIn.duration(400)}
-                style={styles.celebrationCard}
-              >
-                {/* Quiet tick, not success — this fires up to 10x/day. */}
-                <ConfirmPop size={60} haptic="tick" />
-                <Text style={styles.celebrationTitle}>Interest Sent!</Text>
-                <Text style={styles.celebrationSub}>
-                  {userType === "sponsor"
-                    ? `You've shown interest in ${celebrationSubject}. We'll let you know if they connect back.`
-                    : `You've shown interest in ${celebrationSubject}. We'll let you know if the sponsor connects.`}
-                </Text>
-              </Animated.View>
-            </View>
-          </Pressable>
-        </Modal>
-      )}
 
       <MatchCelebrationModal
         matchedUser={matchedUser}
@@ -3343,27 +3274,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 36,
     zIndex: 10000,
-  },
-  celebrationCard: {
-    width: "100%",
-    backgroundColor: Colors.paper,
-    padding: 40,
-    borderRadius: 32,
-    alignItems: "center",
-    shadowColor: Colors.ink,
-    shadowOffset: { width: 0, height: 20 },
-    shadowOpacity: 0.2,
-    shadowRadius: 25,
-    elevation: 15,
-  },
-  celebrationTitle: { ...Type.heading, color: Colors.ink },
-  celebrationSub: {
-    fontFamily: Fonts.sansLight,
-    fontSize: 16,
-    color: Colors.body,
-    textAlign: "center",
-    marginTop: 12,
-    lineHeight: 22,
   },
   emptyState: {
     alignItems: "center",

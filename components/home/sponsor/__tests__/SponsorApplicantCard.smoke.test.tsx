@@ -155,9 +155,9 @@ function allText(json: ReturnType<ReturnType<typeof render>["toJSON"]>): string 
 }
 
 describe("SponsorApplicantCard", () => {
-  it("hero: role row, strong-match pill, identity and sections", () => {
+  it("hero: role row, strong-match tag, identity and sections", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={ROLE} fit={FIT} layout="hero" />);
-    expect(r.getByText("STRONG MATCH")).toBeTruthy();
+    expect(r.getByText("Strong match")).toBeTruthy();
     expect(r.getByText("INTERESTED IN YOUR ROLE")).toBeTruthy();
     expect(r.getByText("Amy Smith")).toBeTruthy();
     // Section eyebrow + the stat grid's label on the photo card.
@@ -197,14 +197,14 @@ describe("SponsorApplicantCard", () => {
   it("falls back to the hero when there is no role", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={null} fit={FIT} layout="fit" />);
     expect(r.queryByText("YOUR ROLE", { includeHiddenElements: true })).toBeNull();
-    expect(r.getByText("STRONG MATCH")).toBeTruthy();
+    expect(r.getByText("Strong match")).toBeTruthy();
   });
 
   it.each(["hero", "connector", "fit"] as const)(
     "sparse applicant (%s): omits empty sections, never renders placeholders",
     (layout) => {
       const r = render(<SponsorApplicantCard facts={SPARSE} role={ROLE} fit={EMPTY_FIT} layout={layout} />);
-      expect(r.queryByText("STRONG MATCH")).toBeNull();
+      expect(r.queryByText("Strong match")).toBeNull();
       expect(r.queryByText("YOUR ROLE", { includeHiddenElements: true })).toBeNull();
       expect(r.queryByText("ACHIEVEMENTS")).toBeNull();
       expect(r.queryByText("EXPERIENCE")).toBeNull();

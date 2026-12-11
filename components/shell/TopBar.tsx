@@ -132,6 +132,10 @@ export function TopBar({
   );
 }
 
+/** The tab bar's glass wash (rgba(236,236,231,0.62..0.7)) as it lands on
+ * white — opaque, so the count pill's ring can match it exactly. */
+const GLASS_ON_PAPER = "#EFEFEB";
+
 const styles = StyleSheet.create({
   topBar: {
     flexDirection: "row",
@@ -195,17 +199,18 @@ const styles = StyleSheet.create({
     color: Colors.ink,
     flexShrink: 1,
   },
-  // Flat letterpress buttons — paper fill with a hairline, not a gray
-  // recess; the chrome stays quiet so the wordmark carries the row.
+  // Glass buttons — the tab bar's warm grey glass and a faint hairline
+  // (2026-12), so the header and the bottom chrome read as one material.
+  // A wash, not a live blur: the bar sits on the page, never over it.
   headerIconButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.paper,
+    backgroundColor: GLASS_ON_PAPER,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: Colors.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(10,10,10,0.1)",
   },
   // Count pill on a header icon — says HOW MUCH is waiting, not just that
   // something is. Same black count-pill language as section headers on
@@ -222,7 +227,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: Colors.paper,
+    borderColor: GLASS_ON_PAPER,
   },
   headerCountPillText: {
     fontSize: 10,
