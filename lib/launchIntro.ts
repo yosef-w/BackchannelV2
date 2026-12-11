@@ -22,3 +22,47 @@ export const useLaunchIntro = create<LaunchIntroState>((set) => ({
   done: false,
   finish: () => set({ done: true }),
 }));
+
+// ── Which cut plays ─────────────────────────────────────────────────────
+// The full film is a first impression, not a toll: it plays on the very
+// first launch and the first launch of each new app version. Every other
+// cold start gets the short cut (~0.9s). A cold start from a notification
+// tap or a link skips the film, since the person came for one screen.
+
+export type LaunchMode = "full" | "short" | "skip";
+
+/** App version the full film last played for. */
+export const LAUNCH_SEEN_VERSION_KEY = "launchDoor.seenVersion";
+/** Last notification response we've looked at, so a stale one never counts. */
+export const LAUNCH_LAST_PUSH_KEY = "launchDoor.lastPushId";
+/** The decision never holds the first frame longer than this. */
+export const LAUNCH_DECIDE_TIMEOUT_MS = 350;
+
+export interface LaunchSignals {
+  /** App version running now. */
+  version: string;
+  /** Version the full film last played for (null: never). */
+  seenVersion: string | null;
+  /** Identifier of the OS's last notification response, if any. */
+  pushId: string | null;
+  /** Identifier of the response we had already seen on an earlier launch. */
+  lastPushId: string | null;
+  /** URL the app was cold-started with, if any. */
+  initialUrl: string | null;
+}
+
+/** Dev-client and Expo Go launch URLs aren't deep links. */
+const isRealDeepLink = (url: string | null) =>
+  !!url && !/expo-development-client|^exps?:\/\//.test(url);
+
+/**
+ * Pure decision. The OS keeps returning the last notification response
+ * across restarts until it's cleared (see app/(tabs)/_layout.tsx), so a
+ * response only means "launched from a notification" when it's one we
+ * haven't seen before.
+ */
+export function pickLaunchMode(s: LaunchSignals): LaunchMode {
+  const freshPush = !!s.pushId && s.pushId !== s.lastPushId;
+  if (freshPush || isRealDeepLink(s.initialUrl)) return "skip";
+  return s.seenVersion === s.version ? "short" : "full";
+}

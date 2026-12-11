@@ -6,6 +6,13 @@ import { act, fireEvent, render } from "@testing-library/react-native";
 import React from "react";
 import { LaunchDoor } from "../LaunchDoor";
 import { useLaunchIntro } from "@/lib/launchIntro";
+import { markFullFilmPlayed, resolveLaunchMode } from "@/lib/launchMode";
+
+jest.mock("@/lib/launchMode", () => ({
+  resolveLaunchMode: jest.fn(() => Promise.resolve("short")),
+  markFullFilmPlayed: jest.fn(),
+}));
+const mockedResolve = resolveLaunchMode as jest.Mock;
 
 jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
@@ -16,6 +23,8 @@ jest.mock("expo-haptics", () => ({
 
 beforeEach(() => {
   jest.useFakeTimers();
+  mockedResolve.mockImplementation(() => Promise.resolve("short"));
+  (markFullFilmPlayed as jest.Mock).mockClear();
   useLaunchIntro.setState({ done: false });
 });
 afterEach(() => {
@@ -43,6 +52,30 @@ describe("LaunchDoor", () => {
     useLaunchIntro.setState({ done: true });
     const { queryByLabelText } = render(<LaunchDoor />);
     expect(queryByLabelText("BackChannel")).toBeNull();
+  });
+
+  it("marks the full film as seen only when the full cut plays", async () => {
+    mockedResolve.mockImplementation(() => Promise.resolve("full"));
+    render(<LaunchDoor />);
+    await act(async () => {});
+    expect(markFullFilmPlayed).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not mark the full film as seen on the short cut", async () => {
+    render(<LaunchDoor />);
+    await act(async () => {});
+    expect(markFullFilmPlayed).not.toHaveBeenCalled();
+  });
+
+  it("fades straight out on a notification or link launch", async () => {
+    mockedResolve.mockImplementation(() => Promise.resolve("skip"));
+    render(<LaunchDoor />);
+    await act(async () => {});
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(useLaunchIntro.getState().done).toBe(true);
+    expect(markFullFilmPlayed).not.toHaveBeenCalled();
   });
 
   it("accepts a tap to skip without throwing", () => {
