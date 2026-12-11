@@ -141,6 +141,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   subtitle: {
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.body,
     textAlign: "center",
@@ -176,9 +177,10 @@ const styles = StyleSheet.create({
   missingText: {
     fontSize: 15,
     color: Colors.body,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
   },
   moreFields: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.muted,
     fontStyle: "italic",
@@ -198,7 +200,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: Colors.paper,
     fontSize: 17,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
   secondaryButton: {
     height: 56,
@@ -208,7 +210,7 @@ const styles = StyleSheet.create({
   secondaryButtonText: {
     color: Colors.body,
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
   },
   testerButton: {
     height: 44,
@@ -219,7 +221,7 @@ const styles = StyleSheet.create({
   testerButtonText: {
     color: Colors.muted,
     fontSize: 13,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },

@@ -18,7 +18,7 @@ import {
 } from "../ui/DismissibleSheet";
 import { canvasSheet, SheetCloseButton } from "./JobSheetKit";
 import { Match } from "./matchesQueries";
-import { Colors, Radii, Type } from "@/constants/theme";
+import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 import { sheetMaxHeight } from "@/lib/responsive";
 
 export interface RoleGroup {
@@ -93,7 +93,7 @@ export function RolePickerModal({
                   <Text
                     style={{
                       fontSize: 20,
-                      fontWeight: "800",
+                      fontFamily: Fonts.sansBold,
                       color: Colors.paper,
                     }}
                   >
@@ -189,6 +189,7 @@ const styles = StyleSheet.create({
   rolePickerAvatar: { width: 52, height: 52, borderRadius: 26 },
   rolePickerName: { fontFamily: Type.heading.fontFamily, fontSize: 20, color: Colors.ink },
   rolePickerSub: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.body,
     marginTop: 3,
@@ -208,8 +209,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-  rolePickerRole: { fontSize: 15, fontWeight: "700", color: Colors.ink },
-  rolePickerMeta: { fontSize: 13, color: Colors.muted, marginTop: 2 },
+  rolePickerRole: { fontSize: 15, fontFamily: Fonts.sansBold, color: Colors.ink },
+  rolePickerMeta: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.muted, marginTop: 2 },
   // Outline, not filled: one filled ink action per surface, and this
   // sheet has a row of them.
   rolePickerMsgBtn: {

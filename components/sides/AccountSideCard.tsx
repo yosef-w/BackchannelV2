@@ -4,19 +4,17 @@
 //   one side  — for a sponsor only, an invitation to add a job search.
 //               Applicants see nothing: the dual role is a sponsor feature
 //               (see lib/sides addableRole).
-//   two sides — a two-segment control (the decision capsule's shape: one
-//               ink-filled half) to switch between them.
+//   two sides — the app's one tab switcher (GlassSegmented) to move
+//               between them.
 //
 // Presentational. The tabs shell exposes the switch and the add-a-side
 // route through ShellContext; ProfileView just renders this.
 
-import * as Haptics from "expo-haptics";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { PressableScale } from "@/components/ui/PressableScale";
+import { GlassSegmented } from "@/components/ui/GlassSegmented";
 import { ChevronRight } from "@/components/ui/icons";
 import { Colors, Fonts } from "@/constants/theme";
-import { FontScale } from "@/lib/responsive";
 import { addableRole, holdsBoth, sideLabel, type Role } from "@/lib/sides";
 
 interface AccountSideCardProps {
@@ -43,34 +41,14 @@ export function AccountSideCard({
     return (
       <View style={styles.wrap}>
         <Text style={styles.eyebrow}>YOU&apos;RE USING BACKCHANNEL AS</Text>
-        <View style={styles.capsule} accessibilityRole="tablist">
-          {(["Sponsor", "Applicant"] as Role[]).map((role) => {
-            const active = role === activeRole;
-            return (
-              <PressableScale
-                key={role}
-                pressedScale={0.97}
-                style={[styles.segment, active && styles.segmentActive]}
-                onPress={() => {
-                  if (active) return;
-                  Haptics.selectionAsync().catch(() => {});
-                  onSwitch(role);
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={sideLabel(role)}
-              >
-                <Text
-                  style={[styles.segmentText, active && styles.segmentTextActive]}
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={FontScale.label}
-                >
-                  {sideLabel(role).toUpperCase()}
-                </Text>
-              </PressableScale>
-            );
-          })}
-        </View>
+        <GlassSegmented
+          options={(["Sponsor", "Applicant"] as Role[]).map((role) => ({
+            key: role,
+            label: sideLabel(role),
+          }))}
+          value={activeRole}
+          onChange={onSwitch}
+        />
       </View>
     );
   }
@@ -106,40 +84,15 @@ export function AccountSideCard({
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 20 },
+  // The Eyebrow voice (home/sponsor/Eyebrow).
   eyebrow: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 11,
-    lineHeight: 14,
-    letterSpacing: 1.5,
+    fontFamily: Fonts.sansMedium,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 2,
     color: Colors.muted,
     marginBottom: 10,
   },
-  // A segmented capsule: hairline in ink, 4pt padding, one filled half.
-  capsule: {
-    flexDirection: "row",
-    gap: 4,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: Colors.ink,
-    borderRadius: 32,
-    backgroundColor: Colors.paper,
-  },
-  segment: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: 28,
-    paddingHorizontal: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  segmentActive: { backgroundColor: Colors.ink },
-  segmentText: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 12.5,
-    letterSpacing: 1.8,
-    color: Colors.ink,
-  },
-  segmentTextActive: { color: Colors.paper },
 
   invite: {
     marginTop: 20,

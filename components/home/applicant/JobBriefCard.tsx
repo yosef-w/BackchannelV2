@@ -19,11 +19,13 @@
 // the gestures and the floating DecisionPills.
 
 import { Image } from "expo-image";
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import React, { useState } from "react";
 import type { SharedValue } from "react-native-reanimated";
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { ExpandableText } from "@/components/ui/ExpandableText";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { Check, ChevronDown, ChevronUp, ExternalLink, Flag } from "@/components/ui/icons";
 import { Colors, Fonts } from "@/constants/theme";
 import { FontScale, hitSlopTo44, shouldStackForFontScale } from "@/lib/responsive";
@@ -54,6 +56,9 @@ export interface JobBriefCardProps {
    * opening is hidden at the top and fades in on scroll (RevealOnScroll),
    * as on the sponsor's card. */
   scrollY?: SharedValue<number>;
+  /** Rendered between the opening and the short read — the profile
+   * PREVIEW's still copy of the decision controls. */
+  afterOpening?: React.ReactNode;
 }
 
 // ── Disclosure row ────────────────────────────────────────────────────────
@@ -71,9 +76,10 @@ function Disclosure({
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <View style={styles.disclosure}>
-      <Pressable
+      <PressableScale
+        pressedScale={0.985}
         onPress={() => setOpen((v) => !v)}
-        style={({ pressed }) => [styles.disclosureRow, pressed && styles.pressed]}
+        style={styles.disclosureRow}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={title}
@@ -83,7 +89,7 @@ function Disclosure({
           {hint && !open ? <Text style={styles.disclosureHint}>{hint}</Text> : null}
         </View>
         <Chevron size={20} color={Colors.ink} strokeWidth={2} />
-      </Pressable>
+      </PressableScale>
       {open ? <View style={styles.disclosureBody}>{children}</View> : null}
     </View>
   );
@@ -110,6 +116,7 @@ function JobBriefCardImpl({
   stageHeight = null,
   onReport,
   scrollY,
+  afterOpening,
 }: JobBriefCardProps) {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // Same stage math as the sponsor hero: the ink card gets what's left
@@ -175,20 +182,46 @@ function JobBriefCardImpl({
               setPanel((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
             }}
           >
-            <CompanyLogo
-              logoUrl={facts.logoUrl}
-              name={facts.company}
-              size={logoSize}
-              borderRadius={Math.round(logoSize * 0.23)}
-              backgroundColor={Colors.paper}
-              textColor={Colors.ink}
-              initialFontSize={Math.round(logoSize * 0.5)}
-            />
+            {/* A soft paper spotlight behind the logo (2026-12) — the panel
+                used to be flat grey, which read as an empty slot rather than
+                a picture. Drawn, not an asset, so it scales with the panel. */}
+            <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Defs>
+                <RadialGradient id="logoSpot" cx="50%" cy="48%" rx="62%" ry="62%">
+                  <Stop offset="0" stopColor={Colors.paper} stopOpacity={1} />
+                  <Stop offset="0.4" stopColor={Colors.paper} stopOpacity={0.55} />
+                  <Stop offset="1" stopColor={Colors.paper} stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Rect x="0" y="0" width="100%" height="100%" fill="url(#logoSpot)" />
+            </Svg>
+            {/* The tile lifts off the panel: an opaque wrapper carries a long
+                soft shadow (cheap on iOS — drawn from its path). */}
+            <View
+              style={[
+                styles.logoLift,
+                {
+                  width: logoSize,
+                  height: logoSize,
+                  borderRadius: Math.round(logoSize * 0.23),
+                },
+              ]}
+            >
+              <CompanyLogo
+                logoUrl={facts.logoUrl}
+                name={facts.company}
+                size={logoSize}
+                borderRadius={Math.round(logoSize * 0.23)}
+                backgroundColor={Colors.paper}
+                textColor={Colors.ink}
+                initialFontSize={Math.round(logoSize * 0.5)}
+              />
+            </View>
           </View>
           <View style={styles.band}>
             {statusLabel ? (
               <View style={styles.status}>
-                <Check size={12} color={Colors.paper} strokeWidth={3} />
+                <Check size={12} color={Colors.ink} strokeWidth={3} />
                 <Text style={styles.statusText} maxFontSizeMultiplier={FontScale.control}>
                   {statusLabel}
                 </Text>
@@ -260,6 +293,8 @@ function JobBriefCardImpl({
 
       </View>
 
+      {afterOpening}
+
       {(() => {
         const read = (
           <>
@@ -288,7 +323,7 @@ function JobBriefCardImpl({
                 accessible
                 accessibilityLabel={`${skill}, on your profile`}
               >
-                <Check size={13} color={Colors.paper} strokeWidth={3} />
+                <Check size={13} color={Colors.ink} strokeWidth={3} />
                 <Text style={[styles.chipText, styles.chipTextMatched]}>{skill}</Text>
               </View>
             ))}
@@ -361,9 +396,10 @@ function JobBriefCardImpl({
         ) : null}
         {sourceDomain ? (
           <View style={styles.disclosure}>
-            <Pressable
+            <PressableScale
+              pressedScale={0.985}
               onPress={() => openExternalUrl(facts.sourceUrl)}
-              style={({ pressed }) => [styles.disclosureRow, pressed && styles.pressed]}
+              style={styles.disclosureRow}
               accessibilityRole="link"
               accessibilityLabel={`Original posting on ${sourceDomain}`}
             >
@@ -372,7 +408,7 @@ function JobBriefCardImpl({
                 <Text style={styles.disclosureHint}>{sourceDomain}</Text>
               </View>
               <ExternalLink size={18} color={Colors.ink} strokeWidth={2} />
-            </Pressable>
+            </PressableScale>
           </View>
         ) : null}
       </View>
@@ -429,6 +465,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  logoLift: {
+    backgroundColor: Colors.paper,
+    shadowColor: Colors.ink,
+    shadowOpacity: 0.13,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+  },
   // In the band above the title — the logo now fills the panel, so a
   // badge up there would sit on top of it.
   status: {
@@ -440,13 +484,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: Colors.ink,
+    borderWidth: 1.5,
+    borderColor: Colors.ink,
   },
   statusText: {
     fontFamily: Fonts.sansSemiBold,
     fontSize: 11,
     letterSpacing: 1.2,
-    color: Colors.paper,
+    color: Colors.ink,
   },
   band: {
     backgroundColor: Colors.surface,
@@ -487,12 +532,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     color: Colors.muted,
   },
+  // Serif values — the twin of the sponsor card's stat grid.
   cellValue: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 16,
-    lineHeight: 21,
+    fontFamily: Fonts.serif,
+    fontSize: 20,
+    lineHeight: 24,
     color: Colors.ink,
-    marginTop: 3,
+    marginTop: 2,
   },
 
   // ── Your way in ──
@@ -550,23 +596,27 @@ const styles = StyleSheet.create({
     color: Colors.body,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 14 },
+  // Hairline pills. A matched skill is an ink OUTLINE with a tick, not a
+  // solid ink chip: the accept pill is the one filled shape on the screen.
   chip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: QUIET_FILL,
-    borderRadius: 6,
+    backgroundColor: Colors.paper,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
-  chipMatched: { backgroundColor: Colors.ink },
+  chipMatched: { borderColor: Colors.ink, borderWidth: 1.5, paddingHorizontal: 11.5, paddingVertical: 4.5 },
   chipText: {
     fontFamily: Fonts.sansMedium,
     fontSize: 15,
     lineHeight: 20,
     color: Colors.ink,
   },
-  chipTextMatched: { color: Colors.paper },
+  chipTextMatched: { color: Colors.ink },
   needs: { marginTop: 14, gap: 12 },
   needRow: { flexDirection: "row", gap: 12 },
   needNumber: {

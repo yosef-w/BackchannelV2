@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   },
   blackBtnText: {
     color: Colors.paper,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     fontSize: 14,
   },
   // Quiet text, not a bordered pill — one filled action per surface.
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   },
   whiteBtnText: {
     color: Colors.muted,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     fontSize: 14,
   },
 });

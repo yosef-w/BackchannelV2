@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 // Shared "on track" stage sequence — a superset of both
 // APPLICANT_CHECKIN_STAGES and SPONSOR_CHECKIN_STAGES minus their
@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   },
   stageLabel: {
     fontSize: 11,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.body,
     marginTop: 4,
   },
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   },
   offTrackText: {
     fontSize: 11,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
   },
 });

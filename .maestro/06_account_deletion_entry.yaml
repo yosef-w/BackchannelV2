@@ -6,13 +6,13 @@ appId: com.yosefwolday.backchannelv2
 - runFlow: subflows/login.yaml
 - tapOn: "Account.*"
 - scrollUntilVisible:
-    element: "Privacy & Security"
+    element: "Privacy & security"
     direction: DOWN
-- tapOn: "Privacy & Security"
+- tapOn: "Privacy & security"
 - assertVisible: "ACCOUNT REMOVAL"
 - scrollUntilVisible:
-    element: "Delete Account"
+    element: "Delete account"
     direction: DOWN
-- assertVisible: "Delete Account"
+- assertVisible: "Delete account"
 - assertVisible: "Remove your account permanently"
 - tapOn: "Close"

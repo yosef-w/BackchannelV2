@@ -35,7 +35,7 @@ import {
   type SsoIdentity,
 } from "@/lib/sso";
 import { authApi, type SsoLoginResponse } from "@/lib/auth-api";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import {
   trackSsoCancelled,
   trackSsoFailed,
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   },
   googleButtonText: {
     fontSize: 16,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.ink,
   },
   loadingOverlay: {

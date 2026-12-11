@@ -30,7 +30,7 @@ import {
   ParsedAddress,
   parseAddressComponents,
 } from "@/lib/addressParser";
-import { AndroidInputFix, Colors } from "@/constants/theme";
+import { AndroidInputFix, Colors, Fonts } from "@/constants/theme";
 import {
   AUTOCOMPLETE_RADIUS,
   autocompleteDropdownShell,
@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.ink,
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -419,16 +419,18 @@ const styles = StyleSheet.create({
   },
   suggestionMain: {
     fontSize: 15,
-    fontWeight: "500",
+    fontFamily: Fonts.sansMedium,
     color: Colors.ink,
   },
   suggestionSecondary: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     color: Colors.body,
     marginTop: 2,
   },
   serviceNotice: {
     marginTop: 8,
+    fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 17,
     color: Colors.body,
@@ -439,6 +441,7 @@ const styles = StyleSheet.create({
   },
   manualLinkText: {
     color: Colors.body,
+    fontFamily: Fonts.sans,
     fontSize: 12,
     textDecorationLine: "underline",
   },

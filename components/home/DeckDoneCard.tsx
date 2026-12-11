@@ -327,6 +327,7 @@ const styles = StyleSheet.create({
     color: Colors.muted,
   },
   sub: {
+    fontFamily: Fonts.sans,
     fontSize: 15,
     color: Colors.body,
     textAlign: "center",
@@ -357,7 +358,7 @@ const styles = StyleSheet.create({
   recapValueQuiet: { color: Colors.faint },
   recapLabel: {
     fontSize: 12,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
     marginTop: 4,
   },
@@ -413,7 +414,7 @@ const styles = StyleSheet.create({
   heldBadgeText: {
     color: Colors.paper,
     fontSize: 8,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     letterSpacing: 1.5,
   },
   heldRow: {
@@ -515,7 +516,7 @@ const styles = StyleSheet.create({
   quietLink: {
     marginTop: 16,
     fontSize: 13.5,
-    fontWeight: "600",
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
     textAlign: "center",
   },

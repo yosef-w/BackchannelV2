@@ -9,7 +9,7 @@ import Animated, {
     withTiming,
 } from "react-native-reanimated";
 import { CompanyLogo } from "../../ui/CompanyLogo";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 export interface JobPreviewFields {
   title: string;
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
   },
   companyName: {
     fontSize: 12,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     textTransform: "uppercase",
     letterSpacing: 0.5,
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   // step up for the preview's hero role.
   jobTitleText: {
     fontSize: 17,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     letterSpacing: -0.4,
     marginTop: 3,
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     maxWidth: "100%",
   },
-  tagText: { fontSize: 12, fontWeight: "600", color: Colors.body, flexShrink: 1 },
+  tagText: { fontSize: 12, fontFamily: Fonts.sansSemiBold, color: Colors.body, flexShrink: 1 },
   tagShimmer: {
     width: 76,
     height: 26,

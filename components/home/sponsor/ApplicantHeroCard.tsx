@@ -29,7 +29,8 @@ import { Check, Flag } from "@/components/ui/icons";
 import { Colors, Fonts } from "@/constants/theme";
 import { FontScale, hitSlopTo44 } from "@/lib/responsive";
 import { joinFacts } from "../dossierFacts";
-import type { ApplicantFacts, StatCell } from "./model";
+import type { ApplicantFacts, RoleContext, StatCell } from "./model";
+import { RoleChip } from "./RoleChip";
 import { heroPhotoPosition } from "./photoFraming";
 import { HERO_MIN } from "./stageLayout";
 
@@ -47,6 +48,12 @@ interface ApplicantHeroCardProps {
   joined?: boolean;
   /** Report affordance on the photo's top-right corner (scrim flag). */
   onReport?: () => void;
+  /** The role this card is for, as a glass chip on the photo's top-left
+   * (RoleChip). Omitted → no chip. */
+  role?: RoleContext | null;
+  /** "Interested" / "Suggested" — the chip's lead word. */
+  roleLabel?: string;
+  onOpenRoleSwitcher?: () => void;
 }
 
 export function ApplicantHeroCard({
@@ -56,6 +63,9 @@ export function ApplicantHeroCard({
   height = HERO_MIN,
   joined = false,
   onReport,
+  role = null,
+  roleLabel = "Suggested",
+  onOpenRoleSwitcher,
 }: ApplicantHeroCardProps) {
   const { fontScale } = useWindowDimensions();
   const photo = (facts.photoUrl || "").trim();
@@ -89,6 +99,7 @@ export function ApplicantHeroCard({
     .join(". ");
 
   return (
+    <View>
     <View
       style={[styles.card, { minHeight: height }, joined ? styles.cardJoined : styles.cardAlone]}
       accessible
@@ -153,15 +164,6 @@ export function ApplicantHeroCard({
         </Svg>
       </View>
 
-      {strength === "strong" ? (
-        <View style={styles.pill}>
-          <Check size={16} color={Colors.ink} strokeWidth={2.5} />
-          <Text style={styles.pillText} maxFontSizeMultiplier={FontScale.control}>
-            STRONG MATCH
-          </Text>
-        </View>
-      ) : null}
-
       {onReport ? (
         <Pressable
           onPress={onReport}
@@ -175,6 +177,19 @@ export function ApplicantHeroCard({
       ) : null}
 
       <View style={styles.bottom}>
+        {/* Strong match rides with the name as a glass tag — it used to be
+            a white sticker in the photo's corner, the loudest thing on the
+            card. Same frosted recipe as the stat grid below it. */}
+        {strength === "strong" ? (
+          <View style={styles.tag}>
+            <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
+            <View style={[StyleSheet.absoluteFill, styles.gridTint]} />
+            <Check size={13} color={Colors.paper} strokeWidth={2.6} />
+            <Text style={styles.tagText} maxFontSizeMultiplier={FontScale.control}>
+              Strong match
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.name} numberOfLines={fontScale > 1.3 ? 3 : 2}>
           {facts.name}
         </Text>
@@ -203,10 +218,19 @@ export function ApplicantHeroCard({
         ) : null}
       </View>
     </View>
+    {/* Outside the card's grouped a11y element so it stays reachable. */}
+    {role ? (
+      <View style={styles.chipAnchor} pointerEvents="box-none">
+        <RoleChip role={role} label={roleLabel} onPress={onOpenRoleSwitcher} />
+      </View>
+    ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Top-left, clear of the report flag (14 + 30 + a gap) on the right.
+  chipAnchor: { position: "absolute", top: 14, left: 14, right: 58 },
   // Same dark scrim circle HomeView's floating report flag uses, so it
   // reads on any photo.
   flag: {
@@ -241,26 +265,26 @@ const styles = StyleSheet.create({
     lineHeight: 136,
     color: Colors.mutedOnInk,
   },
-  pill: {
-    position: "absolute",
-    top: 14,
-    left: 11,
-    minHeight: 30,
-    borderRadius: 15,
-    paddingHorizontal: 12,
+  tag: {
+    alignSelf: "flex-start",
+    minHeight: 28,
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    marginBottom: 10,
+    overflow: "hidden",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: Colors.paper,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.26)",
   },
-  pillText: {
+  tagText: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 12,
-    letterSpacing: 1.5,
-    color: Colors.ink,
+    fontSize: 13,
+    color: Colors.paper,
   },
   bottom: {
-    // Leaves room for the badge at the top when the text grows.
+    // Keeps text that grows at large sizes clear of the report flag.
     marginTop: 56,
     paddingHorizontal: 20,
     paddingBottom: 20,
@@ -298,11 +322,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     color: "rgba(255,255,255,0.7)",
   },
+  // Values in the serif, like every other figure in the app (HeroLedger,
+  // the Matches stat strip) — the grid reads as a statement, not a form.
   cellValue: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 16,
-    lineHeight: 21,
+    fontFamily: Fonts.serif,
+    fontSize: 20,
+    lineHeight: 24,
     color: Colors.paper,
-    marginTop: 3,
+    marginTop: 2,
   },
 });

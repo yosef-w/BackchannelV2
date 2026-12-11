@@ -27,7 +27,7 @@ import {
 // I navigate through inputs") — same wrapper AuthScreen uses; degrades to
 // KeyboardAvoidingView+ScrollView on binaries without the native module.
 import { KeyboardAwareScrollView } from "@/components/ui/keyboard";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 import { contentColumn, formColumn } from "@/lib/responsive";
 
 interface EditorScreenProps {
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   title: {
     flex: 1,
     fontSize: 17,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
     textAlign: "center",
     letterSpacing: -0.3,

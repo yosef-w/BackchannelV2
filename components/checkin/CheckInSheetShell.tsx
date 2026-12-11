@@ -14,7 +14,7 @@ import {
 import Animated, { SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sheetMaxHeight, sheetColumn } from "@/lib/responsive";
-import { Colors, Radii, Type } from "@/constants/theme";
+import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 
 /** Sheet chrome above wherever `children` starts rendering: the sheet's own
  * `paddingTop` plus the drag handle's height and bottom margin. Combined
@@ -206,6 +206,7 @@ const styles = StyleSheet.create({
     color: Colors.ink,
   },
   stateText: {
+    fontFamily: Fonts.sans,
     fontSize: 14,
     color: Colors.body,
     textAlign: "center",
@@ -221,6 +222,6 @@ const styles = StyleSheet.create({
   emptyDismissBtnText: {
     color: Colors.paper,
     fontSize: 14,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
   },
 });

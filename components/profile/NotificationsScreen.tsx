@@ -21,7 +21,7 @@ import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { EditorScreen } from "./EditorScreen";
 import { SaveStatusPill } from "./SaveStatusPill";
 import { useAutosaveStatus } from "./useAutosaveStatus";
-import { Colors } from "@/constants/theme";
+import { Colors, Fonts } from "@/constants/theme";
 
 const SWITCH_COLORS = {
   trackColor: { false: Colors.faint, true: Colors.ink },
@@ -308,18 +308,19 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   permissionBannerText: {
+    fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
     color: Colors.body,
   },
   permissionBannerLink: {
     fontSize: 13,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   groupLabel: {
     fontSize: 12,
-    fontWeight: "800",
+    fontFamily: Fonts.sansBold,
     color: Colors.muted,
     letterSpacing: 0.8,
     marginBottom: 10,
@@ -342,10 +343,11 @@ const styles = StyleSheet.create({
   },
   rowLabel: {
     fontSize: 15,
-    fontWeight: "700",
+    fontFamily: Fonts.sansBold,
     color: Colors.ink,
   },
   rowDescription: {
+    fontFamily: Fonts.sans,
     fontSize: 12,
     color: Colors.muted,
     marginTop: 2,
