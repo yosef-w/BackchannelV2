@@ -14,9 +14,10 @@ import {
     UserPlus,
 } from "@/components/ui/icons";
 import { Image } from "expo-image";
+import { EmptyDoor } from "@/components/brand/DoorPieces";
+import { DoorRefreshControl, DoorRefreshIndicator, useDoorRefresh } from "@/components/brand/DoorRefresh";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    RefreshControl,
     SectionList,
     StyleSheet,
     Text,
@@ -169,6 +170,7 @@ export function NotificationsFeedView({
   onOpenRelationship,
 }: NotificationsFeedViewProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const doorRefresh = useDoorRefresh(isRefreshing);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [isClearingRead, setIsClearingRead] = useState(false);
   const showToast = useToastStore((state) => state.showToast);
@@ -527,8 +529,8 @@ export function NotificationsFeedView({
       {/* Empty state — user has no notifications at all */}
       {!isLoading && !error && notifications.length === 0 && (
         <View style={styles.emptyState}>
-          <View style={styles.stateIconCircle}>
-            <Bell color={Colors.faint} size={30} strokeWidth={2} />
+          <View style={styles.emptyDoor}>
+            <EmptyDoor size={64} />
           </View>
           <Text style={styles.emptyStateTitle}>No notifications yet</Text>
           <Text style={styles.emptyStateText}>
@@ -540,8 +542,11 @@ export function NotificationsFeedView({
   );
 
   return (
+    <View style={styles.doorWrap}>
     <SectionList
       style={styles.container}
+      onScroll={doorRefresh.onScroll}
+      scrollEventThrottle={16}
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
       // Loading/error/empty already render their own state inside the
@@ -562,7 +567,7 @@ export function NotificationsFeedView({
         </Text>
       )}
       refreshControl={
-        <RefreshControl
+        <DoorRefreshControl
           refreshing={isRefreshing}
           onRefresh={handlePullToRefresh}
           tintColor={Colors.ink}
@@ -675,6 +680,8 @@ export function NotificationsFeedView({
         );
       }}
     />
+    <DoorRefreshIndicator state={doorRefresh} />
+    </View>
   );
 }
 
@@ -897,7 +904,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
 
+  doorWrap: { flex: 1 },
   // ── Empty state ──
+  // The sealed B: nothing here yet (components/brand/DoorPieces).
+  emptyDoor: { marginBottom: 16 },
   emptyState: {
     alignItems: "center",
     paddingVertical: 70,

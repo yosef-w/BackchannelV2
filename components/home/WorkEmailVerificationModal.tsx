@@ -19,7 +19,7 @@ import {
 } from "@/lib/analytics/mixpanel";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { DismissibleSheet } from "../ui/DismissibleSheet";
-import { ConfirmPop } from "@/components/cinema/ConfirmPop";
+import { DoorPop } from "@/components/brand/DoorPieces";
 import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 
 interface WorkEmailVerificationModalProps {
@@ -169,7 +169,7 @@ export function WorkEmailVerificationModal({
           /* The unlock beat — replaces the whole sheet body for ~1.4s
              before the gate closes itself. */
           <View style={styles.verifiedBeat}>
-            <ConfirmPop size={72} />
+            <DoorPop size={72} />
             <Text style={styles.emailVerifTitle}>Verified. You&apos;re in.</Text>
             <Text style={styles.verifiedBeatSub}>
               {heldFor ? `Your connect with ${heldFor} is on its way.` : "You can connect now."}

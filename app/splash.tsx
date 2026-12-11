@@ -101,6 +101,10 @@ export default function SplashRoute() {
       // so iOS swipe-back returns here rather than exiting.
       onGetStarted={() => router.push("/choose-role")}
       onSignIn={() => router.push("/sign-in")}
+      // Signed out, auth settled: this is where the launch stays, so the
+      // launch film can hand off into the welcome header. A signed-in
+      // launch is about to redirect, and the film lifts away instead.
+      holdsLaunch={!isLoading && !isAuthenticated}
     />
   );
 }

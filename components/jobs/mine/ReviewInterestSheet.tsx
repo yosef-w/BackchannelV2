@@ -4,6 +4,7 @@
 // full card. The same people are queued in Referrals; connecting here
 // clears them there too (JobsView invalidates the shared cache).
 
+import { DoorLoader } from "@/components/brand/DoorPieces";
 import { ChevronRight } from "@/components/ui/icons";
 import type { Job } from "@/types/jobs";
 import React, { useEffect, useState } from "react";
@@ -114,7 +115,7 @@ export function ReviewInterestSheet({
           >
             {isLoading ? (
               <View style={styles.center}>
-                <ActivityIndicator color={Colors.ink} />
+                <DoorLoader label="Loading" />
               </View>
             ) : error ? (
               <View style={styles.center}>

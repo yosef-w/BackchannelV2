@@ -1,6 +1,6 @@
-import { MessageCircle } from "@/components/ui/icons";
+import { DoorLoader, EmptyDoor } from "@/components/brand/DoorPieces";
 import React from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts } from "@/constants/theme";
 
 /**
@@ -12,7 +12,7 @@ import { Colors, Fonts } from "@/constants/theme";
 export function InboxLoading() {
   return (
     <View style={styles.center}>
-      <ActivityIndicator size="small" color={Colors.muted} />
+      <DoorLoader label="Loading conversations" />
     </View>
   );
 }
@@ -30,7 +30,7 @@ export function InboxEmpty() {
   return (
     <View style={styles.emptyContainer}>
       <View style={styles.iconTile}>
-        <MessageCircle size={28} color={Colors.ink} strokeWidth={1.75} />
+        <EmptyDoor size={64} />
       </View>
       <Text style={styles.emptyTitle}>No conversations yet</Text>
       <Text style={styles.emptySubtitle}>
@@ -60,13 +60,8 @@ const styles = StyleSheet.create({
     paddingVertical: 56,
     paddingHorizontal: 32,
   },
+  // The sealed B: nothing here yet (components/brand/DoorPieces).
   iconTile: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
     marginBottom: 16,
   },
   // Below the serif's ~18px floor — system font, token color only.

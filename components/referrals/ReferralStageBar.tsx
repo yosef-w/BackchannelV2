@@ -2,6 +2,14 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts } from "@/constants/theme";
 import { TRACK_STEPS, type StageInfo } from "./referralRows";
+import { DoorMark } from "@/components/brand/DoorMark";
+
+/** How far the door stands open per step; fully open only once hired. */
+function stageDoor(stage: StageInfo): number | null {
+  if (stage.tone === "off") return null;
+  if (stage.tone === "won") return 1;
+  return 0.12 + stage.step * 0.22;
+}
 
 interface ReferralStageBarProps {
   stage: StageInfo;
@@ -39,7 +47,8 @@ export function ReferralStageBar({
         ? stage.label
         : `${stepName} · ${stage.label}`;
 
-  return (
+  const door = variant === "full" ? stageDoor(stage) : null;
+  const bar = (
     <View
       style={variant === "full" ? styles.fullWrap : styles.compactWrap}
       accessible
@@ -91,11 +100,25 @@ export function ReferralStageBar({
       )}
     </View>
   );
+  if (variant !== "full") return bar;
+  // The status strip carries the door: a little more open per step, the
+  // full logo once hired, and none for a referral that ended.
+  return (
+    <View style={styles.fullRow}>
+      <View style={styles.door}>
+        {door !== null && <DoorMark size={14} color={Colors.ink} mode="level" level={door} />}
+      </View>
+      <View style={styles.flex}>{bar}</View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   compactWrap: { marginTop: 9, gap: 6 },
   fullWrap: { gap: 7 },
+  fullRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  door: { width: 14, alignItems: "center" },
+  flex: { flex: 1 },
   track: { flexDirection: "row", gap: 3 },
   segment: { flex: 1, height: 3, borderRadius: 2 },
   // The ledger-key voice, same as the inbox's role line.

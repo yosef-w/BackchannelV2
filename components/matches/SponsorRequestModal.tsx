@@ -1,5 +1,5 @@
 import { CharCounter } from "@/components/ui/CharCounter";
-import { ConfirmPop } from "@/components/cinema/ConfirmPop";
+import { DoorPop } from "@/components/brand/DoorPieces";
 import {
     BellRing,
     Briefcase,
@@ -371,7 +371,7 @@ export function SponsorRequestModal({
                   entering={FadeIn}
                   style={styles.srSuccessContainer}
                 >
-                  <ConfirmPop size={72} />
+                  <DoorPop size={72} />
                   <Text style={styles.srSuccessTitle}>
                     You&apos;re sponsoring this role.
                   </Text>

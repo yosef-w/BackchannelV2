@@ -13,6 +13,8 @@
  * idempotent — verifying twice both succeed.
  */
 
+import { LOGO_HEADER_CLEARANCE, LogoHeader } from "@/components/brand/LogoHeader";
+import { DoorLoader } from "@/components/brand/DoorPieces";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Mail, X } from "@/components/ui/icons";
 import { BroadcastMoment } from "@/components/cinema/BroadcastMoment";
@@ -132,7 +134,10 @@ export default function VerifyEmailRoute() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
+    {/* The welcome screen's logo, at its exact spot. */}
+    <LogoHeader />
+    <SafeAreaView style={styles.flex}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -144,7 +149,7 @@ export default function VerifyEmailRoute() {
       <ScreenContainer variant="form" style={styles.content}>
         {status === "loading" && (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color={Colors.ink} />
+            <DoorLoader size={34} label="Verifying your email" />
             <Text style={styles.loadingText}>Verifying your email…</Text>
           </View>
         )}
@@ -244,6 +249,7 @@ export default function VerifyEmailRoute() {
       </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </View>
   );
 }
 
@@ -251,6 +257,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.paper },
   flex: { flex: 1 },
   scrollContent: {
+    paddingTop: LOGO_HEADER_CLEARANCE,
     flexGrow: 1,
     justifyContent: "center",
   },
