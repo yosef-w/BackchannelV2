@@ -31,15 +31,15 @@ import {
 const HERO_FLOOR = HERO_MIN;
 
 describe("pills geometry", () => {
-  it("is one capsule row normally and two stacked segments at large text", () => {
-    expect(pillsHeight(false)).toBe(58);
-    expect(pillsHeight(true)).toBe(110);
+  it("is one row normally and the two controls stacked at large text", () => {
+    expect(pillsHeight(false)).toBe(60);
+    expect(pillsHeight(true)).toBe(130);
   });
 
   it("reserves the resting offset + tab-bar lift + pills + clearance", () => {
     expect(FLOATING_NAV_CLEARANCE).toBe(88);
-    expect(pillsReserve(28, false)).toBe(28 + 88 + 58 + PILLS_CLEARANCE);
-    expect(pillsReserve(28, true) - pillsReserve(28, false)).toBe(52);
+    expect(pillsReserve(28, false)).toBe(28 + 88 + 60 + PILLS_CLEARANCE);
+    expect(pillsReserve(28, true) - pillsReserve(28, false)).toBe(70);
   });
 
   it("uses iOS's 28pt and everyone else's 20pt bottom offset", () => {
@@ -51,7 +51,7 @@ describe("pills geometry", () => {
 describe("heroOpeningMinHeight", () => {
   it("is the measured stage minus the reserve", () => {
     // iPhone 17, measured on the simulator: stage 710.
-    expect(heroOpeningMinHeight(710, 874, pillsReserve(28, false))).toBe(518);
+    expect(heroOpeningMinHeight(710, 874, pillsReserve(28, false))).toBe(516);
   });
 
   it("estimates from the window before the first layout", () => {
@@ -96,7 +96,7 @@ describe("photo card height left across devices", () => {
   it("leaves less room when the pills stack at accessibility sizes", () => {
     const normal = heroOpeningMinHeight(695, 844, pillsReserve(28, false));
     const stacked = heroOpeningMinHeight(695, 844, pillsReserve(28, true));
-    expect(normal - stacked).toBe(52);
+    expect(normal - stacked).toBe(70);
   });
 });
 
