@@ -26,6 +26,7 @@ import { FitTable } from "./FitTable";
 import { heroStats, relativeAgo, sponsorStanding } from "./facts";
 import { LogoTile } from "./LogoTile";
 import { ConnectionStrip } from "../shared/CardParts";
+import { LiftedCard, STACK_PEEK } from "../shared/LiftedCard";
 import {
   AboutSection,
   AchievementsSection,
@@ -45,6 +46,8 @@ import type { ApplicantFacts, FitSummary, RoleContext } from "./model";
 
 export interface SponsorApplicantCardProps {
   facts: ApplicantFacts;
+  /** Cards still to come after this one; up to two peek out underneath. */
+  behind?: number;
   role: RoleContext | null;
   fit: FitSummary;
   layout: SponsorCardLayout;
@@ -94,6 +97,7 @@ function SponsorApplicantCardImpl({
   onViewProfile,
   onReport,
   afterOpening,
+  behind = 0,
 }: SponsorApplicantCardProps) {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // connector/fit are framed around the sponsor's role — without one, fall
@@ -118,7 +122,8 @@ function SponsorApplicantCardImpl({
   const hasStrip = !!role;
   const photoHeight =
     photoHeightOverride ??
-    heroPhotoHeight(heroMinHeight, hasStrip ? stripH : 0, 0);
+    // The cards peeking out underneath take their room from the photo.
+    heroPhotoHeight(heroMinHeight, (hasStrip ? stripH : 0) + STACK_PEEK, 0);
 
   let opening: React.ReactNode;
   if (effective === "connector" && role) {
@@ -139,6 +144,7 @@ function SponsorApplicantCardImpl({
   } else {
     opening = (
       <View style={styles.heroWrap}>
+        <LiftedCard behind={behind}>
         <ApplicantHeroCard
           facts={facts}
           height={photoHeight}
@@ -177,6 +183,7 @@ function SponsorApplicantCardImpl({
             />
           </View>
         ) : null}
+        </LiftedCard>
         {showFit && role ? (
           <View style={styles.fitWrap}>
             <FitTable fit={fit} firstName={facts.firstName || facts.name} />
@@ -239,7 +246,8 @@ export const SponsorApplicantCard = React.memo(SponsorApplicantCardImpl);
 
 const styles = StyleSheet.create({
   heroWrap: { paddingHorizontal: 16, paddingTop: 8 },
-  fitWrap: { marginTop: 12 },
+  // The stack's reserved peek already spaces it from the card.
+  fitWrap: { marginTop: 0 },
   tail: { height: SPONSOR_CARD_TAIL },
   report: {
     flexDirection: "row",
