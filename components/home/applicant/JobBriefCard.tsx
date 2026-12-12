@@ -1,8 +1,8 @@
 // JobBriefCard — the applicant's Home card: a role, presented the way the
 // sponsor's card presents a person (2026-12, "one card, two sides";
 // docs/HOME_DECK.md). Same layers, same materials (components/home/shared):
-//   a dark full-bleed hero — the company's logo lit on its own deep tone,
-//   where the sponsor's card has a photo — with where you stand as a glass
+//   a light full-bleed hero — the company's logo with a soft glow of its own
+//   hue behind it, where the sponsor's card has a photo — with where you stand as a glass
 //   tag, the title in serif and four frosted facts; then, joined under it,
 //   your way in: the sponsor who can refer you. That strip is the point of
 //   the app for an applicant, so it sits on the card, not below it.
@@ -15,16 +15,15 @@
 // HomeView owns the ScrollView, the gestures and the decision pills.
 
 import { Image } from "expo-image";
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import React, { useState } from "react";
 import type { SharedValue } from "react-native-reanimated";
-import { BlurView } from "expo-blur";
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { ExpandableText } from "@/components/ui/ExpandableText";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Check, ChevronDown, ChevronUp, ExternalLink, Flag, Plus } from "@/components/ui/icons";
-import { Colors, Fonts } from "@/constants/theme";
+import { Colors, Fonts, Glass } from "@/constants/theme";
 import { FontScale, hitSlopTo44, shouldStackForFontScale } from "@/lib/responsive";
 import { openExternalUrl } from "@/lib/openExternalUrl";
 import { extractDisplayDomain } from "../../jobs/jobTransforms";
@@ -157,31 +156,28 @@ function JobBriefCardImpl({
         <LiftedCard behind={behind} scrollY={scrollY}>
         {/* ── The hero: the company, lit ── */}
         <View
-          style={[styles.card, { minHeight: cardHeight, backgroundColor: tone.deep }]}
+          style={[styles.card, { minHeight: cardHeight }]}
           accessible
           accessibilityRole="summary"
           accessibilityLabel={a11y}
         >
           <Svg style={StyleSheet.absoluteFill} pointerEvents="none" preserveAspectRatio="none">
             <Defs>
-              <RadialGradient id="plateGlow" cx="50%" cy="30%" rx="80%" ry="55%">
-                <Stop offset="0" stopColor={tone.glow} stopOpacity={1} />
-                <Stop offset="1" stopColor={tone.deep} stopOpacity={1} />
+              {/* Centred on the logo; fades to the card's paper well
+                  before the title, so text always sits on near-white. */}
+              <RadialGradient id="plateGlow" cx="50%" cy="28%" rx="72%" ry="42%">
+                <Stop offset="0" stopColor={tone.mid} stopOpacity={0.9} />
+                <Stop offset="0.35" stopColor={tone.soft} stopOpacity={1} />
+                <Stop offset="0.75" stopColor={tone.wash} stopOpacity={1} />
+                <Stop offset="1" stopColor={Colors.offWhite} stopOpacity={1} />
               </RadialGradient>
-              <LinearGradient id="plateFade" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0.35" stopColor={Colors.ink} stopOpacity={0} />
-                <Stop offset="0.7" stopColor={Colors.ink} stopOpacity={0.4} />
-                <Stop offset="1" stopColor={Colors.ink} stopOpacity={0.8} />
-              </LinearGradient>
             </Defs>
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#plateGlow)" />
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#plateFade)" />
           </Svg>
 
           {statusLabel ? (
             <View style={styles.status}>
-              <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
-              <Check size={12} color={Colors.paper} strokeWidth={3} />
+              <Check size={12} color={Colors.ink} strokeWidth={3} />
               <Text style={styles.statusText} maxFontSizeMultiplier={FontScale.control}>
                 {statusLabel}
               </Text>
@@ -195,7 +191,7 @@ function JobBriefCardImpl({
               accessibilityRole="button"
               accessibilityLabel={`Report ${s.name}`}
             >
-              <Flag size={14} color={Colors.paper} strokeWidth={2.25} />
+              <Flag size={14} color={Colors.ink} strokeWidth={2.25} />
             </Pressable>
           ) : null}
 
@@ -219,7 +215,7 @@ function JobBriefCardImpl({
                 size={logoSize}
                 borderRadius={Math.round(logoSize * 0.24)}
                 backgroundColor={Colors.paper}
-                textColor={tone.deep}
+                textColor={tone.ink}
                 initialFontSize={Math.round(logoSize * 0.5)}
               />
             </View>
@@ -227,13 +223,13 @@ function JobBriefCardImpl({
 
           <View style={styles.bottom}>
             {facts.fitLine ? (
-              <GlassTag text={facts.fitLine} tone={facts.fitStrong ? "go" : "amber"} />
+              <GlassTag text={facts.fitLine} tone={facts.fitStrong ? "go" : "amber"} surface="paper" />
             ) : null}
             <Text style={styles.title} numberOfLines={fontScale > 1.3 ? 3 : 2}>
               {facts.title}
             </Text>
             {facts.subline ? <Text style={styles.subline}>{facts.subline}</Text> : null}
-            <FrostedLedger cells={facts.ledger} />
+            <FrostedLedger cells={facts.ledger} surface="paper" />
           </View>
         </View>
 
@@ -452,20 +448,25 @@ const styles = StyleSheet.create({
     borderTopRightRadius: CARD_RADIUS,
     overflow: "hidden",
     justifyContent: "flex-end",
+    backgroundColor: Colors.offWhite,
+    // Separates the near-white bottom from the way-in strip below.
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
   },
   logoPanel: {
     flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  // The tile floats off the plate on a long, soft shadow.
+  // The tile floats in the glow on a soft shadow (lighter than on the old
+  // dark plate, where it needed the weight).
   logoLift: {
     backgroundColor: Colors.paper,
     shadowColor: Colors.ink,
-    shadowOpacity: 0.45,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 18 },
-    elevation: 10,
+    shadowOpacity: 0.16,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 6,
   },
   status: {
     position: "absolute",
@@ -480,9 +481,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.26)",
+    borderColor: Glass.hairline,
+    backgroundColor: "rgba(255,255,255,0.86)",
   },
-  statusText: { fontFamily: Fonts.sansSemiBold, fontSize: 12.5, color: Colors.paper },
+  statusText: { fontFamily: Fonts.sansSemiBold, fontSize: 12.5, color: Colors.ink },
   flag: {
     position: "absolute",
     top: 14,
@@ -491,7 +493,9 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "rgba(10,10,10,0.4)",
+    backgroundColor: "rgba(255,255,255,0.86)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Glass.hairline,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -500,13 +504,13 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.serif,
     fontSize: 31,
     lineHeight: 36,
-    color: Colors.paper,
+    color: Colors.ink,
   },
   subline: {
     fontFamily: Fonts.sansMedium,
     fontSize: 15,
     lineHeight: 20,
-    color: "rgba(255,255,255,0.82)",
+    color: Colors.body,
     marginTop: 4,
   },
   avatar: { width: 44, height: 44, borderRadius: 22 },
