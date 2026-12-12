@@ -17,6 +17,7 @@
 // A soft light sweeps across every block in step; Reduce Motion gets
 // static blocks.
 
+import { LiftedCard, STACK_PEEK } from "./shared/LiftedCard";
 import React, { useState } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Colors, Spacing } from "@/constants/theme";
@@ -96,7 +97,7 @@ export function SkeletonCard({ variant }: SkeletonCardProps) {
   );
   const cardHeight = heroPhotoHeight(
     opening,
-    variant === "applicant" ? WAY_IN_HEIGHT : 0,
+    (variant === "applicant" ? WAY_IN_HEIGHT : 0) + STACK_PEEK,
     0,
   );
 
@@ -112,6 +113,9 @@ export function SkeletonCard({ variant }: SkeletonCardProps) {
       accessibilityLabel="Loading"
     >
       <View style={styles.heroWrap}>
+        {/* Lifted, with the deck behind, like the real card — so nothing
+            jumps when it lands. */}
+        <LiftedCard behind={2}>
         {variant === "sponsor" ? (
           <View style={[styles.photo, { height: cardHeight }]}>
             <Block progress={p} style={StyleSheet.absoluteFill} />
@@ -147,6 +151,7 @@ export function SkeletonCard({ variant }: SkeletonCardProps) {
             </View>
           </>
         )}
+        </LiftedCard>
       </View>
 
       {/* Ghost of the decision controls, at DecisionPills' resting spot

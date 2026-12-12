@@ -39,11 +39,14 @@ import {
   revealTail,
 } from "../sponsor/stageLayout";
 import { CARD_RADIUS, ConnectionStrip, FrostedLedger, GlassTag } from "../shared/CardParts";
+import { LiftedCard, STACK_PEEK } from "../shared/LiftedCard";
 import { brandTone } from "../shared/brandTone";
 import type { JobFacts, JobPassage } from "./jobFacts";
 
 export interface JobBriefCardProps {
   facts: JobFacts;
+  /** Cards still to come after this one; up to two peek out underneath. */
+  behind?: number;
   /** Where this role stands for you ("Applied", "Waitlisted"…), sentence
    * case. Shown as a glass chip on the hero. */
   statusLabel?: string | null;
@@ -116,6 +119,7 @@ function JobBriefCardImpl({
   onOpenSponsor,
   scrollY,
   afterOpening,
+  behind = 0,
 }: JobBriefCardProps) {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const reserve = pillsReserve(
@@ -125,7 +129,8 @@ function JobBriefCardImpl({
   const openingMin = heroOpeningMinHeight(stageHeight, windowHeight, reserve);
   // The strip under the hero is measured so hero + strip fill the stage.
   const [stripH, setStripH] = useState(STRIP_ESTIMATE);
-  const cardHeight = heroPhotoHeight(openingMin, stripH, 0);
+  // The cards peeking out underneath take their room from the photo.
+  const cardHeight = heroPhotoHeight(openingMin, stripH + STACK_PEEK, 0);
   const [panel, setPanel] = useState<{ w: number; h: number } | null>(null);
   // Clear the status pill only when there is one; the report flag sits in
   // the corner, outside the centred logo's reach.
@@ -149,6 +154,7 @@ function JobBriefCardImpl({
   return (
     <View>
       <View style={styles.heroWrap}>
+        <LiftedCard behind={behind}>
         {/* ── The hero: the company, lit ── */}
         <View
           style={[styles.card, { minHeight: cardHeight, backgroundColor: tone.deep }]}
@@ -276,6 +282,7 @@ function JobBriefCardImpl({
             />
           )}
         </View>
+        </LiftedCard>
       </View>
 
       {afterOpening}

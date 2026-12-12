@@ -1,12 +1,16 @@
 // ProfileCardHero — the top of the Profile tab: your card as the other side
 // sees it, and the editor for it. Tap the part you want to change (photo,
 // name and title, location, bio, tags); anything missing is a dashed
-// outline that says what to add. Until it's finished, one progress bar
-// underneath is the tab's only measure of "how finished am I"; once it's
-// finished the bar goes and the card closes on a quiet "ready" line
-// (2026-12-11) — a full bar on a finished card was just noise.
+// outline that says what to add.
+//
+// Built like the Referrals tab's Up next card (2026-12-12), so the app's
+// "front" cards share one build: white and raised with a hairline edge, a
+// small caps label with dots, a photo-and-name row, and words in the soft
+// quote box (a candidate's on Referrals, your bio here). The dots are the
+// tab's only measure of "how finished am I"; once finished they become a
+// green "Ready".
 
-import { Camera, Check, Plus } from "@/components/ui/icons";
+import { Camera, Plus } from "@/components/ui/icons";
 import React from "react";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Colors, Fonts, Glass } from "@/constants/theme";
@@ -53,50 +57,61 @@ export function ProfileCardHero({
   const Audience = audience === "sponsors" ? "Sponsors" : "Applicants";
   return (
     <View style={styles.card}>
-      <Text style={styles.eyebrow}>Your card · tap any part to edit</Text>
+      <View style={styles.topRow}>
+        <Text style={styles.eyebrow}>Your card</Text>
+        {complete ? (
+          <View style={styles.ready} accessible accessibilityLabel={`Ready. ${Audience} see this card.`}>
+            <View style={styles.readyDot} />
+            <Text style={styles.readyText}>Ready</Text>
+          </View>
+        ) : (
+          <View
+            style={styles.dots}
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={`${progress.done} of ${progress.total} done`}
+          >
+            {progress.total <= MAX_DOTS &&
+              Array.from({ length: progress.total }, (_, i) => (
+                <View key={i} style={[styles.dot, i < progress.done && styles.dotOn]} />
+              ))}
+            <Text style={styles.count}>{`${progress.done} of ${progress.total} done`}</Text>
+          </View>
+        )}
+      </View>
 
-      <View style={styles.top}>
+      <View style={styles.person}>
         <TouchableOpacity
           onPress={onPhoto}
           activeOpacity={0.8}
           accessibilityRole="button"
-          accessibilityLabel={
-            photoUrl ? "Change profile photo" : "Add a profile photo"
-          }
+          accessibilityLabel={photoUrl ? "Change profile photo" : "Add a profile photo"}
         >
           {photoUrl ? (
             <Image source={{ uri: photoUrl }} style={styles.photo} />
           ) : (
-            <Avatar
-              name={name}
-              size={68}
-              borderRadius={20}
-              initialFontSize={24}
-            />
+            <Avatar name={name} size={PHOTO} borderRadius={17} initialFontSize={20} />
           )}
           <View style={[styles.photoBadge, !photoUrl && styles.photoBadgeInk]}>
             {photoUrl ? (
-              <Camera size={12} color={Colors.ink} strokeWidth={2.3} />
+              <Camera size={11} color={Colors.ink} strokeWidth={2.3} />
             ) : (
-              <Plus size={13} color={Colors.paper} strokeWidth={2.8} />
+              <Plus size={12} color={Colors.paper} strokeWidth={2.8} />
             )}
           </View>
         </TouchableOpacity>
 
-        <View style={styles.identity}>
+        <View style={styles.personText}>
           <TouchableOpacity
             onPress={onBasics}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel={`${name}, ${roleLine || "add your title"}. Edit name and title`}
           >
-            <Text style={styles.name} numberOfLines={2}>
+            <Text style={styles.name} numberOfLines={1}>
               {name || "Add your name"}
             </Text>
-            <Text
-              style={[styles.role, !roleLine && styles.missingText]}
-              numberOfLines={2}
-            >
+            <Text style={[styles.context, !roleLine && styles.missingText]} numberOfLines={2}>
               {roleLine || "+ Add your title"}
             </Text>
           </TouchableOpacity>
@@ -118,36 +133,28 @@ export function ProfileCardHero({
               hitSlop={hitSlopTo44(180, 28)}
               accessibilityRole="button"
             >
-              <Text style={styles.dashedPillText}>
-                + Add where you&apos;re based
-              </Text>
+              <Text style={styles.dashedPillText}>+ Add where you&apos;re based</Text>
             </TouchableOpacity>
           )}
         </View>
       </View>
 
+      {/* Your words in the quote box, as a candidate's are on Referrals. */}
       {bio ? (
         <TouchableOpacity
           onPress={onBio}
           activeOpacity={0.7}
-          style={styles.bioWrap}
+          style={styles.quoteBox}
           accessibilityRole="button"
           accessibilityLabel={`Bio: ${bio}. Edit bio`}
         >
-          <Text style={styles.bio} numberOfLines={4}>
-            {bio}
+          <Text style={styles.quote} numberOfLines={4}>
+            {`\u201C${bio}\u201D`}
           </Text>
         </TouchableOpacity>
       ) : (
-        <TouchableOpacity
-          onPress={onBio}
-          activeOpacity={0.7}
-          style={styles.dashedBox}
-          accessibilityRole="button"
-        >
-          <Text style={styles.dashedBoxText}>
-            + Add a two-line bio. {Audience} read this first.
-          </Text>
+        <TouchableOpacity onPress={onBio} activeOpacity={0.7} style={styles.dashedBox} accessibilityRole="button">
+          <Text style={styles.dashedBoxText}>+ Add a two-line bio. {Audience} read this first.</Text>
         </TouchableOpacity>
       )}
 
@@ -178,29 +185,10 @@ export function ProfileCardHero({
         </TouchableOpacity>
       )}
 
-      {complete ? null : (
-        <View
-          style={styles.bar}
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel={`${progress.done} of ${progress.total} done`}
-        >
-          {Array.from({ length: progress.total }, (_, i) => (
-            <View key={i} style={[styles.seg, i < progress.done && styles.segOn]} />
-          ))}
-        </View>
-      )}
-      <View style={[styles.barRow, complete && styles.readyRow]}>
-        {complete ? (
-          <View style={styles.ready} accessible accessibilityLabel={`Complete. ${Audience} see this card.`}>
-            <View style={styles.readySeal}>
-              <Check size={11} color={Colors.paper} strokeWidth={3} />
-            </View>
-            <Text style={styles.readyText}>{Audience} see this card</Text>
-          </View>
-        ) : (
-          <Text style={styles.barText}>{`${progress.done} of ${progress.total} done`}</Text>
-        )}
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>
+          {complete ? `${Audience} see this card` : "Tap any part to change it"}
+        </Text>
         <PressableScale
           onPress={onPreview}
           hitSlop={hitSlopTo44(100, 24)}
@@ -214,62 +202,77 @@ export function ProfileCardHero({
   );
 }
 
+/** Up next's photo size. */
+const PHOTO = 52;
+/** Past this many parts the dots stop fitting; the count alone carries it. */
+const MAX_DOTS = 12;
+
 const styles = StyleSheet.create({
+  // Up next's card (components/referrals/UpNextCard.tsx).
   card: {
-    marginTop: 16,
-    backgroundColor: Glass.group,
+    marginTop: 4,
+    backgroundColor: Colors.paper,
     borderRadius: 24,
-    padding: 18,
+    borderWidth: 1,
+    borderColor: Glass.hairline,
+    padding: 20,
+    paddingBottom: 16,
+    shadowColor: Colors.ink,
+    shadowOpacity: 0.07,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
+  },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 16,
   },
   eyebrow: {
     fontSize: 12,
     lineHeight: 16,
     fontFamily: Fonts.sansMedium,
-    color: Colors.muted,
+    color: Colors.ink,
     letterSpacing: 2,
     textTransform: "uppercase",
   },
-  top: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 14 },
-  photo: {
-    width: 68,
-    height: 68,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
-  },
+  dots: { flexDirection: "row", alignItems: "center", gap: 4 },
+  dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: Colors.border },
+  dotOn: { backgroundColor: Colors.ink },
+  count: { marginLeft: 6, fontSize: 12, fontFamily: Fonts.sansMedium, color: Colors.muted },
+  ready: { flexDirection: "row", alignItems: "center", gap: 6 },
+  readyDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: Colors.go },
+  readyText: { fontSize: 12, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
+  person: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16 },
+  personText: { flex: 1, minWidth: 0, alignItems: "flex-start", gap: 2 },
+  photo: { width: PHOTO, height: PHOTO, borderRadius: 17, backgroundColor: Colors.surface },
   photoBadge: {
     position: "absolute",
     right: -5,
     bottom: -5,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     borderWidth: 2,
-    borderColor: Glass.group,
+    borderColor: Colors.paper,
     backgroundColor: Glass.onPaper,
     alignItems: "center",
     justifyContent: "center",
-    ...Glass.lensShadow,
   },
   photoBadgeInk: { backgroundColor: Colors.ink },
-  identity: { flex: 1, minWidth: 0, alignItems: "flex-start", gap: 4 },
-  name: {
-    fontFamily: Fonts.serif,
-    fontSize: 24,
-    lineHeight: 28,
-    color: Colors.ink,
-    letterSpacing: -0.3,
-  },
-  role: {
+  name: { fontSize: 16, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
+  context: {
+    fontSize: 13,
+    lineHeight: 17,
     fontFamily: Fonts.sansMedium,
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: Colors.body,
-    marginTop: 3,
+    color: Colors.muted,
+    marginTop: 2,
   },
   missingText: { color: Colors.muted },
-  location: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.muted },
+  location: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.sans, color: Colors.muted },
   dashedPill: {
-    marginTop: 2,
+    marginTop: 4,
     height: 28,
     paddingHorizontal: 11,
     borderRadius: 14,
@@ -278,34 +281,26 @@ const styles = StyleSheet.create({
     borderColor: Colors.borderStrong,
     justifyContent: "center",
   },
-  dashedPillText: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 12.5,
-    color: Colors.muted,
-  },
-  bioWrap: { marginTop: 14 },
-  bio: {
-    fontFamily: Fonts.serif,
-    fontSize: 16,
-    lineHeight: 22,
-    color: Colors.ink,
-  },
-  dashedBox: {
-    marginTop: 14,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: Colors.borderStrong,
-    borderRadius: 14,
+  dashedPillText: { fontFamily: Fonts.sansSemiBold, fontSize: 12.5, color: Colors.muted },
+  // Up next's quote box.
+  quoteBox: {
+    backgroundColor: Glass.onPaper,
+    borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  dashedBoxText: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 13.5,
-    color: Colors.muted,
+  quote: { fontFamily: Fonts.serifItalic, fontSize: 15.5, lineHeight: 22, color: Colors.ink },
+  dashedBox: {
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: Colors.borderStrong,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
-  chipsEmpty: { alignSelf: "flex-start", marginTop: 12 },
+  dashedBoxText: { fontFamily: Fonts.sansSemiBold, fontSize: 13.5, color: Colors.muted },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 14 },
+  chipsEmpty: { alignSelf: "flex-start", marginTop: 14 },
   chip: {
     height: 28,
     paddingHorizontal: 11,
@@ -316,42 +311,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     maxWidth: 200,
   },
-  chipText: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 12.5,
-    color: Colors.ink,
-  },
-  bar: { flexDirection: "row", gap: 4, marginTop: 16 },
-  seg: { flex: 1, height: 5, borderRadius: 3, backgroundColor: Colors.border },
-  segOn: { backgroundColor: Colors.ink },
-  barRow: {
+  chipText: { fontFamily: Fonts.sansSemiBold, fontSize: 12.5, color: Colors.ink },
+  footer: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 8,
-  },
-  barText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.ink },
-  // Finished: a hairline closes the card instead of the bar.
-  readyRow: {
     marginTop: 16,
-    paddingTop: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Glass.hairline,
   },
-  ready: { flexDirection: "row", alignItems: "center", gap: 8 },
-  readySeal: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.go,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  readyText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.ink },
-  previewLink: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 13,
-    color: Colors.ink,
-    textDecorationLine: "underline",
-  },
+  footerText: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.muted },
+  previewLink: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.ink },
 });
