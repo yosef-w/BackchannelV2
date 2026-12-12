@@ -141,6 +141,16 @@ function JobBriefCardImpl({
       )
     : Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.round(cardHeight * 0.24)));
   const tone = brandTone(facts.company);
+  // Where the glow radiates from: the logo's centre, in card pixels.
+  const glow = panel
+    ? {
+        gradientUnits: "userSpaceOnUse" as const,
+        cx: panel.w / 2,
+        cy: panelTop + (panel.h - panelTop) / 2,
+        rx: panel.w * 0.72,
+        ry: Math.max(panel.h * 0.62, logoSize * 1.6),
+      }
+    : { cx: "50%", cy: "30%", rx: "72%", ry: "40%" };
 
   const s = facts.sponsor;
   const a11y = [facts.title, facts.subline, facts.fitLine, statusLabel]
@@ -163,9 +173,11 @@ function JobBriefCardImpl({
         >
           <Svg style={StyleSheet.absoluteFill} pointerEvents="none" preserveAspectRatio="none">
             <Defs>
-              {/* Centred on the logo; fades to the card's paper well
-                  before the title, so text always sits on near-white. */}
-              <RadialGradient id="plateGlow" cx="50%" cy="28%" rx="72%" ry="42%">
+              {/* Centred on the logo itself (measured: the panel starts at
+                  the card's top and centres the tile below panelTop), and
+                  fading to the card's paper before the title, so the light
+                  reads as coming from the logo and text sits on near-white. */}
+              <RadialGradient id="plateGlow" {...glow}>
                 <Stop offset="0" stopColor={tone.mid} stopOpacity={0.9} />
                 <Stop offset="0.35" stopColor={tone.soft} stopOpacity={1} />
                 <Stop offset="0.75" stopColor={tone.wash} stopOpacity={1} />
