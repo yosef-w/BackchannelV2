@@ -154,7 +154,7 @@ function JobBriefCardImpl({
   return (
     <View>
       <View style={styles.heroWrap}>
-        <LiftedCard behind={behind}>
+        <LiftedCard behind={behind} scrollY={scrollY}>
         {/* ── The hero: the company, lit ── */}
         <View
           style={[styles.card, { minHeight: cardHeight, backgroundColor: tone.deep }]}

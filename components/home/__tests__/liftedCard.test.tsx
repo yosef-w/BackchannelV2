@@ -35,4 +35,12 @@ describe("LiftedCard", () => {
   it("shows its content", () => {
     expect(render(<LiftedCard behind={2}><Text>Jordan</Text></LiftedCard>).getByText("Jordan")).toBeTruthy();
   });
+  it("renders with a scroll position, raised or settled", () => {
+    for (const value of [0, 60, 400]) {
+      const scrollY = { value } as unknown as import("react-native-reanimated").SharedValue<number>;
+      expect(
+        render(<LiftedCard behind={2} scrollY={scrollY}><Text>Jordan</Text></LiftedCard>).getByText("Jordan"),
+      ).toBeTruthy();
+    }
+  });
 });
