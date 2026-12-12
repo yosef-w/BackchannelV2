@@ -676,6 +676,9 @@ export function HomeView({
   // 0 (nothing loaded yet), matching isDeckFinished's own load-guard.
   const displayDeckSize =
     activeDeckLength > 0 ? Math.min(deckSize, activeDeckLength) : deckSize;
+  // How many cards are still to come after this one: the lifted card
+  // draws up to two of them peeking out underneath.
+  const cardsBehind = Math.max(0, displayDeckSize - Math.max(progress, 1));
 
   // True when the current card is one we've already liked this session —
   // most commonly because "Review again" replayed the deck from the top.
@@ -2871,6 +2874,7 @@ export function HomeView({
                       {sponsorV2 && sponsorFacts && sponsorFit ? (
                         <SponsorApplicantCard
                           key={String(currentItemId ?? "card")}
+                          behind={cardsBehind}
                           facts={sponsorFacts}
                           role={sponsorRole}
                           fit={sponsorFit}
@@ -2902,6 +2906,7 @@ export function HomeView({
                       ) : applicantV2 && jobFacts ? (
                         <JobBriefCard
                           key={String(currentItemId ?? "card")}
+                          behind={cardsBehind}
                           facts={jobFacts}
                           statusLabel={jobStatusLabel}
                           stageHeight={stageHeight}
