@@ -144,7 +144,7 @@ function SponsorApplicantCardImpl({
   } else {
     opening = (
       <View style={styles.heroWrap}>
-        <LiftedCard behind={behind}>
+        <LiftedCard behind={behind} scrollY={scrollY}>
         <ApplicantHeroCard
           facts={facts}
           height={photoHeight}
