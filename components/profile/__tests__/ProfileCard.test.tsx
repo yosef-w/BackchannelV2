@@ -42,6 +42,12 @@ describe("ProfileCardHero", () => {
     expect(hero.onBio).toHaveBeenCalled();
   });
 
+  it("shows the bio in the quote box, and taps through to edit it", () => {
+    const { getByText } = render(<ProfileCardHero {...hero} bio="I refer people I'd hire." />);
+    fireEvent.press(getByText("\u201CI refer people I'd hire.\u201D"));
+    expect(hero.onBio).toHaveBeenCalled();
+  });
+
   it("drops the progress bar once every part is filled", () => {
     const { getByText, queryByText, queryByRole } = render(
       <ProfileCardHero
@@ -53,6 +59,7 @@ describe("ProfileCardHero", () => {
       />,
     );
     expect(getByText(/see this card$/)).toBeTruthy();
+    expect(getByText("Ready")).toBeTruthy();
     expect(queryByRole("progressbar")).toBeNull();
     expect(queryByText(/Add where/)).toBeNull();
   });

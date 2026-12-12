@@ -2582,6 +2582,11 @@ export function ProfileView({ userType }: ProfileViewProps) {
         </TouchableOpacity>
       </View>
 
+      <Text style={styles.pageSubline}>
+        {userType === "applicant"
+          ? "Your card as sponsors see it. Tap any part to edit."
+          : "Your card as applicants see it. Tap any part to edit."}
+      </Text>
       <ProfileCardHero
         name={profileData.name}
         photoUrl={profileImage}
@@ -3097,6 +3102,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  // Like the line under "Your referrals." (MatchesView's subtitle).
+  pageSubline: {
+    fontFamily: Fonts.sansLight,
+    fontSize: 16,
+    color: Colors.body,
+    marginTop: 4,
     marginBottom: 18,
   },
   previewPill: {
