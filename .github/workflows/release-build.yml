@@ -92,7 +92,7 @@ jobs:
 
       - uses: expo/expo-github-action@v9
         with:
-          eas-version: latest
+          eas-version: 28.3.0  # pinned: 28.3.1 on npm is missing @expo/steps (2026-12-12); bump deliberately
           packager: npm
           token: ${{ secrets.EXPO_TOKEN }}
 
