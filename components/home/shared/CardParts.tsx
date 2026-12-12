@@ -19,21 +19,37 @@ import type { StatCell } from "../sponsor/model";
 /** Corner radius of every Home card (hero top, strip bottom). */
 export const CARD_RADIUS = 24;
 
+/** What the hero is drawn on: a dark photo, or the light company card. */
+export type Surface = "ink" | "paper";
+
 /** "Where you stand", on the hero: a frosted pill with a status dot. */
 export function GlassTag({
   text,
   tone = "go",
+  surface = "ink",
 }: {
   text: string;
   /** go: a strong fit. amber: a partial one. */
   tone?: "go" | "amber";
+  /** ink: frosted over a photo. paper: a white pill on a light card. */
+  surface?: Surface;
 }) {
+  const light = surface === "paper";
   return (
-    <View style={styles.tag} accessible accessibilityLabel={text}>
-      <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, styles.tint]} />
-      <View style={[styles.dot, tone === "go" ? styles.dotGo : styles.dotAmber]} />
-      <Text style={styles.tagText} maxFontSizeMultiplier={FontScale.control}>
+    <View style={[styles.tag, light && styles.tagLight]} accessible accessibilityLabel={text}>
+      {light ? null : (
+        <>
+          <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, styles.tint]} />
+        </>
+      )}
+      <View
+        style={[
+          styles.dot,
+          tone === "go" ? (light ? styles.dotGoLight : styles.dotGo) : light ? styles.dotAmberLight : styles.dotAmber,
+        ]}
+      />
+      <Text style={[styles.tagText, light && styles.textInk]} maxFontSizeMultiplier={FontScale.control}>
         {text}
       </Text>
     </View>
@@ -41,23 +57,35 @@ export function GlassTag({
 }
 
 /** The four decisive facts, frosted over the hero. 2×2, values in serif. */
-export function FrostedLedger({ cells }: { cells: StatCell[] }) {
+export function FrostedLedger({
+  cells,
+  surface = "ink",
+}: {
+  cells: StatCell[];
+  /** ink: frosted over a photo. paper: a white box on a light card. */
+  surface?: Surface;
+}) {
+  const light = surface === "paper";
   const shown = cells.slice(0, 4);
   if (shown.length === 0) return null;
   const rows: StatCell[][] = [];
   for (let i = 0; i < shown.length; i += 2) rows.push(shown.slice(i, i + 2));
   return (
-    <View style={styles.grid}>
-      <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, styles.tint]} />
+    <View style={[styles.grid, light && styles.gridLight]}>
+      {light ? null : (
+        <>
+          <BlurView tint="dark" intensity={25} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, styles.tint]} />
+        </>
+      )}
       {rows.map((row, i) => (
         <View key={i} style={[styles.gridRow, i > 0 && styles.gridRowGap]}>
           {row.map((cell) => (
             <View key={cell.label} style={styles.cell}>
-              <Text style={styles.cellLabel} numberOfLines={1}>
+              <Text style={[styles.cellLabel, light && styles.labelMuted]} numberOfLines={1}>
                 {cell.label.toUpperCase()}
               </Text>
-              <Text style={styles.cellValue} numberOfLines={2}>
+              <Text style={[styles.cellValue, light && styles.textInk]} numberOfLines={2}>
                 {cell.value}
               </Text>
             </View>
@@ -141,6 +169,12 @@ const styles = StyleSheet.create({
   dotGo: { backgroundColor: Colors.goOnInk },
   dotAmber: { backgroundColor: Colors.amberOnInk },
   tagText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.paper },
+  // On the light card: a white pill on a hairline, ink text, AA-safe dots.
+  tagLight: { backgroundColor: "rgba(255,255,255,0.86)", borderColor: Glass.hairline },
+  dotGoLight: { backgroundColor: Colors.go },
+  dotAmberLight: { backgroundColor: Colors.pending },
+  textInk: { color: Colors.ink },
+  labelMuted: { color: Colors.muted },
 
   grid: {
     marginTop: 16,
@@ -150,6 +184,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     padding: 17,
   },
+  gridLight: { backgroundColor: Colors.paper, borderColor: Colors.border },
   gridRow: { flexDirection: "row", gap: 14 },
   gridRowGap: { marginTop: 14 },
   cell: { flex: 1, minWidth: 0 },
