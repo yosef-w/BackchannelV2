@@ -5,18 +5,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
     AlertCircle,
     Bell,
-    Briefcase,
     Camera,
     Check,
     CheckCircle2,
     ChevronRight,
     Eye,
     FileText,
-    GraduationCap,
     ImageIcon,
     Lock,
     LogOut,
-    MessageSquareQuote,
     Mail,
     RefreshCw,
     User,
@@ -104,6 +101,7 @@ import {
   type NextStepKind,
 } from "./profile/ProfileNextStep";
 import { SoftGroup, SoftRow } from "./profile/SoftGroup";
+import { ProfileSection, PromptItem, SectionGap, SectionItem } from "./profile/ProfileSections";
 import {
   ageInWords,
   bioStarter,
@@ -2630,94 +2628,164 @@ export function ProfileView({ userType }: ProfileViewProps) {
         />
       )}
 
-      {/* The rest of the card — only what the top doesn't show. */}
-      <SoftGroup
-        title={userType === "applicant" ? "More on your card" : "What applicants see"}
-        note={
-          userType === "applicant"
-            ? "What sponsors see beyond the top. Tap one to change it."
-            : "Beyond the top of your card. Tap one to change it."
-        }
-      >
-        {userType === "applicant" && (
-          <SoftRow
-            icon={<Briefcase color={Colors.ink} size={17} strokeWidth={1.9} />}
-            label="Experience"
-            value={
-              validExperiences.length
-                ? `${validExperiences.length} role${validExperiences.length === 1 ? "" : "s"}${latestCompany ? ` · latest at ${latestCompany}` : ""}`
-                : "Missing · sponsors look here before they vouch"
-            }
-            missing={!validExperiences.length}
-            onPress={() => {
-              trackProfileEditOpened({ section: "resume" });
-              setShowEditResume(true);
-            }}
-          />
-        )}
-        {userType === "applicant" && (
-          <SoftRow
-            icon={<GraduationCap color={Colors.ink} size={17} strokeWidth={1.9} />}
-            label="Education"
-            value={
-              educationEntries[0]?.university
-                ? [educationEntries[0].university, educationEntries[0].graduationYear]
-                    .filter(Boolean)
-                    .join(" · ")
-                : "Missing"
-            }
-            missing={missingKeys.includes("entries")}
-            onPress={() => {
-              trackProfileEditOpened({ section: "resume" });
-              setShowEditResume(true);
-            }}
-          />
-        )}
-        {userType === "sponsor" && (
-          <SoftRow
-            icon={<Briefcase color={Colors.ink} size={17} strokeWidth={1.9} />}
-            label="Roles you refer for"
-            value={
-              myJobs.length
-                ? `${myJobs.length} role${myJobs.length === 1 ? "" : "s"} · ${myJobs
-                    .slice(0, 2)
-                    .map((j) => j.title)
-                    .join(", ")}${myJobs.length > 2 ? "…" : ""}`
-                : "See and manage them in My Roles"
-            }
-            onPress={() => router.navigate("/(tabs)/jobs")}
-          />
-        )}
-        <SoftRow
-          icon={<MessageSquareQuote color={Colors.ink} size={17} strokeWidth={1.9} />}
-          label="Prompts"
-          value={
-            profileInsights.length >= PROMPTS_NEEDED
-              ? `${profileInsights.length} of 3 answered`
-              : `${profileInsights.length} of 3 · ${PROMPTS_NEEDED - profileInsights.length === 1 ? "one more fills your card" : "answer two"}`
-          }
-          missing={profileInsights.length < PROMPTS_NEEDED}
-          onPress={() => {
-            trackProfileEditOpened({ section: "insights" });
-            setShowEditInsights(true);
+      {/* The rest of the card, shown as what's there — not as to-do rows. */}
+      {userType === "sponsor" && (
+        <ProfileSection
+          title="Roles you refer for"
+          meta={myJobs.length ? String(myJobs.length) : null}
+          editLabel={myJobs.length ? "Manage" : "Add"}
+          onEdit={() => router.navigate("/(tabs)/jobs")}
+        >
+          {myJobs.length ? (
+            myJobs.slice(0, 3).map((j) => (
+              <SectionItem
+                key={j.id}
+                tile={j.company}
+                title={j.title}
+                detail={j.company}
+                onPress={() => router.navigate("/(tabs)/jobs")}
+              />
+            ))
+          ) : (
+            <SectionGap
+              text="+ Add a role you can refer for"
+              onPress={() => router.navigate("/(tabs)/jobs")}
+            />
+          )}
+          {myJobs.length > 3 ? (
+            <Text style={styles.sectionMore}>{`+ ${myJobs.length - 3} more in My Roles`}</Text>
+          ) : null}
+        </ProfileSection>
+      )}
+      {userType === "applicant" && (
+        <ProfileSection
+          title="Experience"
+          meta={validExperiences.length ? null : "Missing"}
+          metaMissing={!validExperiences.length}
+          onEdit={() => {
+            trackProfileEditOpened({ section: "resume" });
+            setShowEditResume(true);
           }}
-        />
-        {userType === "applicant" && (
-          <SoftRow
-            icon={<FileText color={Colors.ink} size={17} strokeWidth={1.9} />}
-            label="Résumé"
-            value={
-              resumeLastUpdated
-                ? `Updated ${formatRelativeTime(resumeLastUpdated)} · keeps the rest in sync`
-                : "Not uploaded · fills in the rest for you"
-            }
-            missing={!resumeLastUpdated}
+        >
+          {validExperiences.length ? (
+            validExperiences.slice(0, 3).map((e) => (
+              <SectionItem
+                key={e.id}
+                tile={e.company}
+                title={e.jobTitle}
+                detail={e.current ? `${e.company} · Now` : e.company}
+                onPress={() => {
+                  trackProfileEditOpened({ section: "resume" });
+                  setShowEditResume(true);
+                }}
+              />
+            ))
+          ) : (
+            <SectionGap
+              text="+ Add where you've worked. Sponsors look here before they vouch."
+              onPress={() => {
+                trackProfileEditOpened({ section: "resume" });
+                setShowEditResume(true);
+              }}
+            />
+          )}
+        </ProfileSection>
+      )}
+      {userType === "applicant" && (
+        <ProfileSection
+          title="Education"
+          meta={educationEntries.some((e) => e.university?.trim()) ? null : "Missing"}
+          metaMissing={missingKeys.includes("entries")}
+          onEdit={() => {
+            trackProfileEditOpened({ section: "resume" });
+            setShowEditResume(true);
+          }}
+        >
+          {educationEntries.some((e) => e.university?.trim()) ? (
+            educationEntries
+              .filter((e) => e.university?.trim())
+              .slice(0, 2)
+              .map((e) => (
+                <SectionItem
+                  key={e.id}
+                  tile={e.university}
+                  title={e.university}
+                  detail={[e.degree, e.major, e.graduationYear].filter((x) => !!x && x.trim()).join(" · ")}
+                  onPress={() => {
+                    trackProfileEditOpened({ section: "resume" });
+                    setShowEditResume(true);
+                  }}
+                />
+              ))
+          ) : (
+            <SectionGap
+              text="+ Add your school"
+              onPress={() => {
+                trackProfileEditOpened({ section: "resume" });
+                setShowEditResume(true);
+              }}
+            />
+          )}
+        </ProfileSection>
+      )}
+      <ProfileSection
+        title="Prompts"
+        meta={`${Math.min(profileInsights.length, 3)} of 3`}
+        metaMissing={profileInsights.length < PROMPTS_NEEDED}
+        onEdit={() => {
+          trackProfileEditOpened({ section: "insights" });
+          setShowEditInsights(true);
+        }}
+      >
+        {profileInsights.slice(0, 3).map((p) => (
+          <PromptItem
+            key={p.question}
+            question={p.question}
+            answer={p.answer}
             onPress={() => {
-              trackProfileEditOpened({ section: "resume" });
-              setShowEditResume(true);
+              trackProfileEditOpened({ section: "insights" });
+              setShowEditInsights(true);
             }}
           />
-        )}
+        ))}
+        {profileInsights.length < PROMPTS_NEEDED ? (
+          <SectionGap
+            text={
+              PROMPTS_NEEDED - profileInsights.length === 1
+                ? "+ Answer one more. It fills your card."
+                : "+ Answer two prompts. They're how people get to know you."
+            }
+            onPress={() => {
+              trackProfileEditOpened({ section: "insights" });
+              setShowEditInsights(true);
+            }}
+          />
+        ) : null}
+      </ProfileSection>
+      {userType === "applicant" && (
+        <ProfileSection
+          title="Résumé"
+          meta={resumeLastUpdated ? `Updated ${formatRelativeTime(resumeLastUpdated)}` : null}
+          editLabel={resumeLastUpdated ? "Update" : "Upload"}
+          onEdit={() => {
+            trackProfileEditOpened({ section: "resume" });
+            setShowEditResume(true);
+          }}
+        >
+          {resumeLastUpdated ? (
+            <Text style={styles.sectionNote}>Keeps your experience and education in sync.</Text>
+          ) : (
+            <SectionGap
+              text="+ Upload your résumé. It fills in the rest for you."
+              onPress={() => {
+                trackProfileEditOpened({ section: "resume" });
+                setShowEditResume(true);
+              }}
+            />
+          )}
+        </ProfileSection>
+      )}
+      <SoftGroup title="Contact">
         <SoftRow
           icon={<User color={Colors.ink} size={17} strokeWidth={1.9} />}
           label="Name, title & contact"
@@ -3129,6 +3197,8 @@ const styles = StyleSheet.create({
   // Title → rows is the same 10pt every other SoftGroup section uses (the
   // group's own marginTop). It used to stack this marginBottom, a wrapper
   // margin and SoftGroup's section margin: ~56pt of air under "Account".
+  sectionMore: { fontFamily: Fonts.sansMedium, fontSize: 13, color: Colors.muted, marginTop: 4 },
+  sectionNote: { fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, color: Colors.muted },
   accountTitle: {
     marginTop: 30,
     marginBottom: 0,
