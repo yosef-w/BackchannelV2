@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { ProfileCardHero } from "../ProfileCardHero";
 import { ProfileNextStep } from "../ProfileNextStep";
+import { ProfileSection, PromptItem, SectionGap } from "../ProfileSections";
 import { stepCopy } from "../profileSteps";
 
 jest.mock("@/components/ui/icons", () => {
@@ -49,7 +50,7 @@ describe("ProfileCardHero", () => {
   });
 
   it("drops the progress bar once every part is filled", () => {
-    const { getByText, queryByText, queryByRole } = render(
+    const { getByText, getByLabelText, queryByText, queryByRole } = render(
       <ProfileCardHero
         {...hero}
         location="Brooklyn, NY"
@@ -58,10 +59,29 @@ describe("ProfileCardHero", () => {
         progress={{ done: 11, total: 11 }}
       />,
     );
-    expect(getByText(/see this card$/)).toBeTruthy();
+    expect(getByLabelText(/see this card\.$/)).toBeTruthy();
     expect(getByText("Ready")).toBeTruthy();
     expect(queryByRole("progressbar")).toBeNull();
     expect(queryByText(/Add where/)).toBeNull();
+  });
+});
+
+describe("ProfileSections", () => {
+  it("shows what's there, with one Edit, and a dashed gap for what's missing", () => {
+    const onEdit = jest.fn();
+    const onGap = jest.fn();
+    const { getByText, getByLabelText } = render(
+      <ProfileSection title="Prompts" meta="1 of 3" metaMissing onEdit={onEdit}>
+        <PromptItem question="What I look for" answer="People who explain why." onPress={onEdit} />
+        <SectionGap text="+ Answer two prompts." onPress={onGap} />
+      </ProfileSection>,
+    );
+    expect(getByText("1 of 3")).toBeTruthy();
+    expect(getByText("\u201CPeople who explain why.\u201D")).toBeTruthy();
+    fireEvent.press(getByLabelText("Edit prompts"));
+    expect(onEdit).toHaveBeenCalled();
+    fireEvent.press(getByText("+ Answer two prompts."));
+    expect(onGap).toHaveBeenCalled();
   });
 });
 
