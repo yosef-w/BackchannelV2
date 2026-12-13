@@ -51,8 +51,9 @@ describe("JobBriefCard", () => {
     expect(getByText("Senior Product Designer")).toBeTruthy();
     expect(getByText("Dana can refer you")).toBeTruthy();
     expect(getByText("YOUR WAY IN")).toBeTruthy();
-    // Where you stand: said once, on the hero's tag.
-    expect(getByText("You have 2 of 3 skills they want")).toBeTruthy();
+    // No count pill on the hero (2026-12-13): the logo gets that room, and
+    // the skills list below shows which ones you have.
+    expect(queryByText("You have 2 of 3 skills they want")).toBeNull();
     expect(getByText("SKILLS THEY WANT")).toBeTruthy();
     expect(queryByText(/OF 3 SKILLS/)).toBeNull();
     expect(getByText("5+ years in product design")).toBeTruthy();

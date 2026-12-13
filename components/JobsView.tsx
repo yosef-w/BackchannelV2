@@ -7,6 +7,7 @@
 // gets a first step where their list would be. Every action is one sheet:
 // sponsor, review who asked, the role's menu, stop (with Undo).
 
+import { HeaderPill, PageHeader } from "@/components/ui/PageHeader";
 import {
   trackBrowseJobsViewed,
   trackJobCreatedFromUrl,
@@ -31,7 +32,7 @@ import {
 } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useJobsStore } from "@/stores/useJobsStore";
-import { Colors, Fonts, Glass, Spacing, Type } from "@/constants/theme";
+import { Colors, Fonts, Spacing } from "@/constants/theme";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import type { Job } from "@/types/jobs";
@@ -40,10 +41,8 @@ import { useShell } from "@/components/shell/ShellContext";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
-import { hitSlopTo44 } from "@/lib/responsive";
 import { JobsEmptyState } from "./jobs/JobsEmptyState";
 import { RoleCardSkeleton } from "./jobs/RoleCardSkeleton";
-import { PressableScale } from "./ui/PressableScale";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import {
   type Applicant,
@@ -585,24 +584,19 @@ export function JobsView() {
         keyboardShouldPersistTaps="handled"
       >
         <ScreenContainer variant="form">
-          <Animated.View entering={FadeInDown.duration(320)} style={styles.header}>
-            <View style={styles.headerRow}>
-              <Text style={styles.title} accessibilityRole="header">
-                Your <Text style={styles.titleEm}>roles.</Text>
-              </Text>
-              <PressableScale
-                style={styles.newRole}
-                pressedScale={0.96}
-                onPress={openCreate}
-                hitSlop={hitSlopTo44(110, 38)}
-                accessibilityRole="button"
-                accessibilityLabel="New role"
-              >
-                <Plus color={Colors.ink} size={15} strokeWidth={2.4} />
-                <Text style={styles.newRoleText}>New role</Text>
-              </PressableScale>
-            </View>
-            <Text style={styles.subline}>{rolesSubline(myJobs.length, company)}</Text>
+          <Animated.View entering={FadeInDown.duration(320)}>
+            <PageHeader
+              lead="Your"
+              em="roles."
+              subtitle={rolesSubline(myJobs.length, company)}
+              action={
+                <HeaderPill
+                  icon={<Plus color={Colors.ink} size={15} strokeWidth={2.4} />}
+                  label="New role"
+                  onPress={openCreate}
+                />
+              }
+            />
           </Animated.View>
 
           {coldLoading ? (
@@ -813,25 +807,6 @@ const styles = StyleSheet.create({
     paddingBottom: 120,
     paddingTop: 20,
   },
-  header: { marginBottom: 14 },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { ...Type.title, color: Colors.ink },
-  titleEm: { fontFamily: Fonts.serifItalic, color: Colors.muted },
-  subline: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.muted, marginTop: 6 },
-  // Glass pill — present but quiet; the page's one ink shape is the first
-  // Review.
-  newRole: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: Glass.onPaper,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Glass.hairline,
-    paddingHorizontal: 14,
-    height: 38,
-    borderRadius: 19,
-  },
-  newRoleText: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
   retry: { paddingVertical: 20, alignItems: "center" },
   retryText: { fontFamily: Fonts.sansSemiBold, fontSize: 14, color: Colors.body },
 });

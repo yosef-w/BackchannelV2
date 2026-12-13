@@ -190,8 +190,8 @@ const styles = StyleSheet.create({
   cell: { flex: 1, minWidth: 0 },
   cellLabel: {
     fontFamily: Fonts.sansMedium,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 15,
     letterSpacing: 1.5,
     color: "rgba(255,255,255,0.7)",
   },
@@ -216,8 +216,8 @@ const styles = StyleSheet.create({
   stripText: { flex: 1, minWidth: 0 },
   stripEyebrow: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 15,
     letterSpacing: 1.5,
     color: Colors.muted,
   },

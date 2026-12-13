@@ -1,4 +1,5 @@
 import type { PublicProfileUserData } from "@/types/profiles";
+import { PageHeader } from "@/components/ui/PageHeader";
 import {
     trackConversationOpened,
     trackMessageSent,
@@ -41,7 +42,7 @@ import { ThreadScreen } from "./messages/ThreadScreen";
 import { MessageCircle } from "@/components/ui/icons";
 import { QuietAction } from "./matches/JobSheetKit";
 import { Layout, useResponsive } from "@/lib/responsive";
-import { Colors, Fonts, Spacing, Type } from "@/constants/theme";
+import { Colors, Fonts, Spacing } from "@/constants/theme";
 
 
 /** UI-shaped conversation, as transformConversation() produces from a raw
@@ -1300,11 +1301,8 @@ export function MessagesView({
           if (expandedGroups.size) setExpandedGroups(new Set());
         }}
       >
-        <Animated.View entering={FadeInDown.duration(350)} style={styles.headerTitleContainer}>
-          <Text style={styles.title}>
-            Your <Text style={styles.titleEm}>inbox.</Text>
-          </Text>
-          <Text style={styles.subtitle}>Direct lines to your connections</Text>
+        <Animated.View entering={FadeInDown.duration(350)}>
+          <PageHeader lead="Your" em="inbox." subtitle="Direct lines to your connections" />
         </Animated.View>
 
       {conversationsLoading ? (
@@ -1447,9 +1445,6 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 140,
   },
-  headerTitleContainer: { marginBottom: Spacing.xxl },
-  title: { ...Type.title, color: Colors.ink },
-  titleEm: { fontFamily: Fonts.serifItalic, color: Colors.muted },
   archiveEyebrow: {
     fontSize: 10,
     fontFamily: Fonts.sansBold,
@@ -1457,12 +1452,6 @@ const styles = StyleSheet.create({
     color: Colors.faint,
     marginTop: 14,
     marginBottom: 8,
-  },
-  subtitle: {
-    fontFamily: Fonts.sansLight,
-    fontSize: 16,
-    color: Colors.body,
-    marginTop: 8,
   },
   loadMoreRow: {
     alignItems: "center" as const,
