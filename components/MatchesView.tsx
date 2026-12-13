@@ -1,11 +1,12 @@
 import { DoorRefreshControl, DoorRefreshIndicator, useDoorRefresh } from "@/components/brand/DoorRefresh";
+import { HeaderPill, PageHeader } from "@/components/ui/PageHeader";
 import {
     trackApplicantLikedBack,
     trackMatchMessageTapped,
     trackReferralWithdrawn,
     trackSponsorLikedBack,
 } from "@/lib/analytics/mixpanel";
-import { Colors, Fonts, Glass, Spacing, Type } from "@/constants/theme";
+import { Colors, Fonts, Spacing } from "@/constants/theme";
 import {
     getJobDetail,
     type SilverJobDetail,
@@ -1363,45 +1364,37 @@ export function MatchesView({
         <ScreenContainer variant="content">
         <Animated.View
           entering={animateHeader ? FadeInDown.duration(350) : undefined}
-          style={styles.header}
         >
           {/* Renamed from "Opportunities" to match the "Matches" bottom-nav
               label — the screen and the tab that opens it should say the
               same thing. */}
           {isReferralsTab ? (
-            <>
-              <View style={styles.titleRow}>
-                <Text style={styles.title} accessibilityRole="header">
-                  Your <Text style={styles.titleEm}>referrals.</Text>
-                </Text>
-                <TouchableOpacity
-                  style={styles.howPill}
-                  onPress={() => setHowItWorksOpen(true)}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel="How it works"
-                >
-                  <Info size={14} color={Colors.ink} strokeWidth={2.25} />
-                  <Text style={styles.howPillText}>How it works</Text>
-                </TouchableOpacity>
-              </View>
-              <Text style={styles.subtitle}>
-                {userType === "applicant"
+            <PageHeader
+              lead="Your"
+              em="referrals."
+              subtitle={
+                userType === "applicant"
                   ? "People helping you get in, and where each one stands."
-                  : "People you could vouch for, and where each one stands."}
-              </Text>
-            </>
+                  : "People you could vouch for, and where each one stands."
+              }
+              action={
+                <HeaderPill
+                  icon={<Info size={14} color={Colors.ink} strokeWidth={2.25} />}
+                  label="How it works"
+                  onPress={() => setHowItWorksOpen(true)}
+                />
+              }
+            />
           ) : (
-            <>
-              <Text style={styles.title}>
-                Your <Text style={styles.titleEm}>matches.</Text>
-              </Text>
-              <Text style={styles.subtitle}>
-                {userType === "applicant"
+            <PageHeader
+              lead="Your"
+              em="matches."
+              subtitle={
+                userType === "applicant"
                   ? "Your active opportunities & sponsors"
-                  : "Talent you are sponsoring"}
-              </Text>
-            </>
+                  : "Talent you are sponsoring"
+              }
+            />
           )}
         </Animated.View>
 
@@ -1943,34 +1936,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xxl,
     paddingTop: 20,
     paddingBottom: 100,
-  },
-  header: { marginBottom: Spacing.xxl },
-  title: { ...Type.title, color: Colors.ink },
-  titleEm: { fontFamily: Fonts.serifItalic, color: Colors.muted },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  // Glass pill — the tab bar's material, not ink (JobsView's createAction).
-  howPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: Glass.onPaper,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Glass.hairline,
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: 17,
-  },
-  howPillText: { fontSize: 13, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
-  subtitle: {
-    fontFamily: Fonts.sansLight,
-    fontSize: 16,
-    color: Colors.body,
-    marginTop: 4,
   },
   // Flat between hairlines, like every other row group on this screen.
   staleReferralBanner: {
