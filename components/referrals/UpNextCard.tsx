@@ -322,8 +322,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fitLabel: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 15,
     fontFamily: Fonts.sansMedium,
     color: Colors.muted,
     letterSpacing: 1.6,

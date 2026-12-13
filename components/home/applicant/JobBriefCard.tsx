@@ -2,8 +2,9 @@
 // sponsor's card presents a person (2026-12, "one card, two sides";
 // docs/HOME_DECK.md). Same layers, same materials (components/home/shared):
 //   a light full-bleed hero — the company's logo on warm, grained paper lit
-//   from above, where the sponsor's card has a photo — with where you stand as a glass
-//   tag, the title in serif and four frosted facts; then, joined under it,
+//   from above, where the sponsor's card has a photo — then the title in
+//   serif and four facts (no skill-count pill: the logo takes that room, and
+//   the skills list below shows where you stand); then, joined under it,
 //   your way in: the sponsor who can refer you. That strip is the point of
 //   the app for an applicant, so it sits on the card, not below it.
 //
@@ -37,7 +38,7 @@ import {
   pillsReserve,
   revealTail,
 } from "../sponsor/stageLayout";
-import { CARD_RADIUS, ConnectionStrip, FrostedLedger, GlassTag } from "../shared/CardParts";
+import { CARD_RADIUS, ConnectionStrip, FrostedLedger } from "../shared/CardParts";
 import { LiftedCard, STACK_PEEK } from "../shared/LiftedCard";
 import type { JobFacts, JobPassage } from "./jobFacts";
 
@@ -141,7 +142,7 @@ function JobBriefCardImpl({
     : Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.round(cardHeight * 0.24)));
 
   const s = facts.sponsor;
-  const a11y = [facts.title, facts.subline, facts.fitLine, statusLabel]
+  const a11y = [facts.title, facts.subline, statusLabel]
     .filter(Boolean)
     .join(". ");
 
@@ -229,9 +230,6 @@ function JobBriefCardImpl({
           </View>
 
           <View style={styles.bottom}>
-            {facts.fitLine ? (
-              <GlassTag text={facts.fitLine} tone={facts.fitStrong ? "go" : "amber"} surface="paper" />
-            ) : null}
             <Text style={styles.title} numberOfLines={fontScale > 1.3 ? 3 : 2}>
               {facts.title}
             </Text>

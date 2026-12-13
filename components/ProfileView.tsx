@@ -1,4 +1,5 @@
 import * as ImagePicker from "expo-image-picker";
+import { HeaderPill, PageHeader } from "@/components/ui/PageHeader";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -1146,7 +1147,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -1178,7 +1179,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -1210,7 +1211,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -1330,7 +1331,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -1365,7 +1366,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -1824,7 +1825,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -1859,7 +1860,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -1894,7 +1895,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -2064,7 +2065,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -2110,7 +2111,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -2145,7 +2146,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   <Text
                     style={{
                       color: Colors.danger,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontFamily: Fonts.sansBold,
                     }}
                   >
@@ -2562,31 +2563,27 @@ export function ProfileView({ userType }: ProfileViewProps) {
       keyboardShouldPersistTaps="always"
     >
       {/* Page head — serif title + the full-card preview */}
-      <View style={styles.headRow}>
-        <Text style={styles.pageTitle} accessibilityRole="header">
-          Your <Text style={styles.pageTitleEm}>profile.</Text>
-        </Text>
-        <TouchableOpacity
-          style={styles.previewPill}
-          onPress={() => setPreviewOpen(true)}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel={
-            userType === "applicant"
-              ? "Preview your card as sponsors see it"
-              : "Preview your card as applicants see it"
-          }
-        >
-          <Eye size={15} color={Colors.ink} strokeWidth={2} />
-          <Text style={styles.previewPillText}>Preview</Text>
-        </TouchableOpacity>
-      </View>
-
-      <Text style={styles.pageSubline}>
-        {userType === "applicant"
-          ? "Your card as sponsors see it. Tap any part to edit."
-          : "Your card as applicants see it. Tap any part to edit."}
-      </Text>
+      <PageHeader
+        lead="Your"
+        em="profile."
+        subtitle={
+          userType === "applicant"
+            ? "Your card as sponsors see it. Tap any part to edit."
+            : "Your card as applicants see it. Tap any part to edit."
+        }
+        action={
+          <HeaderPill
+            icon={<Eye size={15} color={Colors.ink} strokeWidth={2} />}
+            label="Preview"
+            onPress={() => setPreviewOpen(true)}
+            accessibilityLabel={
+              userType === "applicant"
+                ? "Preview your card as sponsors see it"
+                : "Preview your card as applicants see it"
+            }
+          />
+        }
+      />
       <ProfileCardHero
         name={profileData.name}
         photoUrl={profileImage}
@@ -3086,47 +3083,6 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 140,
   },
-  // ── "Two Faces" page head ─────────────────────────────────────────
-  pageTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 28,
-    lineHeight: 34,
-    color: Colors.ink,
-    letterSpacing: -0.3,
-  },
-  pageTitleEm: {
-    fontFamily: Fonts.serifItalic,
-    color: Colors.muted,
-  },
-  headRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  // Like the line under "Your referrals." (MatchesView's subtitle).
-  pageSubline: {
-    fontFamily: Fonts.sansLight,
-    fontSize: 16,
-    color: Colors.body,
-    marginTop: 4,
-    marginBottom: 18,
-  },
-  previewPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    backgroundColor: Glass.onPaper,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Glass.hairline,
-  },
-  previewPillText: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 13,
-    color: Colors.ink,
-  },
   inviteCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -3252,7 +3208,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   entryFieldLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     color: Colors.body,
     letterSpacing: 0.5,
