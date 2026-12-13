@@ -1,8 +1,8 @@
 // JobBriefCard — the applicant's Home card: a role, presented the way the
 // sponsor's card presents a person (2026-12, "one card, two sides";
 // docs/HOME_DECK.md). Same layers, same materials (components/home/shared):
-//   a light full-bleed hero — the company's logo with a soft glow of its own
-//   hue behind it, where the sponsor's card has a photo — with where you stand as a glass
+//   a light full-bleed hero — the company's logo on warm, grained paper lit
+//   from above, where the sponsor's card has a photo — with where you stand as a glass
 //   tag, the title in serif and four frosted facts; then, joined under it,
 //   your way in: the sponsor who can refer you. That strip is the point of
 //   the app for an applicant, so it sits on the card, not below it.
@@ -18,7 +18,7 @@ import { Image } from "expo-image";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import React, { useState } from "react";
 import type { SharedValue } from "react-native-reanimated";
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image as RNImage, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { ExpandableText } from "@/components/ui/ExpandableText";
 import { PressableScale } from "@/components/ui/PressableScale";
@@ -39,7 +39,6 @@ import {
 } from "../sponsor/stageLayout";
 import { CARD_RADIUS, ConnectionStrip, FrostedLedger, GlassTag } from "../shared/CardParts";
 import { LiftedCard, STACK_PEEK } from "../shared/LiftedCard";
-import { brandTone } from "../shared/brandTone";
 import type { JobFacts, JobPassage } from "./jobFacts";
 
 export interface JobBriefCardProps {
@@ -140,17 +139,6 @@ function JobBriefCardImpl({
         Math.min(LOGO_MAX, Math.min(panel.w, panel.h - panelTop) - LOGO_MARGIN * 2),
       )
     : Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.round(cardHeight * 0.24)));
-  const tone = brandTone(facts.company);
-  // Where the glow radiates from: the logo's centre, in card pixels.
-  const glow = panel
-    ? {
-        gradientUnits: "userSpaceOnUse" as const,
-        cx: panel.w / 2,
-        cy: panelTop + (panel.h - panelTop) / 2,
-        rx: panel.w * 0.72,
-        ry: Math.max(panel.h * 0.62, logoSize * 1.6),
-      }
-    : { cx: "50%", cy: "30%", rx: "72%", ry: "40%" };
 
   const s = facts.sponsor;
   const a11y = [facts.title, facts.subline, facts.fitLine, statusLabel]
@@ -173,19 +161,26 @@ function JobBriefCardImpl({
         >
           <Svg style={StyleSheet.absoluteFill} pointerEvents="none" preserveAspectRatio="none">
             <Defs>
-              {/* Centred on the logo itself (measured: the panel starts at
-                  the card's top and centres the tile below panelTop), and
-                  fading to the card's paper before the title, so the light
-                  reads as coming from the logo and text sits on near-white. */}
-              <RadialGradient id="plateGlow" {...glow}>
-                <Stop offset="0" stopColor={tone.mid} stopOpacity={0.9} />
-                <Stop offset="0.35" stopColor={tone.soft} stopOpacity={1} />
-                <Stop offset="0.75" stopColor={tone.wash} stopOpacity={1} />
-                <Stop offset="1" stopColor={Colors.offWhite} stopOpacity={1} />
+              {/* Warm paper, lit from above: white at the top edge fading
+                  to a soft warm grey under the title. No company color. */}
+              <RadialGradient id="plateLight" cx="50%" cy="0%" rx="120%" ry="72%">
+                <Stop offset="0" stopColor={PAPER_TOP} stopOpacity={1} />
+                <Stop offset="0.6" stopColor={PAPER_MID} stopOpacity={1} />
+                <Stop offset="1" stopColor={PAPER_LOW} stopOpacity={1} />
               </RadialGradient>
             </Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#plateGlow)" />
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#plateLight)" />
           </Svg>
+          {/* Fine grain over the light, like printed card stock. Under the
+              logo, tag and text, so it never touches what you read. */}
+          <View style={styles.grain} pointerEvents="none">
+            <RNImage
+              source={GRAIN}
+              resizeMode="repeat"
+              style={styles.grainTile}
+              accessibilityIgnoresInvertColors
+            />
+          </View>
 
           {statusLabel ? (
             <View style={styles.status}>
@@ -227,7 +222,7 @@ function JobBriefCardImpl({
                 size={logoSize}
                 borderRadius={Math.round(logoSize * 0.24)}
                 backgroundColor={Colors.paper}
-                textColor={tone.ink}
+                textColor={Colors.ink}
                 initialFontSize={Math.round(logoSize * 0.5)}
               />
             </View>
@@ -445,6 +440,14 @@ const PANEL_TOP = 14;
 const PANEL_TOP_STATUS = 48;
 const LOGO_MAX = 220;
 const LOGO_MARGIN = 18;
+// The card's paper (2026-12-13, "paper with grain"): warm white lit from
+// above, a fine grain tile on top. Neutral on purpose: the app is ink and
+// paper, and company colors read as foreign to it.
+const PAPER_TOP = "#FFFFFF";
+const PAPER_MID = "#F5F4EF";
+const PAPER_LOW = "#ECEBE5";
+const GRAIN = require("@/assets/textures/grain.png");
+
 /** First-render guess for the measured way-in row. */
 const STRIP_ESTIMATE = 76;
 
@@ -460,17 +463,25 @@ const styles = StyleSheet.create({
     borderTopRightRadius: CARD_RADIUS,
     overflow: "hidden",
     justifyContent: "flex-end",
-    backgroundColor: Colors.offWhite,
+    backgroundColor: PAPER_LOW,
     // Separates the near-white bottom from the way-in strip below.
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
   },
+  grain: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  grainTile: { width: "100%", height: "100%" },
   logoPanel: {
     flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  // The tile floats in the glow on a soft shadow (lighter than on the old
+  // The tile floats off the paper on a soft shadow (lighter than on the old
   // dark plate, where it needed the weight).
   logoLift: {
     backgroundColor: Colors.paper,
