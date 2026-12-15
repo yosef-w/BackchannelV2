@@ -109,10 +109,15 @@ export function ConnectionStrip({
   detail,
   onPress,
   accessibilityLabel,
+  mark = null,
 }: {
   lead: React.ReactNode;
   eyebrow: string;
   title: string;
+  /** A verdict said ahead of the title with a status dot — "Strong match"
+   * on the sponsor card (2026-12-15: it moved here off the photo, so the
+   * match and the fit count are said in one place). */
+  mark?: { text: string; tone: "go" | "amber" } | null;
   detail?: string | null;
   onPress?: () => void;
   accessibilityLabel?: string;
@@ -124,7 +129,23 @@ export function ConnectionStrip({
         <Text style={styles.stripEyebrow} maxFontSizeMultiplier={FontScale.label}>
           {eyebrow.toUpperCase()}
         </Text>
-        <Text style={styles.stripTitle}>{title}</Text>
+        {mark ? (
+          <View style={styles.stripTitleRow}>
+            <View
+              style={[
+                styles.stripDot,
+                mark.tone === "go" ? styles.dotGoLight : styles.dotAmberLight,
+              ]}
+            />
+            <Text style={[styles.stripTitle, styles.stripTitleMarked]}>
+              {mark.text}
+              <Text style={styles.stripTitleSep}>{" · "}</Text>
+              {title}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.stripTitle}>{title}</Text>
+        )}
         {detail ? <Text style={styles.stripDetail}>{detail}</Text> : null}
       </View>
       {onPress ? <ChevronRight size={18} color={Colors.muted} strokeWidth={2.2} /> : null}
@@ -132,7 +153,7 @@ export function ConnectionStrip({
   );
   if (!onPress) {
     return (
-      <View style={styles.strip} accessible accessibilityLabel={accessibilityLabel ?? `${eyebrow}. ${title}. ${detail ?? ""}`}>
+      <View style={styles.strip} accessible accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail].filter(Boolean).join(". ")}>
         {body}
       </View>
     );
@@ -143,7 +164,7 @@ export function ConnectionStrip({
       onPress={onPress}
       style={styles.strip}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? `${eyebrow}. ${title}. ${detail ?? ""}`}
+      accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail].filter(Boolean).join(". ")}
     >
       {body}
     </PressableScale>
@@ -228,6 +249,12 @@ const styles = StyleSheet.create({
     color: Colors.ink,
     marginTop: 3,
   },
+  // The dot sits on the first line's x-height, so a wrapped title hangs
+  // cleanly under its own text, not under the dot.
+  stripTitleRow: { flexDirection: "row", alignItems: "flex-start", gap: 7, marginTop: 3 },
+  stripDot: { width: 7, height: 7, borderRadius: 4, marginTop: 9 },
+  stripTitleMarked: { flex: 1, marginTop: 0 },
+  stripTitleSep: { color: Colors.muted },
   stripDetail: {
     fontFamily: Fonts.sans,
     fontSize: 13,

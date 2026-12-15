@@ -155,18 +155,21 @@ function allText(json: ReturnType<ReturnType<typeof render>["toJSON"]>): string 
 }
 
 describe("SponsorApplicantCard", () => {
-  it("hero: role chip, strong-match tag, the count once in the strip, identity and sections", () => {
+  it("hero: role chip, the match and count once in the strip, identity and sections", () => {
     const r = render(<SponsorApplicantCard facts={AMY} role={ROLE} fit={FIT} layout="hero" />);
-    expect(r.getByText("Strong match")).toBeTruthy();
+    // "Strong match" moved off the photo into the strip (2026-12-15), ahead
+    // of the fit count — said once, in one place.
+    expect(r.queryByText("Strong match")).toBeNull();
+    expect(r.getByText("Strong match · Fits 3 of 4 · level is a step up")).toBeTruthy();
+    expect(r.getByLabelText(/^For your role, .*\. Strong match\. Fits 3 of 4/)).toBeTruthy();
     // The role rides on the photo as a chip (RoleChip), still a button.
     expect(r.getByLabelText(/^Asked for your referral on, /)).toBeTruthy();
     // The "For your role" strip joined under the photo.
     expect(r.getByText("FOR YOUR ROLE")).toBeTruthy();
-    expect(r.getByText("Fits 3 of 4 · level is a step up")).toBeTruthy();
     expect(r.queryByText(/3 of 4 for your role/)).toBeNull();
     expect(r.getByText("Asked for your referral 2d ago")).toBeTruthy();
     expect(r.getByText("Amy Smith")).toBeTruthy();
-    // Section eyebrow + the stat grid's label on the photo card.
+    // Section eyebrow + the fact band's label under the photo.
     expect(r.getAllByText("EXPERIENCE").length).toBeGreaterThan(1);
     expect(r.getByText("The New York Times")).toBeTruthy();
     expect(r.getByText("ACHIEVEMENTS")).toBeTruthy();
@@ -176,6 +179,31 @@ describe("SponsorApplicantCard", () => {
     expect(r.getByText("ABOUT AMY")).toBeTruthy();
     // The report link closes every layout.
     expect(r.queryByText("Report Amy")).toBeNull(); // no onReport passed
+  });
+
+  // RN's jest preset reports fontScale 2 (an accessibility text size), so
+  // the band is in its stacked-list mode here: two facts on the card.
+  it("hero: facts on the paper band; what doesn't fit is listed in the record", () => {
+    const r = render(<SponsorApplicantCard facts={AMY} role={ROLE} fit={FIT} layout="hero" />);
+    expect(r.getAllByText("EXPERIENCE").length).toBeGreaterThan(1); // band + section
+    expect(r.getByText("$150–175K")).toBeTruthy();
+    // The other two used to live only on the photo — they aren't lost.
+    expect(r.getByText("MORE DETAILS")).toBeTruthy();
+    expect(r.getByLabelText("Work style: Hybrid / Remote")).toBeTruthy();
+    expect(r.getByLabelText("Seeking: Full-time")).toBeTruthy();
+  });
+
+  it("hero: everything fits → no More details section", () => {
+    const r = render(
+      <SponsorApplicantCard
+        facts={{ ...AMY, workStyle: null, seeking: null, desiredRole: null }}
+        role={ROLE}
+        fit={FIT}
+        layout="hero"
+      />,
+    );
+    expect(r.getByText("$150–175K")).toBeTruthy();
+    expect(r.queryByText("MORE DETAILS")).toBeNull();
   });
 
   it("hero: tapping the strip opens the fit table", () => {

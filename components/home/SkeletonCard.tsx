@@ -2,9 +2,10 @@
 // screen that's about to land, so loading → loaded is a fill-in, not a
 // layout change (2026-12):
 //
-//   sponsor   — the hero photo card: role chip top-left, name, subline and
-//               the frosted stat grid at the bottom (SponsorApplicantCard
-//               + ApplicantHeroCard + RoleChip)
+//   sponsor   — the hero photo card: role chip top-left, name and subline
+//               low on the photo, the paper fact band and the "for your
+//               role" strip under it (SponsorApplicantCard +
+//               ApplicantHeroCard + FactBand + RoleChip)
 //   applicant — the role brief: logo panel, the title band with its stat
 //               grid, and the "your way in" row under the card (JobBriefCard)
 //
@@ -44,6 +45,9 @@ const BASE = QUIET_FILL;
  * + eyebrow, title and one detail line (the real card measures it; this is
  * the common case, so the card lands within a few points). */
 const WAY_IN_HEIGHT = 70;
+/** The sponsor card's fact band and joined strip, as they usually measure. */
+const FACT_BAND_HEIGHT = 62;
+const ROLE_STRIP_HEIGHT = 76;
 
 /** The Home blocks sit on the deck's quiet fill. */
 function Block({
@@ -117,14 +121,28 @@ export function SkeletonCard({ variant }: SkeletonCardProps) {
             jumps when it lands. */}
         <LiftedCard behind={2}>
         {variant === "sponsor" ? (
-          <View style={[styles.photo, { height: cardHeight }]}>
-            <Block progress={p} style={StyleSheet.absoluteFill} />
-            <Block progress={p} onCard style={styles.chip} />
-            <View style={styles.photoBottom}>
-              <Block progress={p} onCard style={styles.name} />
-              <Block progress={p} onCard style={styles.subline} />
-              <View style={[styles.grid, styles.gridOnPhoto]}>
-                <GridStub progress={p} />
+          <View style={[styles.sponsorCard, { height: cardHeight }]}>
+            <View style={styles.photo}>
+              <Block progress={p} style={StyleSheet.absoluteFill} />
+              <Block progress={p} onCard style={styles.chip} />
+              <View style={styles.photoBottom}>
+                <Block progress={p} onCard style={styles.name} />
+                <Block progress={p} onCard style={styles.subline} />
+              </View>
+            </View>
+            <View style={styles.factBand}>
+              {[0, 1, 2].map((c) => (
+                <View key={c} style={[styles.factCell, c > 0 && styles.factCellDivided]}>
+                  <Block progress={p} style={styles.cellLabel} />
+                  <Block progress={p} style={styles.cellValue} />
+                </View>
+              ))}
+            </View>
+            <View style={styles.roleStrip}>
+              <Block progress={p} style={styles.stripLogo} />
+              <View style={styles.wayInText}>
+                <Block progress={p} style={styles.wayInEyebrow} />
+                <Block progress={p} style={styles.wayInLine} />
               </View>
             </View>
           </View>
@@ -182,7 +200,27 @@ const styles = StyleSheet.create({
   },
 
   // ── Sponsor: the photo card ──
-  photo: { borderRadius: 24, overflow: "hidden", justifyContent: "flex-end" },
+  sponsorCard: { borderRadius: 24, overflow: "hidden", backgroundColor: Colors.paper },
+  photo: { flex: 1, justifyContent: "flex-end" },
+  factBand: {
+    height: FACT_BAND_HEIGHT,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 6,
+    backgroundColor: Colors.surface,
+  },
+  factCell: { flex: 1, paddingHorizontal: 14, gap: 6 },
+  factCellDivided: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: Colors.border },
+  roleStrip: {
+    height: ROLE_STRIP_HEIGHT,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
+  stripLogo: { width: 40, height: 40, borderRadius: 10 },
   chip: {
     position: "absolute",
     top: 14,
@@ -195,7 +233,6 @@ const styles = StyleSheet.create({
   name: { height: 32, width: "64%", borderRadius: 8 },
   subline: { height: 14, width: "46%", marginTop: 10 },
   grid: { marginTop: 16, borderRadius: 16, padding: 17 },
-  gridOnPhoto: { backgroundColor: "rgba(255,255,255,0.35)" },
   gridOnBand: {
     backgroundColor: Colors.paper,
     borderWidth: 1,
