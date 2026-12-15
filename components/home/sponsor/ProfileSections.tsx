@@ -31,6 +31,7 @@ import type {
   ExperienceGroup,
   ExperienceRole,
   PromptAnswer,
+  StatCell,
 } from "./model";
 
 // ── Shared frame ──────────────────────────────────────────────────────────
@@ -84,6 +85,32 @@ export function AboutSection({ firstName, bio }: { firstName: string; bio: strin
           {rest}
         </ExpandableText>
       ) : null}
+    </Section>
+  );
+}
+
+// ── More details ──────────────────────────────────────────────────────────
+
+// The quick facts that didn't fit on the card's paper band (factBandLayout.ts):
+// always "Seeking" on a phone, more on a narrow one or at large text. They
+// used to ride on the photo and appear nowhere else, so they must land
+// somewhere. Label left, value right, hairlines between — the band's voice
+// in a list. Nothing to show → nothing rendered.
+export function DetailsSection({ cells }: { cells: StatCell[] }) {
+  if (cells.length === 0) return null;
+  return (
+    <Section title="More details">
+      {cells.map((c, i) => (
+        <View
+          key={c.label}
+          style={[styles.detailRow, i === 0 ? styles.detailRowFirst : styles.detailRowDivided]}
+          accessible
+          accessibilityLabel={`${c.label}: ${c.value}`}
+        >
+          <Text style={styles.detailLabel}>{c.label}</Text>
+          <Text style={styles.detailValue}>{c.value}</Text>
+        </View>
+      ))}
     </Section>
   );
 }
@@ -309,6 +336,33 @@ const styles = StyleSheet.create({
     color: Colors.ink,
   },
   aboutRest: { color: Colors.body, marginTop: 12 },
+  detailRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    columnGap: 16,
+    paddingVertical: 12,
+  },
+  detailRowFirst: { paddingTop: 0 },
+  detailRowDivided: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
+  detailLabel: {
+    fontFamily: Fonts.sans,
+    fontSize: 15,
+    lineHeight: 20,
+    color: Colors.muted,
+  },
+  detailValue: {
+    flexShrink: 1,
+    fontFamily: Fonts.serif,
+    fontSize: 18,
+    lineHeight: 24,
+    color: Colors.ink,
+    textAlign: "right",
+  },
   itemRow: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
   itemGap: { marginTop: 24 },
   itemBody: { flex: 1, minWidth: 0 },

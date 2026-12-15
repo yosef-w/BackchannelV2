@@ -16,10 +16,9 @@
 // HomeView owns the ScrollView, the gestures and the decision pills.
 
 import { Image } from "expo-image";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import React, { useState } from "react";
 import type { SharedValue } from "react-native-reanimated";
-import { Image as RNImage, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { ExpandableText } from "@/components/ui/ExpandableText";
 import { PressableScale } from "@/components/ui/PressableScale";
@@ -40,6 +39,7 @@ import {
 } from "../sponsor/stageLayout";
 import { CARD_RADIUS, ConnectionStrip, FrostedLedger } from "../shared/CardParts";
 import { LiftedCard, STACK_PEEK } from "../shared/LiftedCard";
+import { PAPER_LOW, PaperLight } from "../shared/PaperLight";
 import type { JobFacts, JobPassage } from "./jobFacts";
 
 export interface JobBriefCardProps {
@@ -160,28 +160,8 @@ function JobBriefCardImpl({
           accessibilityRole="summary"
           accessibilityLabel={a11y}
         >
-          <Svg style={StyleSheet.absoluteFill} pointerEvents="none" preserveAspectRatio="none">
-            <Defs>
-              {/* Warm paper, lit from above: white at the top edge fading
-                  to a soft warm grey under the title. No company color. */}
-              <RadialGradient id="plateLight" cx="50%" cy="0%" rx="120%" ry="72%">
-                <Stop offset="0" stopColor={PAPER_TOP} stopOpacity={1} />
-                <Stop offset="0.6" stopColor={PAPER_MID} stopOpacity={1} />
-                <Stop offset="1" stopColor={PAPER_LOW} stopOpacity={1} />
-              </RadialGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#plateLight)" />
-          </Svg>
-          {/* Fine grain over the light, like printed card stock. Under the
-              logo, tag and text, so it never touches what you read. */}
-          <View style={styles.grain} pointerEvents="none">
-            <RNImage
-              source={GRAIN}
-              resizeMode="repeat"
-              style={styles.grainTile}
-              accessibilityIgnoresInvertColors
-            />
-          </View>
+          {/* Warm paper, lit from above, with grain. No company color. */}
+          <PaperLight id="plateLight" />
 
           {statusLabel ? (
             <View style={styles.status}>
@@ -438,13 +418,8 @@ const PANEL_TOP = 14;
 const PANEL_TOP_STATUS = 48;
 const LOGO_MAX = 220;
 const LOGO_MARGIN = 18;
-// The card's paper (2026-12-13, "paper with grain"): warm white lit from
-// above, a fine grain tile on top. Neutral on purpose: the app is ink and
-// paper, and company colors read as foreign to it.
-const PAPER_TOP = "#FFFFFF";
-const PAPER_MID = "#F5F4EF";
-const PAPER_LOW = "#ECEBE5";
-const GRAIN = require("@/assets/textures/grain.png");
+// The card's paper lives in shared/PaperLight (also the sponsor card's
+// fact band).
 
 /** First-render guess for the measured way-in row. */
 const STRIP_ESTIMATE = 76;
@@ -466,14 +441,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
   },
-  grain: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  grainTile: { width: "100%", height: "100%" },
   logoPanel: {
     flexGrow: 1,
     alignItems: "center",
