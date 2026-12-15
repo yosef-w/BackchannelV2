@@ -23,6 +23,7 @@ import { ApplicantHeroCard } from "./ApplicantHeroCard";
 import { ConnectorHeader } from "./ConnectorHeader";
 import { FitHeader } from "./FitHeader";
 import { FitTable } from "./FitTable";
+import { factBandLayout } from "./factBandLayout";
 import { heroStats, relativeAgo, sponsorStanding } from "./facts";
 import { LogoTile } from "./LogoTile";
 import { ConnectionStrip } from "../shared/CardParts";
@@ -30,6 +31,7 @@ import { LiftedCard, STACK_PEEK } from "../shared/LiftedCard";
 import {
   AboutSection,
   AchievementsSection,
+  DetailsSection,
   EducationSection,
   ExperienceSection,
   MoreAboutSection,
@@ -81,6 +83,9 @@ export interface SponsorApplicantCardProps {
 /** Space reserved under the last section for the floating decision pills. */
 export const SPONSOR_CARD_TAIL = 140;
 
+/** heroWrap's side padding. */
+const HERO_GUTTER = 16;
+
 /** First-frame guess at the strip's height, before it measures itself. */
 const STRIP_ESTIMATE = 76;
 
@@ -99,10 +104,11 @@ function SponsorApplicantCardImpl({
   afterOpening,
   behind = 0,
 }: SponsorApplicantCardProps) {
-  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth, fontScale } = useWindowDimensions();
   // connector/fit are framed around the sponsor's role — without one, fall
   // back to the hero, which stands on the applicant alone.
   const effective: SponsorCardLayout = role ? layout : "hero";
+  const stacked = shouldStackForFontScale(fontScale);
   // The hero opening claims exactly the stage above the floating pills:
   // the photo card gets what's left after the (measured) role row, so the
   // card — stat grid included — always ends a clear gap above the pills — on
@@ -110,7 +116,7 @@ function SponsorApplicantCardImpl({
   // and the reserve grows. A plain number, not flex. See stageLayout.ts.
   const reserve = pillsReserve(
     floatingActionsBottom(Platform.OS),
-    shouldStackForFontScale(fontScale),
+    stacked,
   );
   const heroMinHeight = heroOpeningMinHeight(stageHeight, windowHeight, reserve);
   // The "For your role" strip joined under the photo (2026-12, "one card,
@@ -120,6 +126,17 @@ function SponsorApplicantCardImpl({
   const [showFit, setShowFit] = useState(false);
   const standing = sponsorStanding(fit, facts);
   const hasStrip = !!role;
+  // The card's width, for the fact band's columns (measured; until then the
+  // window minus heroWrap's gutters, which is what it is on a phone).
+  const [cardW, setCardW] = useState<number | null>(null);
+  // Location is already in the subline on the photo — never twice.
+  const quickFacts = heroStats(facts).filter(
+    (c) => !(c.label === "Location" && facts.location && c.value === facts.location),
+  );
+  const band = factBandLayout(quickFacts, cardW ?? windowWidth - 32, fontScale, stacked);
+  // The band's facts are on the card; the rest are listed in the record —
+  // only for the hero, the other openings show their own numbers.
+  const extraFacts = effective === "hero" ? band.overflow : [];
   const photoHeight =
     photoHeightOverride ??
     // The cards peeking out underneath take their room from the photo.
@@ -143,15 +160,23 @@ function SponsorApplicantCardImpl({
     );
   } else {
     opening = (
-      <View style={styles.heroWrap}>
+      <View
+        style={styles.heroWrap}
+        onLayout={(e) => {
+          const w = Math.round(e.nativeEvent.layout.width) - HERO_GUTTER * 2;
+          setCardW((prev) => (prev === w ? prev : w));
+        }}
+      >
         <LiftedCard behind={behind} scrollY={scrollY}>
         <ApplicantHeroCard
           facts={facts}
           height={photoHeight}
           strength={fit.strength}
-          tagText={standing.tag}
+          // With a strip under the card, "Strong match" is said there,
+          // beside the fit count; only a stripless card keeps it on the photo.
+          tagText={hasStrip ? null : standing.tag}
           tagTone={standing.tagTone}
-          stats={heroStats(facts)}
+          band={band}
           onReport={onReport}
           role={role}
           roleLabel={facts.likedRole ? "Asked for" : "Suggested for"}
@@ -170,11 +195,13 @@ function SponsorApplicantCardImpl({
                 <LogoTile logoUrl={role.logoUrl} name={role.company} size={40} borderRadius={10} />
               }
               eyebrow="For your role"
+              mark={standing.tag ? { text: standing.tag, tone: standing.tagTone } : null}
               title={standing.fitLine ?? role.title}
               detail={standing.askedLine}
               onPress={fit.rows.length > 0 ? () => setShowFit((v) => !v) : undefined}
               accessibilityLabel={[
                 `For your role, ${role.title}`,
+                standing.tag,
                 standing.fitLine,
                 standing.askedLine,
               ]
@@ -200,6 +227,7 @@ function SponsorApplicantCardImpl({
   const record = (
     <>
       <AboutSection firstName={first} bio={facts.bio} />
+      <DetailsSection cells={extraFacts} />
       <ExperienceSection groups={facts.experienceGroups} />
       <EducationSection items={facts.education} />
       <AchievementsSection items={facts.achievements} />
@@ -245,7 +273,7 @@ function SponsorApplicantCardImpl({
 export const SponsorApplicantCard = React.memo(SponsorApplicantCardImpl);
 
 const styles = StyleSheet.create({
-  heroWrap: { paddingHorizontal: 16, paddingTop: 8 },
+  heroWrap: { paddingHorizontal: HERO_GUTTER, paddingTop: 8 },
   // The stack's reserved peek already spaces it from the card.
   fitWrap: { marginTop: 0 },
   tail: { height: SPONSOR_CARD_TAIL },

@@ -14,11 +14,11 @@ Each card has the same seven layers, top to bottom:
 | Layer | Applicant (JobBriefCard) | Sponsor (SponsorApplicantCard → ApplicantHeroCard) |
 |---|---|---|
 | Context chip | Status: Waitlisted / Sponsor requested / Applied | RoleChip: "Asked for …" / "Suggested for …" (role switcher) |
-| Dark hero | Company logo lit on a deep brand tone (`brandTone.ts`) | Full-bleed photo (Tori's hero) |
-| Glass tag (where you stand) | "You have 3 of 4 skills they want" | "Strong match" (only when it is; the count lives in the strip below, once) |
-| Serif headline | Role title | Name |
-| Frosted 2×2 ledger | Salary · Where · Level · Type | Experience · Comp · Work style · Seeking |
-| ConnectionStrip (joined under the hero) | "Your way in · Daniel can refer you" → opens the sponsor's card. With no sponsor: "No sponsor yet · Ask, and we'll find you one" | "For your role · Fits 4 of 5 · level is a step up" + "Asked for your referral 2d ago" / "Hasn't asked yet. Connect invites them." Tapping it opens the fit table. |
+| Hero | Company logo on warm paper with grain (`shared/PaperLight.tsx`) | Full-bleed photo, with a dark fade placed just above the name |
+| Where you stand | Skills list in the read (the hero's skill-count tag was removed) | "Strong match", now in the strip ahead of the fit count. It stays on the photo only when there's no strip. |
+| Serif headline | Role title, on the paper | Name, on the photo |
+| Ledger (on paper) | 2×2: Salary · Where · Level · Type | A fact band joined under the photo (`FactBand`): up to three of Experience · Comp · Work style · Seeking. `factBandLayout.ts` picks 3 or 2 columns from real glyph widths, or a 2-row list at accessibility text sizes. Facts that don't fit go to "More details" in the read, so none are lost. |
+| ConnectionStrip (joined under the hero) | "Your way in · Daniel can refer you" → opens the sponsor's card. With no sponsor: "No sponsor yet · Ask, and we'll find you one" | "For your role · ● Strong match · Fits 4 of 5 · level is a step up" + "Asked for your referral 2d ago" / "Hasn't asked yet. Connect invites them." Tapping it opens the fit table. |
 | The read | Sponsor's note first, then the brief and skills | About, experience, education, … |
 
 If you change a material in CardParts (corner radius, glass recipe, ledger type), both sides change together. The hero measures the strip's height, so hero and strip together still end above the floating decision pills (`stageLayout.heroPhotoHeight`).

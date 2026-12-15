@@ -64,7 +64,7 @@ export function PhotoSponsorPreview({ uri, name, location, style }: PhotoSponsor
 const styles = StyleSheet.create({
   eyebrow: {
     fontFamily: Fonts.sansSemiBold,
-    fontSize: 11,
+    fontSize: 12,
     letterSpacing: 1.5,
     color: Colors.muted,
     marginBottom: 10,
