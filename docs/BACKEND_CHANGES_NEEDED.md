@@ -1,8 +1,10 @@
 # Backend Changes Needed
 
-**Last updated:** 2026-12-09. Fully revised: everything already shipped, answered or no longer relevant has been removed. Each open item was rechecked against the backend's `main` @ 510e498, plus live checks against prod where noted. What already shipped is recorded in git and the backend's `docs/KNOWN_ISSUES.md`.
+**Last updated:** 2026-12-16. Every item rechecked: the backend's `main` is unchanged since `78c0630` (2026-12-08, the dual-sides series), so every code item below is still open. Live checks against prod were rerun on 2026-12-16 where noted. Anything shipped, answered or no longer relevant has been removed; what already shipped is recorded in git and the backend's `docs/KNOWN_ISSUES.md`.
 
-**Frontend repo:** `BackchannelV2` · **Backend repo:** `Backchannel-backend/BackChannel-backend`
+**App status:** version 1.0.4 (build 36) was submitted to App Review on 2026-12-16. Reviewers use the production server, so **please don't change prod behavior (especially `DUAL_SIDES_ENABLED`) until Apple approves.**
+
+**Frontend repo:** `BackchannelV2` · **Backend repo:** `Nico-Rode/BackChannel`
 
 ## At a glance
 
@@ -11,13 +13,14 @@
 | §AF | Dual sides: three fixes, then test on dev, then turn on | Code + ops | Before `DUAL_SIDES_ENABLED` goes on in prod |
 | §AG | Listings only for the sponsor's own company | Code | Before dual sides goes on in prod; ideally now |
 | §OPS | Production settings and DNS: email, links, feed flags | Ops, no code | Before launch |
-| §AE | `backchannel.it.com` universal-link file | Ops | When we move email links to that domain |
+| §WEB | Move the public site (privacy, terms, support, app links) to `backchannel.it.com` so we can retire Netlify | Website | Before launch if possible; otherwise soon after |
+| §AE | `backchannel.it.com` universal-link file (part of §WEB) | Ops | With §WEB |
 | §AA | Dev database has no ATS jobs or personas | Ops | Before dual-sides testing on dev |
 | §AD | Moderation and account safety | Code + counsel | Before launch (counsel item), rest soon after |
 | §W | Two privacy-policy confirmations | Yes/no answers | Before launch |
-| §V | Security leftovers (low) | Small code / config | Soon after launch |
+| §V | Security leftovers (low), plus the Django security bump (PR #217) | Small code / config | Soon after launch |
 | §L | Drop unused personal-data columns | Migration | Soon after launch |
-| Later | Referral tracking, Premium social proof, sponsor-card fields | Code | Post-launch |
+| Later | Lifecycle emails, referral tracking, Premium social proof, sponsor-card fields | Code | Post-launch |
 
 ---
 
@@ -25,7 +28,7 @@
 
 **Context.** Dual sides lets a sponsor add a second, private job-search profile to their account and switch between the two. The promise that makes it work is **nobody at their own company can ever see that they're looking**. Your series (PRs #209, #211–#215) is merged and deployed. We reviewed it against the app on 2026-12-08 and 12-09. The contract matches (header, roles, add-a-side, summary, push `role`, per-side scoping), and the app needed only small fixes, which are done.
 
-**Why the flag matters.** The app's dual-sides screens are already live in production. They stay hidden until `GET /api/profile/` returns `ROLES`, which only happens with `DUAL_SIDES_ENABLED` on. So turning the flag on in prod launches the feature for every sponsor immediately, with no app release. It's off on dev and prod today (confirmed from the 12-08 integration gate log).
+**Why the flag matters.** The app's dual-sides screens are already live in production. They stay hidden until `GET /api/profile/` returns `ROLES`, which only happens with `DUAL_SIDES_ENABLED` on. So turning the flag on in prod launches the feature for every sponsor immediately, with no app release. It's off on dev and prod today. Prod was rechecked on 2026-12-16: the demo sponsor's `GET /api/profile/` has no `ROLES`. **Keep it off in prod at least until App Review approves 1.0.4**, because the reviewer is testing against prod.
 
 **Fix before the flag goes on in prod:**
 
@@ -61,7 +64,7 @@ A dev sponsor login (or the `rachel.adler` persona's password) would let us run 
 
 **Context.** Sponsors can create a listing by pasting a link to any job posting. Today the company on that listing is whatever the page says or whatever the sponsor types: `create_job` and `create_job_from_url` take `company` from the request, and the AI fallback reads it from the page text. So a Duolingo sponsor can post a Coursera job. That's the root of §AF fix 1. It also doesn't fit the product, because a sponsor's value is referring people into the company they work at. **Decision (Yosef, 2026-12-09): listings are for the sponsor's own company only.** Parent and sister companies (a Meta sponsor posting an Instagram job) are out of scope for now; we'll revisit them later.
 
-**What the app now does (on `feat/launch-scope`, PR #33):**
+**What the app already does (shipped in PR #33, live in production):**
 - The company on a new listing is locked to the sponsor's `sponsor_profiles.COMPANY`. It's shown locked on the review step and always sent as `structured.company`.
 - After the link is read, the app checks whether the posting is for another company. If it is, the sponsor gets a clear "you can only post roles at Duolingo" message and a way to paste a different link before filling anything in.
   - *Signals it uses:* the posting's structured company name, and the link (a hiring-site path or subdomain such as `boards.greenhouse.io/duolingo` or `duolingo.wd5.myworkdayjobs.com`, or the company's own careers domain).
@@ -89,16 +92,69 @@ Things only someone with access to the DigitalOcean app and DNS can do. **Please
 | `SUPPORT_EMAIL` | `support@backchannel.it.com` | Not verifiable from here |
 | `MODERATION_ALERT_EMAIL` | `support@backchannel.it.com` | Not verifiable. Until it's set, report alerts go nowhere (the server only logs a startup warning). |
 | `DEFAULT_FROM_EMAIL` | `BackChannel <noreply@backchannel.it.com>` | Not verifiable |
-| SPF + DKIM TXT records for `backchannel.it.com` | Google Workspace values | **Missing**: checked 2026-12-09, the domain has only a site-verification TXT and `p=none` DMARC. Without them, verification and reset emails are likely to land in spam. |
-| `FRONTEND_URL` | `https://backchannelapp.netlify.app` (it serves the verify/reset pages and the app's universal-link file today) | Not verifiable. The code default is `http://localhost:3000`, which would break every email link. |
+| SPF + DKIM TXT records for `backchannel.it.com` | Google Workspace values | **Still missing** (rechecked 2026-12-16): MX points at Google, but the domain has only a site-verification TXT and `p=none` DMARC, no SPF or DKIM. Without them, verification and reset emails are likely to land in spam. |
+| `FRONTEND_URL` | `https://backchannelapp.netlify.app` (it serves the verify/reset pages and the app's universal-link file today) | Not verifiable. The code default is `http://localhost:3000`, which would break every email link. Moves to `https://backchannel.it.com` as part of §WEB. |
 | `FEED_SCOPE_SPONSOR_DECK`, `FEED_SCOPE_APPLICANT_DECK` | `true` once they look right on dev | Off by default. Both top up from the unfiltered pool, so neither can empty a deck. Tell us when each is on so we know which decks testers see. |
 | `DUAL_SIDES_ENABLED` | Dev first, prod later | See §AF |
 
 ---
 
-## §AE — `backchannel.it.com` needs the universal-link file 🟢 When we switch email links to it
+## §WEB — Make `backchannel.it.com` the only website, then retire Netlify 🟠 New, 2026-12-16
 
-**Context.** Email links (verify email, reset password) are regular `https://` links that open straight in the app when it's installed. That only works if the domain serves Apple's association file. Today we use the Netlify host, which works (confirmed 2026-12-09: the file returns 200 JSON). `backchannel.it.com` is the intended long-term home, and the app already trusts both hosts, so switching needs no app rebuild. But `https://backchannel.it.com/.well-known/apple-app-site-association` currently returns **404 HTML** (checked 2026-12-09). The domain now points at the Django app (its `/verify-email` page answers), so this can be served from Django.
+**Context.** `backchannelapp.netlify.app` started as the beta testers' checklist. Since then the app and the App Store listing have come to depend on it: the privacy policy, terms, support page, invite links and the iPhone link file all live there. **Decision (Yosef, 2026-12-16): `backchannel.it.com` becomes the single home for all of it, and the Netlify site gets retired.** Netlify's source is in the `yosef-w/BackChannel-Netlify` repo (branch `main`). Copy anything from there.
+
+**What `backchannel.it.com` serves today** (checked 2026-12-16): the homepage, `/verify-email` and `/reset-password` work. Everything else below returns 404, and the site has no favicon.
+
+**What's on Netlify, who depends on it, and where it should go:**
+
+| Netlify page | What it is | Who depends on it | New address |
+|---|---|---|---|
+| `privacy.html` | Privacy Policy | The app (sign-up and Account), the App Store listing (required field), the App Store description | `/privacy` |
+| `terms.html` | Terms of Service | The app (sign-up and Account), the App Store description | `/terms` |
+| `support.html` | Support page: contact email + FAQ (delete account, report/block, password reset, sponsor verification…) | The App Store "Support URL" (required field; Apple checks it has contact info) | `/support` |
+| `open.html` + `_redirects` | Page shown when someone taps a BackChannel link without the app: explains the link and offers "Open in BackChannel" / App Store | Invite and shared-job links the app sends (`/invite/*`, `/job/*`) | Serve it at `/job/*` and `/invite/*` |
+| `.well-known/apple-app-site-association` | The file that makes iPhones open our links in the app | Every email and invite link | See §AE below |
+| `home.html` | Public landing page with an App Store button (built for launch, not yet the front page) | Nobody yet | Fold into the existing homepage |
+| `index.html`, `applicant.html`, `sponsor.html` | Beta tester checklist (TestFlight + Discord) | Current beta testers | Drop, or `/beta` if we keep recruiting testers |
+
+**What we need on `backchannel.it.com`, and why each one matters:**
+
+1. **`/privacy` and `/terms` pages.**
+   - *Why:* Apple requires a working privacy-policy link on the App Store listing, and the app links to both pages at sign-up and from Account. If the link ever breaks, Apple can pull the listing or reject the next update. Users also have to be able to read what they agreed to.
+   - *How:* copy the text word for word from `privacy.html` / `terms.html` and restyle freely. The wording was rewritten to match what the product actually does (§W depends on it staying accurate), so check with Yosef before changing any of it. Keep the "Last updated" dates and `support@backchannel.it.com` as the contact.
+   - Add **301 redirects from `/privacy.html` and `/terms.html`** to the clean paths. *Why:* then any link that only swaps the domain still works.
+2. **A `/support` page.**
+   - *Why:* the App Store's "Support URL" is a required field, and App Review checks that it leads to a real way to contact us. A support link with no contact details is a common rejection reason; we fixed exactly that for this submission. The page also answers the most common questions (delete account, report/block, password reset, sponsor verification) so fewer of them land in the inbox.
+   - *How:* copy `support.html` as-is, plus a 301 from `/support.html`.
+3. **The iPhone link file and the "open in the app" pages (details in §AE below).**
+   - *Why:* every email link (verify email, reset password) and every invite or shared-job link should open straight in the app when it's installed. iOS only does that if the domain serves Apple's link file. Without the fallback pages, someone who taps an invite without the app gets a 404 instead of being told what it is and where to download it, and that's exactly the person an invite is meant to convert.
+   - *Today:* all of this works on Netlify; on `backchannel.it.com` the file and `/job/*`, `/invite/*` return 404.
+4. **Homepage: App Store badge and footer links.**
+   - *Why:* once the app is live, `backchannel.it.com` is the address on the App Store listing ("Marketing URL"), in our emails and in anything we share, so it's where people go to download the app. Footer links to Privacy, Terms and Support are what Apple, users and anyone checking us out expect to find on a company site.
+   - *How:* badge links to `https://apps.apple.com/app/id6762495044`. That link returns 404 until the app's first public release (it's in App Review now), then works by itself. `home.html` on Netlify has launch copy you can reuse.
+5. **Logo, favicon and link previews.**
+   - *Why:* the Netlify site never had a logo or icon, so a browser tab or bookmark shows a blank page icon, and links shared in Messages, Slack or LinkedIn show a bare URL. Branded previews make invite and job links look trustworthy, which matters for an app built on strangers vouching for each other.
+   - *How:*
+     - a favicon and an `apple-touch-icon` made from the app icon (`assets/images/icon.png` and `assets/images/favicon.png` in this repo)
+     - the wordmark in the header
+     - `og:title`, `og:description` and an `og:image` on the homepage and the "open in the app" page
+6. **Reply with the live URLs when done.**
+   - *Why:* we check each one (status code, content type, the link file's exact body) before pointing anything at it. Switching the app or the App Store listing to a page that isn't right yet would break links for real users.
+
+**What we do once those are live (in this order, nothing for you except step 3):**
+
+1. **App:** point the Terms and Privacy links (`constants/config.ts`) and the invite link (`lib/invite.ts`) at `backchannel.it.com`. This is a JS-only change, so it ships as an OTA update with no App Store review. The app already trusts both domains for links (`app.json`), so no new build is needed.
+2. **App Store Connect:** change the Privacy Policy URL, the Support URL and the description's links to the new addresses. We'll do this only when the app isn't mid-review.
+3. **You:** switch `FRONTEND_URL` to `https://backchannel.it.com` (§OPS), once §AE checks out. *Why:* that setting decides which domain the server puts in verify and reset emails.
+4. **Netlify:** replace every page with a 301 redirect to its new address.
+   - *Why not delete it straight away:* app builds already on phones, invites already sent and old emails still point at Netlify.
+   - Keep the redirects up for a few months. Then delete the site and drop the Netlify domains from `app.json` in a later native build.
+
+---
+
+## §AE — `backchannel.it.com` needs the universal-link file 🟢 Part of §WEB
+
+**Context.** Email links (verify email, reset password) are regular `https://` links that open straight in the app when it's installed. That only works if the domain serves Apple's association file. Today we use the Netlify host, which works (confirmed again 2026-12-16: the file returns 200 JSON). `backchannel.it.com` is the intended long-term home, and the app already trusts both hosts, so switching needs no app rebuild. But `https://backchannel.it.com/.well-known/apple-app-site-association` still returns **404 HTML** (rechecked 2026-12-16). The domain now points at the Django app (its `/verify-email` page answers), so this can be served from Django.
 
 1. **Serve `/.well-known/apple-app-site-association`** with HTTP 200, `Content-Type: application/json`, no redirect, exactly this body (copied from the working Netlify file):
    ```json
@@ -144,7 +200,6 @@ Check with `curl -sI https://backchannel.it.com/.well-known/apple-app-site-assoc
 2. **Counsel: CSAM / NCMEC duty** (no image scanning, photos are public links, no login IPs stored). Counsel should confirm the reporting duty and process **before launch**.
 3. **No global push kill switch,** and no documented Sentry alert rules or uptime monitors (suggestions in our `docs/ops/INCIDENT_PLAN.md`).
 4. **Open chat sockets aren't closed on deactivation.** Low: sends already fail with 403 and reconnects fail.
-5. **Lifecycle emails** (re-engagement) need a scheduler, `last_active_at`, a user timezone and an unsubscribe endpoint, and a privacy-policy update first. Post-launch.
 
 ---
 
@@ -159,7 +214,9 @@ Check with `curl -sI https://backchannel.it.com/.well-known/apple-app-site-assoc
 
 ## §V — Security leftovers 🟢 Low, soon after launch
 
-Rechecked 2026-12-09; all still present.
+Rechecked 2026-12-16; all still present (API docs still return 200 on both `oyster-app-4pg5w.ondigitalocean.app` and `backchannel.it.com`).
+
+- **Merge Dependabot PR #217** (Django 5.2.18 → 5.2.20, open since 2026-12-13). Django patch releases are usually security fixes. It's a small bump, but please do it after App Review approves, not during.
 
 - **API docs are public in prod.** `GET /api/schema/` and `/api/docs/` return 200. Consider gating them behind admin login.
 - **`ACTION_TOKEN_DUAL_READ` defaults to `true`.** The migration window is long past: set it to false and delete the legacy readers.
@@ -182,6 +239,7 @@ Rechecked 2026-12-09; all still present.
 
 ## Later (post-launch, nothing needed now)
 
+- **Lifecycle emails** (re-engagement). They need a scheduler, `last_active_at`, a user timezone and an unsubscribe endpoint, and a privacy-policy update first.
 - **Referral tracking on signup.** Accept an optional `referred_by` user id on register and SSO onboarding, and store it. Ignore invalid or self ids, and never fail a signup over it. The app's invite links already track this in analytics; this would enable rewards and reporting. The app sends it once the field exists.
 - **Premium social proof** (only when Premium comes back). `REQUEST_COUNT_7D` on applicant browse rows: distinct applicants who requested a sponsor for that job (or liked it, for sponsored rows) in the last 7 days.
 - **Optional fields for the sponsor's applicant card.** The app reads each one if present and hides it otherwise. `WORK_PREFERENCES` already ships.
