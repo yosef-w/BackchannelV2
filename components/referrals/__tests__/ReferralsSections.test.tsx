@@ -65,6 +65,40 @@ const rowsWith = (sponsors: InterestedSponsor[]) =>
     now: NOW,
   });
 
+describe("ReferralsSections first load", () => {
+  beforeEach(() => resetReferralsSnoozes());
+
+  // The first-open flicker: the tab-bar badge warms some lists before the
+  // tab is ever opened, so rows exist while the rest are still loading.
+  // Those partial rows must not paint (the queue would re-sort as each
+  // list landed); the placeholders hold until everything is in.
+  it("holds the placeholders while loading even when some rows already exist", () => {
+    const rows = rowsWith([sponsor("a", "Maya Chen"), sponsor("b", "Sam Ruiz")]);
+    const { getByLabelText, queryByText, rerender, getByText } = render(
+      <ReferralsSections {...base} loading rows={rows} onUpNextAction={jest.fn()} onQuickCheckIn={jest.fn()} />,
+    );
+    expect(getByLabelText("Loading referrals")).toBeTruthy();
+    expect(queryByText("Maya wants to refer you")).toBeNull();
+
+    rerender(
+      <ReferralsSections {...base} loading={false} rows={rows} onUpNextAction={jest.fn()} onQuickCheckIn={jest.fn()} />,
+    );
+    expect(getByText("Maya wants to refer you")).toBeTruthy();
+  });
+
+  it("finishing the load with rows does not play the empty-door arrival", () => {
+    const rows = rowsWith([sponsor("a", "Maya Chen")]);
+    const { rerender, queryByText, getByText } = render(
+      <ReferralsSections {...base} loading rows={[]} onUpNextAction={jest.fn()} onQuickCheckIn={jest.fn()} />,
+    );
+    rerender(
+      <ReferralsSections {...base} loading={false} rows={rows} onUpNextAction={jest.fn()} onQuickCheckIn={jest.fn()} />,
+    );
+    expect(queryByText(/Nothing here/)).toBeNull();
+    expect(getByText("Maya wants to refer you")).toBeTruthy();
+  });
+});
+
 describe("ReferralsSections queue", () => {
   beforeEach(() => resetReferralsSnoozes());
 
