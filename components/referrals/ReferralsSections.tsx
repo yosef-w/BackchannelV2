@@ -135,8 +135,10 @@ export function ReferralsSections({
     entered.markSeen(shownKeys);
   });
   // First referral after an empty screen: the sealed door opens first.
+  // While the cold load is still in flight nothing counts as shown yet, so
+  // rows built from part of the data can't trigger the door either.
   const arriving = useDoorArrival(
-    rows.length > 0 ? "content" : loading ? "other" : partialError ? "other" : "empty",
+    loading ? "other" : rows.length > 0 ? "content" : partialError ? "other" : "empty",
   );
 
   if (arriving) {
@@ -145,7 +147,13 @@ export function ReferralsSections({
     );
   }
 
-  if (loading && rows.length === 0) {
+  // `loading` is true only on a cold load with nothing cached (see
+  // MatchesView), so this never blanks a list the user is already looking
+  // at. Rows that exist during it are built from PART of the data (the
+  // tab-bar badge warms some lists before the tab is first opened), and
+  // painting them meant the first visit re-sorted itself in front of the
+  // user. Hold the placeholders until every list is in, then paint once.
+  if (loading) {
     return <RowsSkeleton />;
   }
 

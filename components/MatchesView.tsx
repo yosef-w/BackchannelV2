@@ -1326,9 +1326,26 @@ export function MatchesView({
     if (referral) setActiveModal({ kind: "referral", referral });
   };
 
+  // Cold load waits for EVERY list the rows are built from, not just the
+  // first three. It used to release as soon as conversations, matches and
+  // referrals were in, while the tab-bar badge had already warmed some of
+  // the rest, so the first visit painted a half-built list and then
+  // re-sorted it (Up next swapped, "Waiting to hear back" filled in) as
+  // each straggler landed. Revisits were clean only because everything
+  // was cached. Role-gated queries are disabled, and a disabled query's
+  // `isLoading` is false, so the other role's lists never hold this up.
+  // These are first-load flags only: background refetches keep the
+  // cached rows on screen.
   const referralsLoading_ =
     isReferralsTab &&
-    (referralsList!.conversationsLoading || matchesLoading || referralsLoading);
+    (referralsList!.conversationsLoading ||
+      matchesLoading ||
+      referralsLoading ||
+      likedJobsLoading ||
+      interestedSponsorsLoading ||
+      waitlistedJobsLoading ||
+      interestedApplicantsLoading ||
+      sponsorRequestsLoading);
   const referralsPartialError =
     isReferralsTab &&
     !!(
