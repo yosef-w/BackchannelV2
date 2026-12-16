@@ -232,7 +232,9 @@ export const cardStyles = StyleSheet.create({
     borderColor: Colors.border,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 999,
+    // Half the one-line height, not 999: wraps to a rounded rectangle.
+    borderRadius: 17,
+    maxWidth: "100%",
   },
   hingeSkillChipText: {
     fontFamily: Fonts.sansMedium,

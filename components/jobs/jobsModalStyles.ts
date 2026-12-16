@@ -51,8 +51,9 @@ export const jobsModalStyles = StyleSheet.create({
   closeButton: { padding: 4 },
   confirmBtn: {
     backgroundColor: Colors.ink,
-    paddingVertical: 18,
-    borderRadius: 999,
+    minHeight: 54,
+    borderRadius: 27,
+    justifyContent: "center",
     alignItems: "center",
     width: "100%",
   },

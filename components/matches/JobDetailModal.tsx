@@ -195,10 +195,10 @@ export function JobDetailModal({
 
               {/* Enrichment skeleton — holds the details area's place while
                   the full posting loads. */}
-              {showSkeleton && <SkeletonCard title="About the Role" />}
+              {showSkeleton && <SkeletonCard title="About the role" />}
 
               {!!job.description && (
-                <SectionCard title="About the Role">
+                <SectionCard title="About the role">
                   <ReadMoreText text={job.description} />
                 </SectionCard>
               )}

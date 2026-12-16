@@ -106,7 +106,7 @@ export function SrJobDetailModal({
         {loading ? (
           <View style={{ paddingBottom: 8 }}>
             <SkeletonCard />
-            <SkeletonCard title="About the Role" />
+            <SkeletonCard title="About the role" />
           </View>
         ) : error ? (
           <View style={styles.errorContainer}>
@@ -127,7 +127,7 @@ export function SrJobDetailModal({
                   undefined
                 }
                 logoName={detail.ORGANIZATION}
-                title={detail.TITLE || "Open Role"}
+                title={detail.TITLE || "Open role"}
                 company={detail.ORGANIZATION}
                 location={detail.FULL_LOCATION || undefined}
                 remote={!!detail.IS_REMOTE}
@@ -139,7 +139,7 @@ export function SrJobDetailModal({
                   reads to decide (PM feedback: it was buried under a long
                   ATS skill list). Silver descriptions run LONG; collapse. */}
               {!!detail.DESCRIPTION_TEXT && (
-                <SectionCard title="About the Role">
+                <SectionCard title="About the role">
                   <ReadMoreText text={detail.DESCRIPTION_TEXT} />
                 </SectionCard>
               )}

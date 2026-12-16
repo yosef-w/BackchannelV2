@@ -509,23 +509,27 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   // Chips match the kit's SkillChips: pill radius, tint fill, no border.
+  // Chip radius = half the one-line height (6 + 16 + 6): a pill on one
+  // line, a rounded rectangle when long text wraps (999 made an oval).
   capPill: {
     backgroundColor: Colors.surface,
-    borderRadius: 999,
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 6,
+    maxWidth: "100%",
   },
-  capPillText: { fontSize: 11, fontFamily: Fonts.sansBold, color: Colors.body },
+  capPillText: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.sansBold, color: Colors.body },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   // Light chips — chips are information, not the star; black is reserved
   // for display type and the CTA pill.
   darkChip: {
     backgroundColor: Colors.surface,
-    borderRadius: 999,
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 6,
+    maxWidth: "100%",
   },
-  darkChipText: { fontSize: 12, fontFamily: Fonts.sansBold, color: Colors.ink },
+  darkChipText: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.sansBold, color: Colors.ink },
   // Flat blocks between hairlines, not tinted inset boxes.
   insightCard: {
     borderTopWidth: 1,

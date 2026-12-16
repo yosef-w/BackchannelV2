@@ -2243,9 +2243,12 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingTop: 12,
   },
+  // Half the one-line height (8 + 18 + 8 + borders): a pill on one line,
+  // a rounded rectangle when a long skill wraps — never an oval.
   reviewChip: {
+    maxWidth: "100%",
     backgroundColor: Colors.paper,
-    borderRadius: 999,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 14,

@@ -94,7 +94,7 @@ export function JobDescriptionModal({
                   color: Colors.ink,
                 }}
               >
-                About the Role
+                About the role
               </Text>
               <Text
                 style={{

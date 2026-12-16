@@ -17,6 +17,7 @@ import * as Haptics from "expo-haptics";
 import {
   Briefcase,
   Home,
+  Handshake,
   MessageCircle,
   Star,
   User,
@@ -81,13 +82,14 @@ const TAB_ITEMS: {
 ];
 
 // Referrals tab (REFERRALS_TAB_ENABLED): Matches and Inbox are one tab,
-// in Matches' old second slot — it's the tab people come back for. It
-// keeps the conversation icon: their messages still live here, and the
-// label says what the tab is now for. The matches route stays registered
+// in Matches' old second slot — it's the tab people come back for. Its
+// icon is a handshake (2026-12-15): the tab is for referrals — the Up next
+// queue first, conversations second — so a chat bubble undersold it. The
+// unread badge still says when a message is waiting. The matches route stays registered
 // (it redirects here) but never gets a button.
 const REFERRALS_TAB_ITEMS: typeof TAB_ITEMS = [
   { name: "home", icon: Home, label: "Feed" },
-  { name: "messages", icon: MessageCircle, label: "Referrals" },
+  { name: "messages", icon: Handshake, label: "Referrals" },
   { name: "jobs", icon: Briefcase, label: "Jobs", sponsorLabel: "My Roles" },
   { name: "profile", icon: User, label: "Account" },
 ];

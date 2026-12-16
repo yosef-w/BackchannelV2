@@ -616,7 +616,7 @@ export function CheckInStack({
             </Text>
             {current.stale && (
               <View style={styles.stalePill}>
-                <Text style={styles.stalePillText}>NEEDS AN UPDATE</Text>
+                <Text style={styles.stalePillText}>Needs an update</Text>
               </View>
             )}
           </View>
@@ -800,8 +800,9 @@ const styles = StyleSheet.create({
   },
   bulkBtn: {
     backgroundColor: Colors.ink,
-    borderRadius: 999,
-    paddingVertical: 16,
+    minHeight: 54,
+    borderRadius: 27,
+    justifyContent: "center",
     alignItems: "center",
     marginTop: 10,
   },
@@ -837,9 +838,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   stalePillText: {
-    fontSize: 10,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 0.6,
+    fontSize: 12,
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
 
@@ -906,8 +906,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     backgroundColor: Colors.ink,
-    paddingVertical: 16,
-    borderRadius: 999,
+    minHeight: 54,
+    borderRadius: 27,
   },
   sendBtnDisabled: {
     backgroundColor: Colors.border,
@@ -989,7 +989,7 @@ const styles = StyleSheet.create({
   },
   recapRowBadgeText: {
     color: Colors.paper,
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
   },
   recapRowSkipped: {
@@ -1000,8 +1000,9 @@ const styles = StyleSheet.create({
   primaryBtn: {
     alignSelf: "stretch",
     backgroundColor: Colors.ink,
-    borderRadius: 999,
-    paddingVertical: 16,
+    minHeight: 54,
+    borderRadius: 27,
+    justifyContent: "center",
     alignItems: "center",
   },
   primaryBtnDisabled: {

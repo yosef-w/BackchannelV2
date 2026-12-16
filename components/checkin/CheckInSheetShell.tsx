@@ -214,9 +214,11 @@ const styles = StyleSheet.create({
   },
   emptyDismissBtn: {
     marginTop: 12,
-    paddingVertical: 14,
     paddingHorizontal: 28,
-    borderRadius: 999,
+    minHeight: 54,
+    borderRadius: 27,
+    justifyContent: "center",
+    alignItems: "center",
     backgroundColor: Colors.ink,
   },
   emptyDismissBtnText: {

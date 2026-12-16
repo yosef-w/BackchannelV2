@@ -149,7 +149,7 @@ export function ReferralDetailModal({
                   <PosterHero
                     logoUrl={r.jobLogoUrl || undefined}
                     logoName={r.jobCompany || undefined}
-                    title={r.jobTitle || "Open Role"}
+                    title={r.jobTitle || "Open role"}
                     company={r.jobCompany || "Company"}
                     location={enriched?.location}
                     onClose={onClose}
@@ -169,9 +169,9 @@ export function ReferralDetailModal({
                     </Text>
                   </SectionCard>
 
-                  {showSkeleton && <SkeletonCard title="About the Role" />}
+                  {showSkeleton && <SkeletonCard title="About the role" />}
                   {!!enriched?.description && (
-                    <SectionCard title="About the Role">
+                    <SectionCard title="About the role">
                       <ReadMoreText text={enriched.description} />
                     </SectionCard>
                   )}

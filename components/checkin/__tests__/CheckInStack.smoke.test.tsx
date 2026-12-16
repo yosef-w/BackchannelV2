@@ -55,7 +55,7 @@ describe("CheckInStack — immediate mode (applicant)", () => {
 
     // Card 1 (stale-first ordering is the caller's job; engine renders order given).
     expect(getByText("Snowflake")).toBeTruthy();
-    expect(getByText("NEEDS AN UPDATE")).toBeTruthy();
+    expect(getByText("Needs an update")).toBeTruthy();
 
     fireEvent.press(getByText("Offer"));
     await act(async () => {
