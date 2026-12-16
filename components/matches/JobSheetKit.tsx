@@ -1065,7 +1065,7 @@ const g = StyleSheet.create({
     // numberOfLines={1} text.
     minWidth: 106,
     flexShrink: 0,
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     letterSpacing: 1,
     color: FAINT,
@@ -1248,22 +1248,29 @@ const g = StyleSheet.create({
 
   // ── Skills ────────────────────────────────────────────────────────
   skillsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  // Radius = half the one-line height (6 + 17 + 6), not 999: one line is a
+  // pill, and a long skill that wraps becomes a rounded rectangle. With 999
+  // a wrapped chip turned into an oval and its corner text sat outside the
+  // tint. maxWidth keeps one very long skill inside the sheet.
   skillChip: {
     backgroundColor: TINT,
-    borderRadius: 999,
+    borderRadius: 14.5,
     paddingHorizontal: 12,
     paddingVertical: 6,
+    maxWidth: "100%",
   },
-  skillChipText: { fontSize: 12.5, fontFamily: Fonts.sansSemiBold, color: SUB },
+  skillChipText: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.sansSemiBold, color: SUB },
   skillMore: {
     borderWidth: 1,
     borderStyle: "dashed",
     borderColor: Colors.faint,
-    borderRadius: 999,
+    borderRadius: 14.5,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
+    minHeight: 29,
+    justifyContent: "center",
   },
-  skillMoreText: { fontSize: 12.5, fontFamily: Fonts.sansBold, color: Colors.muted },
+  skillMoreText: { fontSize: 12.5, lineHeight: 17, fontFamily: Fonts.sansBold, color: Colors.muted },
 
   // ── CTA / footer ──────────────────────────────────────────────────
   pillBtn: {
@@ -1396,8 +1403,8 @@ const g = StyleSheet.create({
     // minWidth, not width — packetValue (flex:1 in the same row) absorbs
     // the label's own growth at large Dynamic Type instead of it wrapping
     // mid-word inside a fixed box.
-    minWidth: 86,
-    fontSize: 10,
+    minWidth: 96,
+    fontSize: 12,
     fontFamily: Fonts.sansBold,
     color: FAINT,
     letterSpacing: 0.8,

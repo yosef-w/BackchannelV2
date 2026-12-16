@@ -141,8 +141,8 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontFamily: Fonts.sansBold,
-    fontSize: 11,
-    letterSpacing: 0.8,
+    fontSize: 12,
+    letterSpacing: 1.2,
     color: Colors.muted,
     marginBottom: 12,
   },
@@ -173,8 +173,8 @@ const styles = StyleSheet.create({
   },
   missingTitle: {
     fontFamily: Fonts.sansBold,
-    fontSize: 11,
-    letterSpacing: 0.8,
+    fontSize: 12,
+    letterSpacing: 1.2,
     color: Colors.muted,
     marginBottom: 8,
   },

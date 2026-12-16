@@ -101,6 +101,7 @@ import {
   trackJobWaitlistJoined,
   trackSponsorRequested,
 } from "@/lib/analytics/mixpanel";
+import { factLabel } from "./jobs/factLabel";
 
 function parseSkillsField(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -288,6 +289,8 @@ const GRID_GAP = 12;
  * Reanimated shared value for the press-scale below; a shared value can't
  * live inside a loop body without breaking the rules of hooks.
  */
+
+
 function MarketplaceJobCard({
   job,
   isDone,
@@ -306,8 +309,8 @@ function MarketplaceJobCard({
 
   const pills: string[] = [];
   if (job.IS_REMOTE) pills.push("Remote");
-  if (job.EMPLOYMENT_TYPES) pills.push(job.EMPLOYMENT_TYPES);
-  if (job.EXPERIENCE_LEVEL) pills.push(job.EXPERIENCE_LEVEL);
+  if (job.EMPLOYMENT_TYPES) pills.push(factLabel(job.EMPLOYMENT_TYPES));
+  if (job.EXPERIENCE_LEVEL) pills.push(factLabel(job.EXPERIENCE_LEVEL));
   const hasSalary = !!(job.SALARY_ANNUAL_MIN || job.SALARY_ANNUAL_MAX);
 
   return (
@@ -380,14 +383,14 @@ function MarketplaceJobCard({
                   key={p}
                   style={[styles.pill, job.IS_SPONSORED && styles.pillSponsored]}
                 >
-                  <Text style={styles.pillText}>{p.toUpperCase()}</Text>
+                  <Text style={styles.pillText}>{p}</Text>
                 </View>
               ))}
             </View>
             {isDone ? (
               <Animated.View entering={FadeIn.duration(240)} style={styles.doneBadge}>
                 <Check size={10} color={Colors.muted} strokeWidth={3} />
-                <Text style={styles.doneBadgeText}>{doneLabel.toUpperCase()}</Text>
+                <Text style={styles.doneBadgeText}>{doneLabel}</Text>
               </Animated.View>
             ) : hasSalary ? (
               <View style={styles.salaryBadge}>
@@ -1015,7 +1018,7 @@ export function ApplicantJobsBrowseView() {
                     decide (PM feedback); the ATS skill wall follows,
                     capped by SkillChips. */}
                 {!!selectedJob.DESCRIPTION_TEXT && (
-                  <SectionCard title="About the Role">
+                  <SectionCard title="About the role">
                     <ReadMoreText
                       text={cleanJobText(selectedJob.DESCRIPTION_TEXT)}
                     />
@@ -1361,10 +1364,10 @@ const styles = StyleSheet.create({
   pillSponsored: {
     backgroundColor: Colors.paper,
   },
+  // Sentence case at 12pt (was 9pt caps, under the 12pt caps floor).
   pillText: {
-    fontSize: 9,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 0.3,
+    fontSize: 12,
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
   // The price, in serif — the site's stat-number language — now in a
@@ -1391,9 +1394,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   doneBadgeText: {
-    fontSize: 9,
-    fontFamily: Fonts.sansBold,
-    letterSpacing: 1,
+    fontSize: 12,
+    fontFamily: Fonts.sansSemiBold,
     color: Colors.muted,
   },
   detailOverlay: {
