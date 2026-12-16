@@ -207,8 +207,8 @@ const styles = StyleSheet.create({
   },
   cta: {
     marginTop: 16,
-    height: 52,
-    borderRadius: 26,
+    height: 54,
+    borderRadius: 27,
     backgroundColor: Colors.ink,
     alignItems: "center",
     justifyContent: "center",

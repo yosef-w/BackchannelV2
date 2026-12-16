@@ -157,9 +157,10 @@ const styles = StyleSheet.create({
   blackBtn: {
     flexDirection: "row",
     backgroundColor: Colors.ink,
-    paddingVertical: 12,
     paddingHorizontal: 20,
-    borderRadius: 25,
+    minHeight: 54,
+    borderRadius: 27,
+    justifyContent: "center",
     alignItems: "center",
     gap: 8,
     position: "relative",

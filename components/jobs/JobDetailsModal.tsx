@@ -4,10 +4,7 @@ import {
     CheckCircle,
     DollarSign,
     ExternalLink,
-    Info,
     MapPin,
-    TrendingUp,
-    Users,
 } from "@/components/ui/icons";
 import type { Job } from "@/types/jobs";
 import { formatSalary } from "@/types/jobs";
@@ -60,6 +57,11 @@ export function JobDetailsModal({
   // at launch and cropped this sheet's top after a rotation or in a shorter
   // Stage Manager window.
   const { height: windowHeight } = useWindowDimensions();
+  const salaryText = job
+    ? job.salaryMin && job.salaryMax
+      ? formatSalary(job.salaryMin, job.salaryMax, job.salaryCurrency)
+      : (job.salary || "").trim()
+    : "";
   return (
     <View style={jobsModalStyles.modalOverlay}>
       <TouchableOpacity
@@ -103,46 +105,40 @@ export function JobDetailsModal({
               </View>
             </View>
 
-            {/* Compensation Strip */}
-            <View style={styles.jobModalCompStrip}>
-              <View style={styles.jobModalCompCell}>
-                <DollarSign size={14} color={Colors.body} />
-                <View style={{ flex: 1, flexShrink: 1 }}>
-                  <Text style={styles.jobModalCompLabel}>SALARY</Text>
-                  <Text style={styles.jobModalCompValue}>
-                    {job.salaryMin && job.salaryMax
-                      ? formatSalary(
-                          job.salaryMin,
-                          job.salaryMax,
-                          job.salaryCurrency,
-                        )
-                      : job.salary || "Not specified"}
-                  </Text>
-                </View>
-              </View>
-              {!!job.experienceLevel && (
-                <View
-                  style={[
-                    styles.jobModalCompCell,
-                    styles.jobModalCompCellBorder,
-                  ]}
-                >
-                  <Briefcase size={14} color={Colors.body} />
-                  <View style={{ flex: 1, flexShrink: 1 }}>
-                    <Text style={styles.jobModalCompLabel}>EXPERIENCE</Text>
-                    <Text style={styles.jobModalCompValue}>
-                      {job.experienceLevel}
-                    </Text>
+            {/* Fact strip — only the facts we have (data honesty: no
+                "Not specified" cell, and no strip at all when empty). */}
+            {(!!salaryText || !!job.experienceLevel) && (
+              <View style={styles.jobModalCompStrip}>
+                {!!salaryText && (
+                  <View style={styles.jobModalCompCell}>
+                    <DollarSign size={14} color={Colors.body} />
+                    <View style={styles.jobModalCompText}>
+                      <Text style={styles.jobModalCompLabel}>SALARY</Text>
+                      <Text style={styles.jobModalCompValue}>{salaryText}</Text>
+                    </View>
                   </View>
-                </View>
-              )}
-            </View>
+                )}
+                {!!job.experienceLevel && (
+                  <View
+                    style={[
+                      styles.jobModalCompCell,
+                      !!salaryText && styles.jobModalCompCellBorder,
+                    ]}
+                  >
+                    <Briefcase size={14} color={Colors.body} />
+                    <View style={styles.jobModalCompText}>
+                      <Text style={styles.jobModalCompLabel}>EXPERIENCE</Text>
+                      <Text style={styles.jobModalCompValue}>{job.experienceLevel}</Text>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
 
             {/* Role Details — work arrangement + employment type chips */}
             {(!!job.workArrangement || !!job.type) && (
               <View style={styles.detailSection}>
                 <View style={styles.detailSectionHeader}>
-                  <Info size={16} color={Colors.ink} />
                   <Text style={styles.detailSectionTitle}>Role details</Text>
                 </View>
                 <View style={styles.skillsRow}>
@@ -168,7 +164,6 @@ export function JobDetailsModal({
             {!!job.coreResponsibilities && (
               <View style={styles.detailSection}>
                 <View style={styles.detailSectionHeader}>
-                  <Briefcase size={16} color={Colors.ink} />
                   <Text style={styles.detailSectionTitle}>
                     What you&apos;ll do
                   </Text>
@@ -185,7 +180,6 @@ export function JobDetailsModal({
             {(job.skills || []).length > 0 && (
               <View style={styles.detailSection}>
                 <View style={styles.detailSectionHeader}>
-                  <TrendingUp size={16} color={Colors.ink} />
                   <Text style={styles.detailSectionTitle}>
                     Skills they want
                   </Text>
@@ -198,7 +192,6 @@ export function JobDetailsModal({
             {(job.skills || []).length === 0 && !!job.requirements && (
               <View style={styles.detailSection}>
                 <View style={styles.detailSectionHeader}>
-                  <TrendingUp size={16} color={Colors.ink} />
                   <Text style={styles.detailSectionTitle}>Requirements</Text>
                 </View>
                 <View style={styles.jobDetailCard}>
@@ -215,7 +208,9 @@ export function JobDetailsModal({
                 </View>
                 {job.benefits.map((benefit, i) => (
                   <View key={i} style={styles.benefitRow}>
-                    <Check size={14} color={Colors.ink} />
+                    <View style={styles.benefitIcon}>
+                      <Check size={14} color={Colors.ink} />
+                    </View>
                     <Text style={styles.benefitText}>{benefit}</Text>
                   </View>
                 ))}
@@ -244,10 +239,12 @@ export function JobDetailsModal({
               </View>
             )}
 
-            {/* About the Role — full description last (longest free-form text) */}
+            {/* About the role — full description last (longest free-form text) */}
             {!!job.description && (
               <View style={styles.jobSection}>
-                <Text style={styles.jobSectionTitle}>About the Role</Text>
+                <View style={styles.detailSectionHeader}>
+                  <Text style={styles.detailSectionTitle}>About the role</Text>
+                </View>
                 <Text style={styles.jobSectionText}>{job.description}</Text>
               </View>
             )}
@@ -255,11 +252,10 @@ export function JobDetailsModal({
             {/* Job Sponsors */}
             {(job.currentSponsors || []).length > 0 && (
               <View style={styles.sponsorInfoCard}>
-                <View style={styles.sponsorCardHeader}>
-                  <Users size={16} color={Colors.ink} />
-                  <Text style={styles.sponsorCardTitle}>Sponsors</Text>
+                <View style={styles.detailSectionHeader}>
+                  <Text style={styles.detailSectionTitle}>Sponsors</Text>
                 </View>
-                <View style={{ gap: 12 }}>
+                <View style={styles.sponsorList}>
                   {job.currentSponsors.map((sponsor, i) => (
                     <View key={i} style={styles.sponsorCardContent}>
                       {sponsor.image ? (
@@ -289,8 +285,8 @@ export function JobDetailsModal({
                           </Text>
                         </View>
                       )}
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.sponsorCardName}>
+                      <View style={styles.sponsorCardText}>
+                        <Text style={styles.sponsorCardName} numberOfLines={2}>
                           {sponsor.name}
                         </Text>
                         {!!sponsor.role && (
@@ -300,7 +296,11 @@ export function JobDetailsModal({
                         )}
                       </View>
                       {sponsor.canRefer && (
-                        <View style={styles.canReferBadge}>
+                        <View
+                          style={styles.canReferBadge}
+                          accessible
+                          accessibilityLabel="Can refer"
+                        >
                           <CheckCircle size={12} color={Colors.ink} />
                         </View>
                       )}
@@ -383,11 +383,13 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: Colors.border,
   },
+  jobModalCompText: { flex: 1, minWidth: 0 },
   jobModalCompLabel: {
-    fontSize: 10,
+    fontSize: 12,
+    lineHeight: 15,
     fontFamily: Fonts.sansBold,
     color: Colors.muted,
-    letterSpacing: 1,
+    letterSpacing: 1.2,
     marginBottom: 2,
   },
   // The serif stat-number voice.
@@ -418,17 +420,22 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 8,
   },
+  // Radius = half the one-line height (7 + 17 + 7): a pill on one line, a
+  // rounded rectangle if a long value wraps (999 made it an oval).
   roleDetailChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     backgroundColor: Colors.surface,
-    borderRadius: 999,
+    borderRadius: 15.5,
     paddingHorizontal: 12,
     paddingVertical: 7,
+    maxWidth: "100%",
   },
   roleDetailChipText: {
+    flexShrink: 1,
     fontSize: 12.5,
+    lineHeight: 17,
     fontFamily: Fonts.sansSemiBold,
     color: Colors.body,
   },
@@ -440,22 +447,24 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontFamily: Fonts.sansMedium,
   },
+  // Icon pinned to the first line; the text takes the rest of the row and
+  // wraps (it had no flex, so a long highlight ran past the sheet's edge).
   benefitRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 8,
     marginBottom: 10,
   },
-  benefitText: { fontSize: 14, color: Colors.body, fontFamily: Fonts.sansMedium },
-  jobSection: { marginBottom: 24 },
-  jobSectionTitle: {
-    fontSize: 12,
-    fontFamily: Fonts.sansBold,
-    color: Colors.muted,
-    textTransform: "uppercase",
-    marginBottom: 10,
-    letterSpacing: 1.2,
+  benefitIcon: { height: 21, justifyContent: "center" },
+  benefitText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    lineHeight: 21,
+    color: Colors.body,
+    fontFamily: Fonts.sansMedium,
   },
+  jobSection: { marginBottom: 24 },
   jobSectionText: { fontFamily: Fonts.sans, fontSize: 14, color: Colors.body, lineHeight: 22 },
   // Flat section between hairlines (was a recessed card).
   sponsorInfoCard: {
@@ -464,19 +473,8 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     marginBottom: 24,
   },
-  sponsorCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 12,
-  },
-  sponsorCardTitle: {
-    fontSize: 12,
-    fontFamily: Fonts.sansBold,
-    color: Colors.muted,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-  },
+  sponsorList: { gap: 12 },
+  sponsorCardText: { flex: 1, minWidth: 0 },
   sponsorCardContent: { flexDirection: "row", alignItems: "center", gap: 12 },
   sponsorCardAvatar: { width: 40, height: 40, borderRadius: 12 },
   sponsorCardName: { fontSize: 14, fontFamily: Fonts.sansBold, color: Colors.ink },
@@ -496,8 +494,9 @@ const styles = StyleSheet.create({
   },
   applyBtnLarge: {
     backgroundColor: Colors.ink,
-    paddingVertical: 16,
-    borderRadius: 999,
+    minHeight: 54,
+    borderRadius: 27,
+    paddingHorizontal: 24,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

@@ -1222,13 +1222,16 @@ const styles = StyleSheet.create({
   },
   entryMeta: { fontFamily: Fonts.sans, fontSize: 13, color: Colors.muted },
   skillsRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  // Half the one-line height (5 + 16 + 5): a pill on one line, a rounded
+  // rectangle when a long skill wraps.
   skillBadge: {
     paddingHorizontal: 11,
     paddingVertical: 5,
     backgroundColor: Colors.surface,
-    borderRadius: 999,
+    borderRadius: 13,
+    maxWidth: "100%",
   },
-  skillBadgeText: { fontSize: 11, fontFamily: Fonts.sansBold, color: Colors.ink },
+  skillBadgeText: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.sansBold, color: Colors.ink },
   portfolioLink: {
     fontSize: 14,
     fontFamily: Fonts.sansBold,

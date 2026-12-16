@@ -21,7 +21,10 @@
         "SENTRY_ORG": "backchannel-f6",
         "SENTRY_PROJECT": "react-native"
       },
-      "environment": "production"
+      "environment": "production",
+      "ios": {
+        "image": "latest"
+      }
     }
   },
   "submit": {
