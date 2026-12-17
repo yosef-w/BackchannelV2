@@ -142,6 +142,9 @@ export interface LinkStats {
 
 export interface WebRequest {
   request_id: string;
+  /** "pending": theirs to decide. "accepted": said yes, waiting for the
+   * person to join. Absent on servers that only listed pending requests. */
+  status?: "pending" | "accepted";
   name: string;
   job_id: string;
   job_title: string;
@@ -149,6 +152,15 @@ export interface WebRequest {
   linkedin_url: string | null;
   resume_url: string | null;
   created_at: string;
+  /** Accepted requests only: when the sponsor said yes. */
+  accepted_at?: string | null;
+  /** Accepted requests only: the address they'll join with. */
+  email?: string | null;
+}
+
+/** A web request's status; a missing one (older server) is pending. */
+export function webRequestStatus(r: Pick<WebRequest, "status">): "pending" | "accepted" {
+  return r.status === "accepted" ? "accepted" : "pending";
 }
 
 export function getMySponsorLink(): Promise<MySponsorLinkResponse> {
@@ -189,7 +201,11 @@ export function getLinkStats(days = 30): Promise<LinkStats> {
 
 export function getWebRequests(): Promise<{
   requests: WebRequest[];
+  /** Every row listed (pending + accepted on newer servers). */
   total_count: number;
+  /** Newer servers: the pending ones (what the card's "N waiting" counts). */
+  pending_count?: number;
+  accepted_count?: number;
 }> {
   return api.get(`/api/sponsor-link/web-requests/`);
 }

@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, Linking } from "react-native";
 import { act, fireEvent, waitFor } from "@testing-library/react-native";
 import { ApiError } from "@/lib/api";
 import type { WebRequest } from "@/lib/sponsorLinks";
@@ -86,10 +86,12 @@ describe("WebRequestsScreen", () => {
     expect(mockOpen).toHaveBeenCalledWith(MAYA.resume_url);
   });
 
-  it("accept: confirms, sends, and takes the row off the list", async () => {
+  it("accept: confirms, sends, and moves the row to Accepted", async () => {
     const alert = tapInAlert("Accept");
     mockAccept.mockResolvedValue({ status: "accepted" });
-    const { findByLabelText, queryByText, client } = renderWithQuery(<WebRequestsScreen />);
+    const { findByLabelText, queryByText, queryByLabelText, client } = renderWithQuery(
+      <WebRequestsScreen />,
+    );
     client.setQueryData(["sponsor-link", "me", "u1"], {
       eligible: true,
       reason: null,
@@ -100,7 +102,14 @@ describe("WebRequestsScreen", () => {
     });
     expect(alert.mock.calls[0][0]).toBe("Accept Maya's request?");
     expect(mockAccept).toHaveBeenCalledWith("r1");
-    await waitFor(() => expect(queryByText("Maya Chen")).toBeNull());
+    await waitFor(() => expect(queryByText("Accepted — waiting for them to join")).toBeTruthy());
+    // Still listed, now without its decision buttons.
+    expect(queryByText("Maya Chen")).toBeTruthy();
+    expect(queryByLabelText("Accept Maya's request")).toBeNull();
+    expect(queryByLabelText("Decline Maya's request")).toBeNull();
+    expect(queryByText(/Accepted today/)).toBeTruthy();
+    // Jo is still pending.
+    expect(queryByLabelText("Accept Jo's request")).toBeTruthy();
     expect(trackWebRequestAccepted).toHaveBeenCalled();
     expect(useToastStore.getState().message).toMatch(/We emailed Maya/);
     const me = client.getQueryData<{ link: typeof LINK }>(["sponsor-link", "me", "u1"]);
@@ -131,7 +140,7 @@ describe("WebRequestsScreen", () => {
     alert.mockRestore();
   });
 
-  it("a failed decision never brings back a row another decision removed", async () => {
+  it("a failed decision never undoes another decision that succeeded", async () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
       buttons?.find((b) => b.text === "Accept" || b.text === "Decline")?.onPress?.();
     });
@@ -140,7 +149,8 @@ describe("WebRequestsScreen", () => {
       () => new Promise((_resolve, reject) => (failDecline = reject)),
     );
     mockAccept.mockResolvedValueOnce({ status: "accepted" });
-    const { findByLabelText, getByLabelText, queryByText, getByText, client } = renderWithQuery(
+    const { findByLabelText, getByLabelText, queryByLabelText, queryByText, getByText, client } =
+      renderWithQuery(
       <WebRequestsScreen />,
     );
     client.setQueryData(["sponsor-link", "me", "u1"], {
@@ -155,13 +165,16 @@ describe("WebRequestsScreen", () => {
     await act(async () => {
       fireEvent.press(getByLabelText("Accept Maya's request"));
     });
-    await waitFor(() => expect(queryByText("Maya Chen")).toBeNull());
+    await waitFor(() => expect(queryByText("Accepted — waiting for them to join")).toBeTruthy());
     // Jo's decline fails with a 5xx.
     await act(async () => {
       failDecline(new ApiError("Down", 503));
     });
     expect(useToastStore.getState().variant).toBe("error");
-    expect(queryByText("Maya Chen")).toBeNull();
+    // Maya stays accepted (no Accept button back), Jo stays pending.
+    expect(queryByLabelText("Accept Maya's request")).toBeNull();
+    expect(getByText("Maya Chen")).toBeTruthy();
+    expect(getByLabelText("Accept Jo's request")).toBeTruthy();
     expect(getByText("Jo")).toBeTruthy();
     const me = client.getQueryData<{ link: typeof LINK }>(["sponsor-link", "me", "u1"]);
     expect(me?.link.web_requests_waiting).toBe(1);
@@ -194,6 +207,87 @@ describe("WebRequestsScreen", () => {
     expect(useToastStore.getState().message).toMatch(/role is closed/);
     expect(trackWebRequestAccepted).not.toHaveBeenCalled();
     alert.mockRestore();
+  });
+
+  it("a mixed list: pending to decide, accepted below with email and links, badge counts pending only", async () => {
+    const ACCEPTED: WebRequest = {
+      ...MAYA,
+      request_id: "r3",
+      name: "Sam Lee",
+      status: "accepted",
+      email: "sam@example.com",
+      accepted_at: new Date().toISOString(),
+    };
+    mockList.mockResolvedValue({
+      requests: [{ ...JO, status: "pending" }, ACCEPTED],
+      total_count: 2,
+      pending_count: 1,
+      accepted_count: 1,
+    });
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const { findByText, getByText, getByLabelText, queryByLabelText, client } = renderWithQuery(
+      <WebRequestsScreen />,
+    );
+    client.setQueryData(["sponsor-link", "me", "u1"], {
+      eligible: true,
+      reason: null,
+      link: { ...LINK, web_requests_waiting: 5 },
+    });
+    expect(await findByText("Accepted — waiting for them to join")).toBeTruthy();
+    expect(getByText(/Asked on/)).toBeTruthy();
+    expect(getByLabelText("Accept Jo's request")).toBeTruthy();
+    expect(getByText("Sam Lee")).toBeTruthy();
+    expect(queryByLabelText("Accept Sam's request")).toBeNull();
+    expect(queryByLabelText("Decline Sam's request")).toBeNull();
+    // Links still open for an accepted request.
+    fireEvent.press(getByLabelText("Open Sam's LinkedIn"));
+    expect(mockOpen).toHaveBeenCalledWith(ACCEPTED.linkedin_url);
+    fireEvent.press(getByLabelText("Email Sam at sam@example.com"));
+    expect(openURL).toHaveBeenCalledWith("mailto:sam@example.com");
+    // The card's badge is the pending count, not total_count.
+    await waitFor(() =>
+      expect(
+        client.getQueryData<{ link: typeof LINK }>(["sponsor-link", "me", "u1"])?.link
+          .web_requests_waiting,
+      ).toBe(1),
+    );
+    openURL.mockRestore();
+  });
+
+  it("mail that can't open says the address instead", async () => {
+    mockList.mockResolvedValue({
+      requests: [{ ...MAYA, status: "accepted", email: "maya@example.com" }],
+      total_count: 1,
+      pending_count: 0,
+      accepted_count: 1,
+    });
+    const openURL = jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("no mail"));
+    const { findByLabelText, getByText } = renderWithQuery(<WebRequestsScreen />);
+    await act(async () => {
+      fireEvent.press(await findByLabelText("Email Maya at maya@example.com"));
+    });
+    await waitFor(() => expect(useToastStore.getState().message).toMatch(/maya@example\.com/));
+    expect(getByText("No new requests to decide right now.")).toBeTruthy();
+    openURL.mockRestore();
+  });
+
+  it("an older server without status: every row is pending", async () => {
+    const { findByLabelText, queryByText, client } = renderWithQuery(<WebRequestsScreen />);
+    client.setQueryData(["sponsor-link", "me", "u1"], {
+      eligible: true,
+      reason: null,
+      link: { ...LINK, web_requests_waiting: 0 },
+    });
+    expect(await findByLabelText("Accept Maya's request")).toBeTruthy();
+    expect(await findByLabelText("Accept Jo's request")).toBeTruthy();
+    expect(queryByText("Accepted — waiting for them to join")).toBeNull();
+    // No pending_count: counted from the rows.
+    await waitFor(() =>
+      expect(
+        client.getQueryData<{ link: typeof LINK }>(["sponsor-link", "me", "u1"])?.link
+          .web_requests_waiting,
+      ).toBe(2),
+    );
   });
 
   it("empty state", async () => {
