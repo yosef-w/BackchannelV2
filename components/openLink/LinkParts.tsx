@@ -211,16 +211,19 @@ export function RolesList({
   title,
   states,
   onOpen,
+  emptyText,
 }: {
   link: PublicSponsorLink;
   title: string;
   states: (role: PublicLinkRole) => RoleAskState;
   onOpen?: (role: PublicLinkRole) => void;
+  /** What to say when there are no roles (the sponsor's own preview speaks to them). */
+  emptyText?: string;
 }) {
   if (link.roles.length === 0) {
     return (
       <Notice>
-        {`No open roles on ${firstNameOf(link)}'s link right now. Check back soon.`}
+        {emptyText ?? `No open roles on ${firstNameOf(link)}'s link right now. Check back soon.`}
       </Notice>
     );
   }

@@ -238,6 +238,15 @@ describe("loading and landing", () => {
     expect(screen.queryByText(/to refer you/)).toBeNull();
   });
 
+  it("own link with no roles speaks to the sponsor", async () => {
+    mockGet.mockResolvedValue(
+      link({ roles: [], viewer: { is_self: true, can_request: false, reason: "self" } }),
+    );
+    setup();
+    expect(await screen.findByText(/No roles on your link yet/)).toBeTruthy();
+    expect(screen.queryByText(/on Yosef's link/)).toBeNull();
+  });
+
   it("own employer explains instead of asking", async () => {
     mockGet.mockResolvedValue(
       link({ viewer: { is_self: false, can_request: false, reason: "own_employer" } }),

@@ -280,6 +280,7 @@ export function SponsorLinkSheet({
             link={l}
             title="You can refer for"
             states={() => "can_ask"}
+            emptyText="No roles on your link yet. Add one in My Roles, or turn one on in your link settings."
           />
         </View>
       </>

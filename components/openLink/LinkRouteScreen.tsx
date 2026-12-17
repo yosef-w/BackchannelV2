@@ -38,6 +38,9 @@ export function LinkRouteScreen({ role: roleOverride }: { role?: string } = {}) 
   const authLoading = useAuthStore((s) => s.isLoading);
   const authenticated = useAuthStore((s) => s.isAuthenticated);
   const save = usePendingLinkStore((s) => s.save);
+  // Another link opened while this landing is up replaces the pending one
+  // (latest wins); the pill shows whichever will actually open.
+  const latest = usePendingLinkStore((s) => s.link);
   const showToast = useToastStore((s) => s.showToast);
 
   const link = useMemo(
@@ -94,6 +97,7 @@ export function LinkRouteScreen({ role: roleOverride }: { role?: string } = {}) 
   }, [link, authLoading, authenticated, router, leave, showToast]);
 
   if (!landing) return <View style={styles.blank} />;
+  const shownHandle = (latest ?? landing).handle;
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "bottom"]}>
@@ -116,11 +120,11 @@ export function LinkRouteScreen({ role: roleOverride }: { role?: string } = {}) 
           <View
             style={styles.pill}
             accessible
-            accessibilityLabel={`Link: backchannel.it.com slash r slash ${landing.handle}`}
+            accessibilityLabel={`Link: backchannel.it.com slash r slash ${shownHandle}`}
           >
             <Link2 size={15} color={Colors.muted} />
             <Text style={styles.pillText} numberOfLines={1}>
-              {`backchannel.it.com/r/${landing.handle}`}
+              {`backchannel.it.com/r/${shownHandle}`}
             </Text>
           </View>
         </View>
