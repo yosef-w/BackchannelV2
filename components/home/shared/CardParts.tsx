@@ -19,6 +19,32 @@ import type { StatCell } from "../sponsor/model";
 /** Lines of a quote shown in the ConnectionStrip before it's clipped. */
 export const QUOTE_LINES = 3;
 
+/** The quote as the strip prints it, in curly quotes. */
+export function quoteText(quote: string): string {
+  return `\u201C${quote}\u201D`;
+}
+
+/**
+ * Would the strip's three lines cut the quote short? Fed the lines of an
+ * UNCLAMPED copy of the quote: with numberOfLines set, the native layout
+ * only reports the lines it shows (iOS caps the text container at that
+ * many), so the visible quote's own line count can never exceed three, and
+ * its characters can't be trusted either (a truncated last line may still
+ * claim the elided tail). Clipped when the copy needs more than three
+ * lines, or when the lines given hold fewer characters than the quote
+ * (whitespace ignored, so line-break bookkeeping can't read as a clip).
+ */
+export function isQuoteClipped(
+  lines: readonly { text?: string }[] | null | undefined,
+  full: string,
+): boolean {
+  if (!lines || lines.length === 0) return false;
+  if (lines.length > QUOTE_LINES) return true;
+  const squash = (t: string) => t.replace(/\s+/g, "");
+  const shown = squash(lines.map((l) => l.text ?? "").join(""));
+  return shown.length < squash(full).length;
+}
+
 /** Corner radius of every Home card (hero top, strip bottom). */
 export const CARD_RADIUS = 24;
 
@@ -174,13 +200,24 @@ export function ConnectionStrip({
             style={styles.stripQuote}
             numberOfLines={QUOTE_LINES}
             maxFontSizeMultiplier={FontScale.label}
-            onTextLayout={
-              onQuoteClipped
-                ? (e) => onQuoteClipped(e.nativeEvent.lines.length > QUOTE_LINES)
-                : undefined
-            }
           >
-            {`\u201C${quote}\u201D`}
+            {quoteText(quote)}
+          </Text>
+        ) : null}
+        {quote && onQuoteClipped ? (
+          // An invisible, unclamped copy at the same width, only to measure:
+          // the visible quote can't say it was clipped (see isQuoteClipped).
+          <Text
+            style={[styles.stripQuote, styles.stripQuoteMeasure]}
+            maxFontSizeMultiplier={FontScale.label}
+            onTextLayout={(e) => onQuoteClipped(isQuoteClipped(e.nativeEvent.lines, quoteText(quote)))}
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            testID="strip-quote-measure"
+          >
+            {quoteText(quote)}
           </Text>
         ) : null}
       </View>
@@ -303,6 +340,8 @@ const styles = StyleSheet.create({
     borderLeftWidth: 2,
     borderLeftColor: Colors.borderStrong,
   },
+  // Same width as the visible quote, out of the flow, never seen.
+  stripQuoteMeasure: { position: "absolute", left: 0, right: 0, top: 0, opacity: 0 },
   stripDetail: {
     fontFamily: Fonts.sans,
     fontSize: 13,

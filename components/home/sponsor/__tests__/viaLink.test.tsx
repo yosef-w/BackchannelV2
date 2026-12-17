@@ -7,6 +7,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 import type { ProfileDeckCard } from "@/types/profiles";
 import { buildApplicantFacts, sponsorStanding } from "../facts";
 import { SponsorApplicantCard, noteFitsStrip } from "../SponsorApplicantCard";
+import { isQuoteClipped } from "../../shared/CardParts";
 import type { ApplicantFacts, FitSummary, RoleContext } from "../model";
 
 jest.mock("@/components/ui/icons", () => {
@@ -103,6 +104,20 @@ function facts(over: Partial<ApplicantFacts> = {}): ApplicantFacts {
   return { ...buildApplicantFacts(CARD, null, NOW), ...over };
 }
 
+describe("isQuoteClipped", () => {
+  const full = "\u201CI led design on two health apps.\u201D";
+  it("is clipped past three lines, or when the lines hold less than the quote", () => {
+    expect(isQuoteClipped([{ text: "a" }, { text: "b" }, { text: "c" }, { text: "d" }], full)).toBe(true);
+    expect(isQuoteClipped([{ text: "\u201CI led design " }, { text: "on two" }], full)).toBe(true);
+  });
+  it("is not clipped when every character is laid out, whatever the line breaks", () => {
+    expect(
+      isQuoteClipped([{ text: "\u201CI led design on\n" }, { text: "two health apps.\u201D" }], full),
+    ).toBe(false);
+    expect(isQuoteClipped([], full)).toBe(false);
+  });
+});
+
 describe("noteFitsStrip", () => {
   it("trusts the strip only with short, nearly single-line notes at normal text size", () => {
     expect(noteFitsStrip("I led design on two health apps.", 1)).toBe(true);
@@ -169,8 +184,27 @@ describe("SponsorApplicantCard: via your link", () => {
       <SponsorApplicantCard facts={facts({ viaLink: true, linkNote: note })} role={ROLE} fit={FIT} layout="hero" />,
     );
     expect(r.queryByText("MAYA'S NOTE")).toBeNull();
-    fireEvent(r.getByText(`\u201C${note}\u201D`), "textLayout", {
-      nativeEvent: { lines: [{}, {}, {}, {}] },
+    // The unclamped measuring copy needs four lines.
+    fireEvent(r.getByTestId("strip-quote-measure", { includeHiddenElements: true }), "textLayout", {
+      nativeEvent: { lines: [{ text: "a" }, { text: "b" }, { text: "c" }, { text: "d" }] },
+    });
+    expect(r.getByText("MAYA'S NOTE")).toBeTruthy();
+  });
+
+  it("a measured clip (fewer characters laid out than the note holds) gives it in full", () => {
+    const note = "Short enough on paper.";
+    const r = render(
+      <SponsorApplicantCard facts={facts({ viaLink: true, linkNote: note })} role={ROLE} fit={FIT} layout="hero" />,
+    );
+    const measure = r.getByTestId("strip-quote-measure", { includeHiddenElements: true });
+    // All of it laid out: nothing more to show.
+    fireEvent(measure, "textLayout", {
+      nativeEvent: { lines: [{ text: "\u201CShort enough " }, { text: "on paper.\u201D" }] },
+    });
+    expect(r.queryByText("MAYA'S NOTE")).toBeNull();
+    // Three lines that stop short of the end: clipped.
+    fireEvent(measure, "textLayout", {
+      nativeEvent: { lines: [{ text: "\u201CShort " }, { text: "enough " }, { text: "on" }] },
     });
     expect(r.getByText("MAYA'S NOTE")).toBeTruthy();
   });
