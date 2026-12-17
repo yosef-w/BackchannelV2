@@ -76,6 +76,7 @@ import {
 } from "@/lib/analytics/mixpanel";
 import { getPublicLink, requestThroughLink, type PublicSponsorLink } from "@/lib/sponsorLinks";
 import type { ViewerGate } from "@/lib/sponsorLinkFlow";
+import { clearLinkLikedJobs, useLinkLikedJobs } from "@/lib/linkLikedJobs";
 import { usePendingLinkStore } from "@/lib/pendingSponsorLink";
 import { useToastStore } from "@/stores/useToastStore";
 import { SponsorLinkSheet } from "../SponsorLinkSheet";
@@ -389,6 +390,64 @@ describe("asking", () => {
       fireEvent.press(screen.getByText("Send request"));
     });
     expect(await screen.findByText("Open Referrals")).toBeTruthy();
+  });
+
+  it("a match refreshes the conversations; any sent ask marks the role liked for the deck", async () => {
+    clearLinkLikedJobs();
+    mockAsk.mockResolvedValue({ like_id: "l1", matched: true, state: "sent" });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["conversations", "list", "u1"], []);
+    client.setQueryData(["conversations", "referralsBadge", "Applicant"], 0);
+    render(
+      <QueryClientProvider client={client}>
+        <SponsorLinkSheet
+          visible
+          link={{ handle: "yosef", roleSlug: null, ref: null, savedAt: Math.random() }}
+          side="Applicant"
+          gate="applicant"
+          onClose={jest.fn()}
+          onSwitchSide={jest.fn()}
+          onAddSide={jest.fn()}
+          onOpenReferrals={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await goToNote();
+    await act(async () => {
+      fireEvent.press(screen.getByText("Send request"));
+    });
+    await screen.findByText("Open Referrals");
+    expect(client.getQueryState(["conversations", "list", "u1"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["conversations", "referralsBadge", "Applicant"])?.isInvalidated).toBe(true);
+    expect(useLinkLikedJobs.getState().ids.has(JOB)).toBe(true);
+  });
+
+  it("no match: conversations are left alone", async () => {
+    clearLinkLikedJobs();
+    mockAsk.mockResolvedValue({ like_id: "l1", matched: false, state: "sent" });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["conversations", "list", "u1"], []);
+    render(
+      <QueryClientProvider client={client}>
+        <SponsorLinkSheet
+          visible
+          link={{ handle: "yosef", roleSlug: null, ref: null, savedAt: Math.random() }}
+          side="Applicant"
+          gate="applicant"
+          onClose={jest.fn()}
+          onSwitchSide={jest.fn()}
+          onAddSide={jest.fn()}
+          onOpenReferrals={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await goToNote();
+    await act(async () => {
+      fireEvent.press(screen.getByText("Send request"));
+    });
+    await screen.findByText(/Yosef will see your card/);
+    expect(client.getQueryState(["conversations", "list", "u1"])?.isInvalidated).toBe(false);
+    expect(useLinkLikedJobs.getState().ids.has(JOB)).toBe(true);
   });
 
   it("already_requested: back on the card, marked asked", async () => {

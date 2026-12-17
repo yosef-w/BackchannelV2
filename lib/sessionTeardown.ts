@@ -18,6 +18,7 @@ import { clearDailyLikesUsed } from "@/lib/dailyLikeLimit";
 import { clearFreeSponsorRequest } from "@/lib/freeSponsorRequest";
 import { clearHeldLikes } from "@/lib/heldLikes";
 import { HOME_INTRO_PENDING_KEY } from "@/lib/homeIntroPending";
+import { clearLinkLikedJobs } from "@/lib/linkLikedJobs";
 import { clearPendingSponsorLink } from "@/lib/pendingSponsorLink";
 import { clearLocalCheckInCache } from "@/utils/checkInStageCache";
 import { clearOnboardingRegistered } from "@/utils/onboardingDraft";
@@ -37,4 +38,5 @@ export async function clearPerUserDeviceState(): Promise<void> {
     // A sponsor link opened under this account must not pop up for the next.
     clearPendingSponsorLink(),
   ]);
+  clearLinkLikedJobs();
 }

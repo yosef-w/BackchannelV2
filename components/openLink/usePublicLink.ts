@@ -20,6 +20,7 @@ import {
   type RequestFailure,
 } from "@/lib/sponsorLinkFlow";
 import { matchesScreenKeys } from "@/components/matches/matchesQueries";
+import { useLinkLikedJobs } from "@/lib/linkLikedJobs";
 
 export const sponsorLinkKey = (handle: string, side: string | null) =>
   ["sponsorLink", handle, side ?? "none"] as const;
@@ -70,6 +71,13 @@ export function usePublicLink(handle: string, side: string | null, enabled = tru
         // The Referrals tab's "Waiting to hear back" row, and the deck
         // (this role is liked now), refresh on their next read.
         queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root }).catch(() => {});
+        // Connected straight away: the conversation exists now, and the
+        // Referrals list and its badge read ["conversations", …].
+        if (res?.matched) {
+          queryClient.invalidateQueries({ queryKey: ["conversations"] }).catch(() => {});
+        }
+        // The Home deck must not offer this role again (lib/linkLikedJobs).
+        useLinkLikedJobs.getState().add(String(jobId));
         trackLinkRequestSent({ jobId, hasNote: !!note.trim(), ref });
         return { ok: true, matched: !!res?.matched };
       } catch (e) {
