@@ -16,7 +16,7 @@
 
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   KeyboardAvoidingView,
@@ -38,7 +38,7 @@ import { DismissibleSheet, SheetScrollView } from "@/components/ui/DismissibleSh
 import { AlertCircle, CheckCircle2, ChevronLeft, X } from "@/components/ui/icons";
 import { Colors, Fonts, Radii } from "@/constants/theme";
 import { trackLinkOpened } from "@/lib/analytics/mixpanel";
-import type { PendingSponsorLink } from "@/lib/pendingSponsorLink";
+import { forgetStoredPendingLink, type PendingSponsorLink } from "@/lib/pendingSponsorLink";
 import { FontScale, hitSlopTo44, sheetMaxHeight } from "@/lib/responsive";
 import { withSource, type PublicLinkRole, type PublicSponsorLink } from "@/lib/sponsorLinks";
 import {
@@ -65,6 +65,7 @@ import {
   SponsorHeader,
 } from "./LinkParts";
 import { usePublicLink } from "./usePublicLink";
+import { useToastStore } from "@/stores/useToastStore";
 
 type Step = "sponsor" | "role" | "note" | "sent";
 
@@ -103,6 +104,17 @@ export function SponsorLinkSheet({
   // Fetched as soon as the host mounts, so the sheet usually opens with
   // the answer already in hand (the host holds it back a beat anyway).
   const q = usePublicLink(pending.handle, side);
+  const showToast = useToastStore((s) => s.showToast);
+  // The sheet can be closed while an ask is in flight (a swipe down, the
+  // backdrop, X): the request still finishes and updates the cache, and the
+  // answer is told as a toast instead of on a sheet that's gone.
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   const screen = screenState({
     loading: q.isLoading,
     error: q.error,
@@ -162,17 +174,28 @@ export function SponsorLinkSheet({
     else if (step === "role") setStep("sponsor", null);
   };
 
-  const close = () => {
-    if (q.sending) return;
-    onClose();
-  };
+  // Always closes, even mid-send. Refusing here used to strand an
+  // invisible modal: the swipe-down had already slid the sheet away, so
+  // only the blurred backdrop stayed up.
+  const close = () => onClose();
 
   const send = async () => {
     if (!role || q.sending) return;
     setAskError(null);
+    const name = first;
     const res = await q.ask(role.job_id, note, pending.ref);
     if (res.ok) {
+      // Sent: a relaunch mustn't open this link again (memory keeps it
+      // until the sheet closes).
+      forgetStoredPendingLink(pending).catch(() => {});
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (!mounted.current) {
+        showToast(
+          res.matched ? `You and ${name} are connected.` : `Sent to ${name}.`,
+          "success",
+        );
+        return;
+      }
       setMatched(res.matched);
       setStep("sent");
       announce(`Sent to ${first}.`);
@@ -180,6 +203,10 @@ export function SponsorLinkSheet({
     }
     if (!res.failure.message) return; // a second tap while one was in flight
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    if (!mounted.current) {
+      showToast(res.failure.message, "error");
+      return;
+    }
     setAskError(res.failure.message);
     announce(res.failure.message);
     // Nothing more to do on the note step unless it's worth retrying.
@@ -483,7 +510,6 @@ export function SponsorLinkSheet({
               style={styles.iconBtn}
               accessibilityRole="button"
               accessibilityLabel="Close"
-              disabled={q.sending}
             >
               <X size={20} color={Colors.ink} />
             </Pressable>

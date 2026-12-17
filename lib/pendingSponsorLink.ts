@@ -156,6 +156,25 @@ async function writePendingLink(link: PendingSponsorLink): Promise<void> {
   }
 }
 
+/**
+ * The ask went through: forget the stored copy so a relaunch doesn't open
+ * the sheet again, but keep the in-memory one — the sheet is still showing
+ * "Sent". Only removes the record if it's still this link (a newer link
+ * saved meanwhile stays).
+ */
+export async function forgetStoredPendingLink(link: PendingSponsorLink): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (!raw) return;
+    const v = JSON.parse(raw);
+    if (v && v.handle === link.handle && v.savedAt === link.savedAt) {
+      await AsyncStorage.removeItem(KEY);
+    }
+  } catch {
+    // Worst case the sheet reopens once on the next launch, saying "You asked".
+  }
+}
+
 /** Per-device, so every "session over" path wipes it (sessionTeardown). */
 export async function clearPendingSponsorLink(): Promise<void> {
   usePendingLinkStore.setState({ link: null });

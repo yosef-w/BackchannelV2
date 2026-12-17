@@ -6,6 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   PENDING_LINK_TTL_MS,
   clearPendingSponsorLink,
+  forgetStoredPendingLink,
   isExpired,
   parseHandle,
   parseLinkParams,
@@ -152,6 +153,21 @@ describe("store + storage", () => {
     usePendingLinkStore.setState({ link: fresh, hydrated: false });
     await usePendingLinkStore.getState().hydrate();
     expect(usePendingLinkStore.getState().link?.handle).toBe("newer");
+  });
+
+  it("after a sent ask, storage forgets it but the sheet keeps it in memory", async () => {
+    await usePendingLinkStore.getState().save(link);
+    await forgetStoredPendingLink(link);
+    expect(await AsyncStorage.getItem(KEY)).toBeNull();
+    expect(usePendingLinkStore.getState().link).toEqual(link);
+  });
+
+  it("a newer link saved meanwhile is not forgotten", async () => {
+    await usePendingLinkStore.getState().save(link);
+    const next = { ...link, handle: "maya", savedAt: link.savedAt + 1 };
+    await usePendingLinkStore.getState().save(next);
+    await forgetStoredPendingLink(link);
+    expect((await readPendingLink())?.handle).toBe("maya");
   });
 
   it("clear (and session teardown) wipes memory and storage", async () => {

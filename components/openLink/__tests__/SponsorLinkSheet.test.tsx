@@ -76,6 +76,8 @@ import {
 } from "@/lib/analytics/mixpanel";
 import { getPublicLink, requestThroughLink, type PublicSponsorLink } from "@/lib/sponsorLinks";
 import type { ViewerGate } from "@/lib/sponsorLinkFlow";
+import { usePendingLinkStore } from "@/lib/pendingSponsorLink";
+import { useToastStore } from "@/stores/useToastStore";
 import { SponsorLinkSheet } from "../SponsorLinkSheet";
 
 const mockGet = getPublicLink as jest.Mock;
@@ -277,6 +279,91 @@ describe("asking", () => {
     expect(await getDailyLikesUsed("applicant")).toBe(2);
     fireEvent.press(screen.getByText("See it in Referrals"));
     expect(p.onOpenReferrals).toHaveBeenCalled();
+  });
+
+  it("a sent ask forgets the stored link, so a relaunch won't reopen it", async () => {
+    mockAsk.mockResolvedValue({ like_id: "l1", matched: false, state: "sent" });
+    const pendingLink = { handle: "yosef", roleSlug: null, ref: null, savedAt: Date.now() };
+    await usePendingLinkStore.getState().save(pendingLink);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <SponsorLinkSheet
+          visible
+          link={pendingLink}
+          side="Applicant"
+          gate="applicant"
+          onClose={jest.fn()}
+          onSwitchSide={jest.fn()}
+          onAddSide={jest.fn()}
+          onOpenReferrals={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await goToNote();
+    await act(async () => {
+      fireEvent.press(screen.getByText("Send request"));
+    });
+    expect(await screen.findByText(/Yosef will see your card/)).toBeTruthy();
+    await waitFor(async () =>
+      expect(await AsyncStorage.getItem("@bc/pendingSponsorLink")).toBeNull(),
+    );
+    // Still in memory: the sheet is showing "Sent".
+    expect(usePendingLinkStore.getState().link).toEqual(pendingLink);
+  });
+
+  it("closing mid-send closes at once; the answer arrives as a toast", async () => {
+    let resolve: (v: unknown) => void = () => {};
+    mockAsk.mockReturnValue(new Promise((r) => (resolve = r)));
+    const pendingLink = { handle: "yosef", roleSlug: null, ref: null, savedAt: Date.now() };
+    await usePendingLinkStore.getState().save(pendingLink);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onClose = jest.fn();
+    const r = render(
+      <QueryClientProvider client={client}>
+        <SponsorLinkSheet
+          visible
+          link={pendingLink}
+          side="Applicant"
+          gate="applicant"
+          onClose={onClose}
+          onSwitchSide={jest.fn()}
+          onAddSide={jest.fn()}
+          onOpenReferrals={jest.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await goToNote();
+    fireEvent.press(screen.getByText("Send request"));
+    // A swipe down / X while it's in flight: not refused any more.
+    fireEvent.press(screen.getByLabelText("Close"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    r.unmount(); // the host drops the sheet
+    await act(async () => {
+      resolve({ like_id: "l1", matched: false, state: "sent" });
+    });
+    await waitFor(() => expect(useToastStore.getState().message).toBe("Sent to Yosef."));
+    expect(useToastStore.getState().variant).toBe("success");
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    await waitFor(async () =>
+      expect(await AsyncStorage.getItem("@bc/pendingSponsorLink")).toBeNull(),
+    );
+  });
+
+  it("closing mid-send, a failure is still told", async () => {
+    let reject: (e: unknown) => void = () => {};
+    mockAsk.mockReturnValue(new Promise((_r, j) => (reject = j)));
+    const p = setup();
+    await goToNote();
+    fireEvent.press(screen.getByText("Send request"));
+    fireEvent.press(screen.getByLabelText("Close"));
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+    screen.unmount();
+    await act(async () => {
+      reject(new ApiError("Full", 409, "full"));
+    });
+    await waitFor(() => expect(useToastStore.getState().message).toMatch(/full plate/));
+    expect(useToastStore.getState().variant).toBe("error");
   });
 
   it("a double tap sends once", async () => {
