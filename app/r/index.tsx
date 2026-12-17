@@ -1,10 +1,18 @@
 /**
- * /r with no handle (a truncated link) — nothing to open; go home rather
- * than show an unmatched-route screen.
+ * /r with no handle (a truncated link) — nothing to open. Like
+ * /invite/<code>: opened while the app is running, step back to whatever
+ * was on screen (a <Redirect href="/"> would land a signed-in user on the
+ * marketing splash on top of their tabs); on a cold start, hand over to
+ * the normal launch routing.
  */
-import { Redirect } from "expo-router";
-import React from "react";
+import { useRouter } from "expo-router";
+import { useEffect } from "react";
 
 export default function LinkIndexRoute() {
-  return <Redirect href="/" />;
+  const router = useRouter();
+  useEffect(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  }, [router]);
+  return null;
 }
