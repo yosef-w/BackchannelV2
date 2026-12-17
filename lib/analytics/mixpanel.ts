@@ -891,6 +891,47 @@ export function trackInviteOpened(args: { referrerId: string }): void {
   safeTrack("Invite Opened", { referrer_id: args.referrerId });
 }
 
+// ─── Sponsor links: sponsor side (lib/sponsorLinks.ts) ───────────────────────
+// Contract names: link_card_viewed, link_created, link_shared{method},
+// link_settings_changed{field}, web_request_accepted/declined. Sent in this
+// file's Title Case convention like every other event.
+
+/** The Account tab's "Your referral link" card was shown, in this state. */
+export function trackLinkCardViewed(args: {
+  state: "locked" | "create" | "active" | "paused" | "off";
+}): void {
+  safeTrack("Link Card Viewed", { state: args.state });
+}
+
+/** The sponsor turned their link on for the first time. */
+export function trackLinkCreated(args: { usedSuggestion: boolean }): void {
+  safeTrack("Link Created", { used_suggestion: args.usedSuggestion });
+}
+
+/** The link left the app: share sheet, clipboard, or the QR sheet. */
+export function trackLinkShared(args: {
+  method: "share" | "copy" | "qr";
+  /** Where the button was: the Account card, settings, or the QR sheet. */
+  surface: "card" | "settings" | "qr_sheet";
+}): void {
+  safeTrack("Link Shared", { method: args.method, surface: args.surface });
+}
+
+/** One link setting was saved (handle, status, max_open, role, …). */
+export function trackLinkSettingsChanged(args: { field: string }): void {
+  safeTrack("Link Settings Changed", { field: args.field });
+}
+
+/** The sponsor accepted a web (no-app) request from their link. */
+export function trackWebRequestAccepted(): void {
+  safeTrack("Web Request Accepted");
+}
+
+/** The sponsor declined a web (no-app) request from their link. */
+export function trackWebRequestDeclined(): void {
+  safeTrack("Web Request Declined");
+}
+
 /** User opened Help & Feedback (contact support) from Settings. */
 export function trackSupportOpened(): void {
   safeTrack("Support Opened");

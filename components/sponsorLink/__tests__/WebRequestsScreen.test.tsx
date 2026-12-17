@@ -1,0 +1,156 @@
+import React from "react";
+import { Alert } from "react-native";
+import { act, fireEvent, waitFor } from "@testing-library/react-native";
+import { ApiError } from "@/lib/api";
+import type { WebRequest } from "@/lib/sponsorLinks";
+import { LINK } from "./fixtures";
+import { renderWithQuery } from "./renderWithQuery";
+
+jest.mock("@/components/ui/icons", () => {
+  const stub = () => null;
+  return new Proxy({}, { get: () => stub });
+});
+jest.mock("expo-haptics", () => ({
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  NotificationFeedbackType: { Success: "success" },
+}));
+jest.mock("expo-router", () => ({
+  router: { back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
+}));
+jest.mock("react-native-safe-area-context", () => {
+  const { View } = require("react-native");
+  return { SafeAreaView: View };
+});
+jest.mock("@/lib/analytics/mixpanel", () => ({
+  trackApiError: jest.fn(),
+  trackWebRequestAccepted: jest.fn(),
+  trackWebRequestDeclined: jest.fn(),
+}));
+jest.mock("@/stores/useUserProfileStore", () => ({
+  useUserProfileStore: (sel: (s: unknown) => unknown) => sel({ userId: "u1" }),
+}));
+const mockOpen = jest.fn();
+jest.mock("@/lib/openExternalUrl", () => ({ openExternalUrl: (u: string) => mockOpen(u) }));
+
+const mockList = jest.fn();
+const mockAccept = jest.fn();
+const mockDecline = jest.fn();
+jest.mock("@/lib/sponsorLinks", () => ({
+  ...jest.requireActual("@/lib/sponsorLinks"),
+  getWebRequests: () => mockList(),
+  acceptWebRequest: (id: string) => mockAccept(id),
+  declineWebRequest: (id: string) => mockDecline(id),
+}));
+
+import { trackWebRequestAccepted, trackWebRequestDeclined } from "@/lib/analytics/mixpanel";
+import { useToastStore } from "@/stores/useToastStore";
+import { WebRequestsScreen, firstNameOf } from "../WebRequestsScreen";
+
+const MAYA: WebRequest = {
+  request_id: "r1",
+  name: "Maya Chen",
+  job_id: "j1",
+  job_title: "Senior Product Designer",
+  note: "I've led design on two health apps.",
+  linkedin_url: "https://www.linkedin.com/in/mayachen",
+  resume_url: "https://files.example/r1.pdf?sig=abc",
+  created_at: new Date().toISOString(),
+};
+const JO: WebRequest = { ...MAYA, request_id: "r2", name: "Jo", note: null, linkedin_url: null };
+
+/** Alert stub that taps the button with this text. */
+function tapInAlert(label: string) {
+  return jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
+    buttons?.find((b) => b.text === label)?.onPress?.();
+  });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockList.mockResolvedValue({ requests: [MAYA, JO], total_count: 2 });
+});
+
+describe("WebRequestsScreen", () => {
+  it("lists each request with role, note, LinkedIn and résumé", async () => {
+    const { findByText, getByText, getAllByText, getByLabelText } = renderWithQuery(
+      <WebRequestsScreen />,
+    );
+    expect(await findByText("Maya Chen")).toBeTruthy();
+    expect(getAllByText(/For Senior Product Designer · Today/)).toHaveLength(2);
+    expect(getByText("“I've led design on two health apps.”")).toBeTruthy();
+    fireEvent.press(getByLabelText("Open Maya's LinkedIn"));
+    expect(mockOpen).toHaveBeenCalledWith(MAYA.linkedin_url);
+    await act(async () => {
+      fireEvent.press(getByLabelText("Open Maya's résumé"));
+    });
+    expect(mockOpen).toHaveBeenCalledWith(MAYA.resume_url);
+  });
+
+  it("accept: confirms, sends, and takes the row off the list", async () => {
+    const alert = tapInAlert("Accept");
+    mockAccept.mockResolvedValue({ status: "accepted" });
+    const { findByLabelText, queryByText, client } = renderWithQuery(<WebRequestsScreen />);
+    client.setQueryData(["sponsor-link", "me", "u1"], {
+      eligible: true,
+      reason: null,
+      link: { ...LINK, web_requests_waiting: 2 },
+    });
+    await act(async () => {
+      fireEvent.press(await findByLabelText("Accept Maya's request"));
+    });
+    expect(alert.mock.calls[0][0]).toBe("Accept Maya's request?");
+    expect(mockAccept).toHaveBeenCalledWith("r1");
+    await waitFor(() => expect(queryByText("Maya Chen")).toBeNull());
+    expect(trackWebRequestAccepted).toHaveBeenCalled();
+    expect(useToastStore.getState().message).toMatch(/We emailed Maya/);
+    const me = client.getQueryData<{ link: typeof LINK }>(["sponsor-link", "me", "u1"]);
+    expect(me?.link.web_requests_waiting).toBe(1);
+    alert.mockRestore();
+  });
+
+  it("cancel in the confirmation sends nothing", async () => {
+    const alert = tapInAlert("Cancel");
+    const { findByLabelText, getByText } = renderWithQuery(<WebRequestsScreen />);
+    fireEvent.press(await findByLabelText("Decline Maya's request"));
+    expect(mockDecline).not.toHaveBeenCalled();
+    expect(getByText("Maya Chen")).toBeTruthy();
+    alert.mockRestore();
+  });
+
+  it("decline: on a server error the row stays and a toast says why", async () => {
+    const alert = tapInAlert("Decline");
+    mockDecline.mockRejectedValueOnce(new ApiError("Down", 500));
+    const { findByLabelText, getByText } = renderWithQuery(<WebRequestsScreen />);
+    await act(async () => {
+      fireEvent.press(await findByLabelText("Decline Jo's request"));
+    });
+    expect(mockDecline).toHaveBeenCalledWith("r2");
+    expect(getByText("Jo")).toBeTruthy();
+    expect(trackWebRequestDeclined).not.toHaveBeenCalled();
+    expect(useToastStore.getState().variant).toBe("error");
+    alert.mockRestore();
+  });
+
+  it("a request already handled elsewhere (409) just leaves the list", async () => {
+    const alert = tapInAlert("Decline");
+    mockDecline.mockRejectedValueOnce(new ApiError("Gone", 409));
+    const { findByLabelText, queryByText } = renderWithQuery(<WebRequestsScreen />);
+    await act(async () => {
+      fireEvent.press(await findByLabelText("Decline Jo's request"));
+    });
+    await waitFor(() => expect(queryByText("Jo")).toBeNull());
+    expect(useToastStore.getState().message).toMatch(/no longer open/);
+    alert.mockRestore();
+  });
+
+  it("empty state", async () => {
+    mockList.mockResolvedValue({ requests: [], total_count: 0 });
+    const { findByText } = renderWithQuery(<WebRequestsScreen />);
+    expect(await findByText(/When someone without the app asks through your link/)).toBeTruthy();
+  });
+
+  it("first names", () => {
+    expect(firstNameOf("  Maya Chen ")).toBe("Maya");
+    expect(firstNameOf("")).toBe("them");
+  });
+});
