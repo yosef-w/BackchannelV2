@@ -74,6 +74,15 @@ export async function copyLink(url: string, surface: Surface): Promise<void> {
 }
 
 /**
+ * The page as visitors see it, in the browser. The plain link is a
+ * universal link, so on this phone it would open the app again; the site
+ * keeps `?view=web` out of the app (AASA exclude).
+ */
+export function webViewUrl(url: string): string {
+  return `${url}${url.includes("?") ? "&" : "?"}view=web`;
+}
+
+/**
  * The muted part before the handle — "backchannel.it.com/r/" — taken from
  * the server's url so a staging host reads right too.
  */

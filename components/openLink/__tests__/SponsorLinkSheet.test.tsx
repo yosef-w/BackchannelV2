@@ -60,10 +60,6 @@ jest.mock("@/stores/useAuthStore", () => ({
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
-jest.mock("@/lib/dailyLikeLimit", () => ({
-  incrementDailyLikesUsed: jest.fn(),
-  getDailyLikesUsed: jest.fn(),
-}));
 jest.mock("@/lib/sponsorLinks", () => ({
   ...jest.requireActual("@/lib/sponsorLinks"),
   getPublicLink: jest.fn(),
@@ -71,7 +67,8 @@ jest.mock("@/lib/sponsorLinks", () => ({
 }));
 
 import { ApiError } from "@/lib/api";
-import { incrementDailyLikesUsed } from "@/lib/dailyLikeLimit";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { getDailyLikesUsed, incrementDailyLikesUsed } from "@/lib/dailyLikeLimit";
 import {
   trackLinkOpened,
   trackLinkRequestFailed,
@@ -153,9 +150,10 @@ async function goToNote() {
   await screen.findByText("Send request");
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
   mockGet.mockResolvedValue(link());
+  await AsyncStorage.clear();
 });
 
 describe("loading and landing", () => {
@@ -261,6 +259,9 @@ describe("loading and landing", () => {
 describe("asking", () => {
   it("sends with the note, says so, and never spends a daily like", async () => {
     mockAsk.mockResolvedValue({ like_id: "l1", matched: false, state: "sent" });
+    // The real (AsyncStorage-backed) daily counter, with two likes spent today.
+    await incrementDailyLikesUsed("applicant");
+    await incrementDailyLikesUsed("applicant");
     const p = setup({ ref: "qr" });
     await goToNote();
     expect(screen.getByText("Doesn't use one of your daily likes")).toBeTruthy();
@@ -272,7 +273,8 @@ describe("asking", () => {
     expect(mockAsk).toHaveBeenCalledWith("yosef", JOB, "I led design on two health apps.");
     expect(await screen.findByText(/will see your card and your note/)).toBeTruthy();
     expect(trackLinkRequestSent).toHaveBeenCalledWith({ jobId: JOB, hasNote: true, ref: "qr" });
-    expect(incrementDailyLikesUsed).not.toHaveBeenCalled();
+    // Still two: a link request is not a deck like.
+    expect(await getDailyLikesUsed("applicant")).toBe(2);
     fireEvent.press(screen.getByText("See it in Referrals"));
     expect(p.onOpenReferrals).toHaveBeenCalled();
   });

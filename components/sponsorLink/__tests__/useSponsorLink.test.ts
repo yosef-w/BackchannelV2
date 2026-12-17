@@ -15,7 +15,7 @@ import {
   linkMode,
   retryLinkQuery,
 } from "../useSponsorLink";
-import { displayUrl, shareLine, urlPrefix } from "../shareLink";
+import { displayUrl, shareLine, urlPrefix, webViewUrl } from "../shareLink";
 
 
 describe("cardStateFrom", () => {
@@ -86,5 +86,7 @@ describe("share helpers", () => {
     expect(urlPrefix(LINK.url, "yosef")).toBe("backchannel.it.com/r/");
     expect(shareLine("Lumen")).toBe("Ask me for a referral at Lumen on BackChannel");
     expect(shareLine("  ")).toBe("Ask me for a referral on BackChannel");
+    expect(webViewUrl(LINK.url)).toBe("https://backchannel.it.com/r/yosef?view=web");
+    expect(webViewUrl(`${LINK.url}?s=share`)).toBe("https://backchannel.it.com/r/yosef?s=share&view=web");
   });
 });

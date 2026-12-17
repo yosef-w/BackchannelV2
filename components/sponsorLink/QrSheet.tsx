@@ -9,7 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Share as ShareIcon, X } from "@/components/ui/icons";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Colors, Fonts } from "@/constants/theme";
-import { trackLinkShared } from "@/lib/analytics/mixpanel";
+import { trackLinkQrShown } from "@/lib/analytics/mixpanel";
 import { withSource } from "@/lib/sponsorLinks";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { InkButton, linkText } from "./parts";
@@ -22,12 +22,15 @@ export function QrSheet({
   url,
   publicName,
   company,
+  from,
 }: {
   visible: boolean;
   onClose: () => void;
   url: string;
   publicName: string;
   company: string | null;
+  /** Where it was opened from, for analytics. */
+  from: "card" | "settings";
 }) {
   const { width, height } = useWindowDimensions();
   // Big enough to scan from across a table, never wider than the column
@@ -35,8 +38,8 @@ export function QrSheet({
   const size = Math.round(Math.min(width - 96, height * 0.42, 340));
 
   useEffect(() => {
-    if (visible) trackLinkShared({ method: "qr", surface: "qr_sheet" });
-  }, [visible]);
+    if (visible) trackLinkQrShown({ surface: from });
+  }, [visible, from]);
 
   return (
     <Modal

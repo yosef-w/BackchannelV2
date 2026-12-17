@@ -39,13 +39,15 @@ import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { InkButton, LinkScreenShell, OutlineButton, linkText } from "./parts";
 import { QrSheet } from "./QrSheet";
-import { urlPrefix } from "./shareLink";
+import { urlPrefix, webViewUrl } from "./shareLink";
 import { cleanHandleInput, useHandleCheck, type HandleCheck } from "./useHandleCheck";
 import { linkErrorMessage, useLinkEditor, useMySponsorLink } from "./useSponsorLink";
 
 export const INTRO_MAX = 280;
 export const MAX_OPEN_MIN = 1;
 export const MAX_OPEN_MAX = 50;
+/** The 36pt suggestion / retry chips reach a 44pt target. */
+const CHIP_SLOP = { top: 4, bottom: 4, left: 4, right: 4 };
 /** Stepper taps within this window go out as one save. */
 const STEPPER_COMMIT_MS = 600;
 
@@ -249,7 +251,7 @@ function SettingsBody({ link, autosave }: { link: SponsorLink; autosave: Autosav
               icon={<ExternalLink color={Colors.ink} size={18} strokeWidth={1.9} />}
               label="See your page"
               detail="Opens it the way visitors see it"
-              onPress={() => openExternalUrl(link.url)}
+              onPress={() => openExternalUrl(webViewUrl(link.url))}
             />
             <NavRow
               icon={<QrCode color={Colors.ink} size={18} strokeWidth={1.9} />}
@@ -289,6 +291,7 @@ function SettingsBody({ link, autosave }: { link: SponsorLink; autosave: Autosav
         url={link.url}
         publicName={link.public_name}
         company={company}
+        from="settings"
       />
     </KeyboardAwareScrollView>
   );
@@ -400,6 +403,7 @@ function HandleField({ link, autosave }: { link: SponsorLink; autosave: Autosave
           <PressableScale
             pressedScale={0.96}
             style={styles.suggestion}
+            hitSlop={CHIP_SLOP}
             onPress={() => setDraft(check.suggestion as string)}
             accessibilityRole="button"
             accessibilityLabel={`Use ${check.suggestion} instead`}
@@ -411,6 +415,7 @@ function HandleField({ link, autosave }: { link: SponsorLink; autosave: Autosave
           <PressableScale
             pressedScale={0.96}
             style={styles.suggestion}
+            hitSlop={CHIP_SLOP}
             onPress={retry}
             accessibilityRole="button"
             accessibilityLabel="Check again"

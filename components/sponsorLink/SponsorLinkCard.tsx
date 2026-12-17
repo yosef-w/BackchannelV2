@@ -24,6 +24,7 @@ import { Colors, Fonts, Glass } from "@/constants/theme";
 import { trackLinkCardViewed, trackLinkCreated } from "@/lib/analytics/mixpanel";
 import { LINK_HOST, createSponsorLink, linkError, type SponsorLink } from "@/lib/sponsorLinks";
 import { FontScale } from "@/lib/responsive";
+import { useRouteFocused } from "@/lib/useRouteFocused";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { InkButton, LinkStatusChip, OutlineButton, RoundIconButton, linkText } from "./parts";
@@ -31,12 +32,31 @@ import { QrSheet } from "./QrSheet";
 import { copyLink, displayUrl, shareLink, urlPrefix } from "./shareLink";
 import {
   cardStateFrom,
+  type LinkCardState,
   linkErrorMessage,
   linkMode,
   sponsorLinkKeys,
   useLinkEditor,
   useMySponsorLink,
 } from "./useSponsorLink";
+
+/** Set once "Link Card Viewed" is sent for the current Account-tab visit;
+ * module-level so a remount within the same visit doesn't send it again. */
+let viewedThisFocus = false;
+
+/** Test hook: forget the current visit. */
+export function resetLinkCardViewForTests() {
+  viewedThisFocus = false;
+}
+
+function cardViewState(
+  state: LinkCardState,
+): "locked" | "create" | "active" | "paused" | "off" | null {
+  if (state.kind === "hidden") return null;
+  if (state.kind !== "ready") return state.kind;
+  const mode = linkMode(state.link);
+  return mode === "full" ? "active" : mode;
+}
 
 export function SponsorLinkCard() {
   const query = useMySponsorLink(true);
@@ -55,15 +75,19 @@ export function SponsorLinkCard() {
     wasVerified.current = workEmailVerified;
   }, [workEmailVerified, qc, userId]);
 
-  // One "viewed" per state the card settles into, not per render.
-  const viewedKey =
-    state.kind === "ready" ? linkMode(state.link) : state.kind === "hidden" ? null : state.kind;
+  // One "viewed" per visit to the Account tab: not again when the status
+  // is toggled, nor when the card remounts while the tab stays on screen.
+  const focused = useRouteFocused();
+  const viewedState = cardViewState(state);
   useEffect(() => {
-    if (!viewedKey) return;
-    trackLinkCardViewed({
-      state: viewedKey === "full" ? "active" : (viewedKey as "locked" | "create" | "active" | "paused" | "off"),
-    });
-  }, [viewedKey]);
+    if (!focused) {
+      viewedThisFocus = false;
+      return;
+    }
+    if (!viewedState || viewedThisFocus) return;
+    viewedThisFocus = true;
+    trackLinkCardViewed({ state: viewedState });
+  }, [focused, viewedState]);
 
   if (state.kind === "hidden") return null;
   return (
@@ -324,6 +348,7 @@ function ReadyBody({ link, company }: { link: SponsorLink; company: string | nul
         url={link.url}
         publicName={link.public_name}
         company={company}
+        from="card"
       />
     </>
   );

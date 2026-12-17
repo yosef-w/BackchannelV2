@@ -34,6 +34,8 @@ jest.mock("@/stores/useUserProfileStore", () => ({
     }),
 }));
 jest.mock("../QrSheet", () => ({ QrSheet: () => null }));
+const mockOpen = jest.fn();
+jest.mock("@/lib/openExternalUrl", () => ({ openExternalUrl: (u: string) => mockOpen(u) }));
 
 const mockGet = jest.fn();
 const mockUpdate = jest.fn();
@@ -155,6 +157,12 @@ describe("LinkSettingsScreen", () => {
     expect(alert).toHaveBeenCalled();
     expect(mockUpdate).toHaveBeenCalledWith({ status: "off" });
     alert.mockRestore();
+  });
+
+  it("\"See your page\" opens the browser view, not the app's own universal link", async () => {
+    const { findByLabelText } = renderWithQuery(<LinkSettingsScreen />);
+    fireEvent.press(await findByLabelText("See your page"));
+    expect(mockOpen).toHaveBeenCalledWith("https://backchannel.it.com/r/yosef?view=web");
   });
 
   it("explains when there's no link to set up", async () => {

@@ -917,6 +917,11 @@ export function trackLinkShared(args: {
   safeTrack("Link Shared", { method: args.method, surface: args.surface });
 }
 
+/** The full-screen QR sheet was opened (from the card or settings). */
+export function trackLinkQrShown(args: { surface: "card" | "settings" }): void {
+  safeTrack("Link QR Shown", { surface: args.surface });
+}
+
 /** One link setting was saved (handle, status, max_open, role, …). */
 export function trackLinkSettingsChanged(args: { field: string }): void {
   safeTrack("Link Settings Changed", { field: args.field });

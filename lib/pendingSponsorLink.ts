@@ -82,7 +82,9 @@ export function parseRef(raw: unknown): string | null {
 
 /** Route params → a link worth remembering, or null for a mangled one. */
 export function parseLinkParams(
-  params: { handle?: unknown; role?: unknown; s?: unknown },
+  // Only these are read; anything else in the query (e.g. ?view=web, which
+  // the site uses to keep a link in the browser) is ignored on purpose.
+  params: { handle?: unknown; role?: unknown; s?: unknown; [other: string]: unknown },
   now: number = Date.now(),
 ): PendingSponsorLink | null {
   const handle = parseHandle(params.handle);

@@ -55,11 +55,12 @@ jest.mock("@/lib/sponsorLinks", () => ({
 
 import * as Clipboard from "expo-clipboard";
 import { trackLinkCardViewed, trackLinkCreated } from "@/lib/analytics/mixpanel";
-import { SponsorLinkCard } from "../SponsorLinkCard";
+import { SponsorLinkCard, resetLinkCardViewForTests } from "../SponsorLinkCard";
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockProfile.workEmailVerified = false;
+  resetLinkCardViewForTests();
 });
 
 describe("SponsorLinkCard", () => {
@@ -152,6 +153,20 @@ describe("SponsorLinkCard", () => {
     fireEvent.press(getByText("Start accepting"));
     await waitFor(() => expect(getByText("Accepting")).toBeTruthy());
     expect(queryByText("Start accepting")).toBeNull();
+  });
+
+  it("\"viewed\" fires once per tab visit: not on a status toggle, not on remount", async () => {
+    mockGet.mockResolvedValue({ eligible: true, reason: null, link: { ...LINK, status: "paused" } });
+    mockUpdate.mockResolvedValueOnce({ ...LINK, status: "active" });
+    const first = renderWithQuery(<SponsorLinkCard />);
+    fireEvent.press(await first.findByText("Start accepting"));
+    await waitFor(() => expect(first.getByText("Accepting")).toBeTruthy());
+    expect(trackLinkCardViewed).toHaveBeenCalledTimes(1);
+    expect(trackLinkCardViewed).toHaveBeenCalledWith({ state: "paused" });
+    first.unmount();
+    const again = renderWithQuery(<SponsorLinkCard />);
+    await again.findByText("Start accepting");
+    expect(trackLinkCardViewed).toHaveBeenCalledTimes(1);
   });
 
   it("asks again once the work email gets verified", async () => {

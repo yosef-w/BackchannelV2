@@ -85,6 +85,11 @@ describe("parseLinkParams", () => {
   it("drops a bad role but keeps the sponsor", () => {
     expect(parseLinkParams({ handle: "yosef", role: "card.jpg" }, NOW)?.roleSlug).toBeNull();
   });
+  it("ignores ?view=web (the sponsor's own \"See your page\") and any other query", () => {
+    expect(
+      parseLinkParams({ handle: "yosef", s: "share", view: "web", utm_source: "x" }, NOW),
+    ).toEqual(parseLinkParams({ handle: "yosef", s: "share" }, NOW));
+  });
   it("is null without a usable handle", () => {
     expect(parseLinkParams({ handle: "!!" }, NOW)).toBeNull();
   });
