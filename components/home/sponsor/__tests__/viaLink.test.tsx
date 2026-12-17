@@ -3,10 +3,10 @@
 // carries the applicant's note.
 
 import React from "react";
-import { render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import type { ProfileDeckCard } from "@/types/profiles";
 import { buildApplicantFacts, sponsorStanding } from "../facts";
-import { SponsorApplicantCard } from "../SponsorApplicantCard";
+import { SponsorApplicantCard, noteFitsStrip } from "../SponsorApplicantCard";
 import type { ApplicantFacts, FitSummary, RoleContext } from "../model";
 
 jest.mock("@/components/ui/icons", () => {
@@ -16,6 +16,13 @@ jest.mock("@/components/ui/icons", () => {
 jest.mock("expo-haptics", () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   ImpactFeedbackStyle: { Light: "light", Medium: "medium" },
+}));
+
+// A normal text size (RN's jest preset reports fontScale 2), so the strip
+// is trusted with short notes here; large text is covered by noteFitsStrip.
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 }));
 
 const NOW = new Date(2026, 11, 17, 12);
@@ -96,6 +103,16 @@ function facts(over: Partial<ApplicantFacts> = {}): ApplicantFacts {
   return { ...buildApplicantFacts(CARD, null, NOW), ...over };
 }
 
+describe("noteFitsStrip", () => {
+  it("trusts the strip only with short, nearly single-line notes at normal text size", () => {
+    expect(noteFitsStrip("I led design on two health apps.", 1)).toBe(true);
+    expect(noteFitsStrip("a\nb", 1)).toBe(true);
+    expect(noteFitsStrip("a\nb\nc", 1)).toBe(false);
+    expect(noteFitsStrip("x".repeat(121), 1)).toBe(false);
+    expect(noteFitsStrip("I led design on two health apps.", 1.5)).toBe(false);
+  });
+});
+
 describe("SponsorApplicantCard: via your link", () => {
   it("tags the photo, says it in the strip, and quotes a short note once", () => {
     const r = render(
@@ -132,6 +149,30 @@ describe("SponsorApplicantCard: via your link", () => {
     expect(r.queryByText("Via your link")).toBeNull();
     expect(r.queryByText(/Asked through your link/)).toBeNull();
     expect(r.getByText(/^Asked for your referral/)).toBeTruthy();
+  });
+
+  it("a short note with many line breaks is given in full in the record", () => {
+    const r = render(
+      <SponsorApplicantCard
+        facts={facts({ viaLink: true, linkNote: "Hi!\nDesign lead.\nHealth apps.\nNYC.\nThanks" })}
+        role={ROLE}
+        fit={FIT}
+        layout="hero"
+      />,
+    );
+    expect(r.getByText("MAYA'S NOTE")).toBeTruthy();
+  });
+
+  it("when the strip measures a clipped quote, the record gives it in full", () => {
+    const note = "Short enough on paper.";
+    const r = render(
+      <SponsorApplicantCard facts={facts({ viaLink: true, linkNote: note })} role={ROLE} fit={FIT} layout="hero" />,
+    );
+    expect(r.queryByText("MAYA'S NOTE")).toBeNull();
+    fireEvent(r.getByText(`\u201C${note}\u201D`), "textLayout", {
+      nativeEvent: { lines: [{}, {}, {}, {}] },
+    });
+    expect(r.getByText("MAYA'S NOTE")).toBeTruthy();
   });
 
   it("the other openings carry the note in the record", () => {

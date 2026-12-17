@@ -87,8 +87,16 @@ export const SPONSOR_CARD_TAIL = 140;
 /** heroWrap's side padding. */
 const HERO_GUTTER = 16;
 
-/** A link note this long or shorter fits the strip's three lines. */
-const NOTE_FITS_STRIP = 120;
+/**
+ * Whether a link note certainly fits the strip's three quoted lines: short,
+ * at most one line break, at a normal text size. When unsure, the record
+ * gives it in full too — a repeat is better than a lost ending. The strip
+ * also reports a measured clip (onTextLayout), which covers the rest.
+ */
+export function noteFitsStrip(note: string, fontScale: number): boolean {
+  const breaks = (note.match(/\n/g) || []).length;
+  return note.length <= 120 && breaks <= 1 && fontScale <= 1.2;
+}
 
 /** First-frame guess at the strip's height, before it measures itself. */
 const STRIP_ESTIMATE = 76;
@@ -128,6 +136,8 @@ function SponsorApplicantCardImpl({
   // sponsor). Measured, so photo + strip together end above the pills.
   const [stripH, setStripH] = useState(STRIP_ESTIMATE);
   const [showFit, setShowFit] = useState(false);
+  // The strip's quote measured itself and didn't fit its three lines.
+  const [quoteClipped, setQuoteClipped] = useState(false);
   const standing = sponsorStanding(fit, facts);
   const hasStrip = !!role;
   // The card's width, for the fact band's columns (measured; until then the
@@ -204,6 +214,7 @@ function SponsorApplicantCardImpl({
               title={standing.fitLine ?? role.title}
               detail={standing.askedLine}
               quote={facts.viaLink ? facts.linkNote : null}
+              onQuoteClipped={(c) => setQuoteClipped((prev) => (prev === c ? prev : c))}
               onPress={fit.rows.length > 0 ? () => setShowFit((v) => !v) : undefined}
               accessibilityLabel={[
                 `For your role, ${role.title}`,
@@ -235,7 +246,8 @@ function SponsorApplicantCardImpl({
   // full when the strip isn't there or may have clipped it.
   const note = facts.viaLink ? facts.linkNote ?? null : null;
   const noteInRecord =
-    !!note && (effective !== "hero" || !hasStrip || note.length > NOTE_FITS_STRIP);
+    !!note &&
+    (effective !== "hero" || !hasStrip || quoteClipped || !noteFitsStrip(note, fontScale));
   const record = (
     <>
       {noteInRecord ? <LinkNoteSection firstName={first} note={note} /> : null}

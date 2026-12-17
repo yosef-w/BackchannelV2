@@ -16,6 +16,9 @@ import { Colors, Fonts, Glass } from "@/constants/theme";
 import { FontScale } from "@/lib/responsive";
 import type { StatCell } from "../sponsor/model";
 
+/** Lines of a quote shown in the ConnectionStrip before it's clipped. */
+export const QUOTE_LINES = 3;
+
 /** Corner radius of every Home card (hero top, strip bottom). */
 export const CARD_RADIUS = 24;
 
@@ -122,6 +125,7 @@ export function ConnectionStrip({
   accessibilityLabel,
   mark = null,
   quote = null,
+  onQuoteClipped,
 }: {
   lead: React.ReactNode;
   eyebrow: string;
@@ -134,6 +138,9 @@ export function ConnectionStrip({
   /** Their own words, quoted under the detail (a link request's note).
    * Clipped to three lines here; the full note is in the record. */
   quote?: string | null;
+  /** Told once the quote is laid out: true when three lines didn't hold
+   * all of it, so the caller can give the note in full elsewhere. */
+  onQuoteClipped?: (clipped: boolean) => void;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
@@ -163,7 +170,16 @@ export function ConnectionStrip({
         )}
         {detail ? <Text style={styles.stripDetail}>{detail}</Text> : null}
         {quote ? (
-          <Text style={styles.stripQuote} numberOfLines={3}>
+          <Text
+            style={styles.stripQuote}
+            numberOfLines={QUOTE_LINES}
+            maxFontSizeMultiplier={FontScale.label}
+            onTextLayout={
+              onQuoteClipped
+                ? (e) => onQuoteClipped(e.nativeEvent.lines.length > QUOTE_LINES)
+                : undefined
+            }
+          >
             {`\u201C${quote}\u201D`}
           </Text>
         ) : null}
