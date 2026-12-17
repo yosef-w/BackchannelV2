@@ -663,6 +663,15 @@ const referralOf = (row: DraftRow): Referral | undefined =>
       ? row.source.referral
       : undefined;
 
+/** A liked role's status line — where it came from when that's a link. */
+export function likedWhat(job: JobOpportunity): string {
+  if (job.likeSource === "link") {
+    const first = (job.linkSponsorFirstName || "").trim();
+    return first ? `Asked via ${first}'s link` : "Asked via their link";
+  }
+  return "Interest sent";
+}
+
 /** Give a built row its kind, its status line, and its verb. */
 function describeRow(
   row: DraftRow,
@@ -705,7 +714,7 @@ function describeRow(
     case "waitlisted":
       return { ...row, kind: "waitlist", what: "Waitlisted · no sponsor yet" };
     case "liked":
-      return { ...row, kind: "interest", what: "Interest sent" };
+      return { ...row, kind: "interest", what: likedWhat(src.job) };
     default:
       break;
   }

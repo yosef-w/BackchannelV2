@@ -918,6 +918,9 @@ export async function getLikedJobs(): Promise<
     SPONSOR_LAST_NAME: string | null;
     SPONSOR_PHOTO_URL: string | null;
     SPONSOR_JOB_TITLE: string | null;
+    /** Where the like came from (sponsor links): "deck" | "link" | "invite".
+     * Absent on backends that predate sponsor links — treat as "deck". */
+    SOURCE?: string | null;
   }>
 > {
   return api.get(`/api/likes/jobs/`);
