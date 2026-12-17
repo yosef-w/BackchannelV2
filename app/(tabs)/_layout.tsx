@@ -106,7 +106,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { useCheckInReferrals } from "@/components/shell/useCheckInReferrals";
 import { usePushSetup } from "@/components/shell/usePushSetup";
 import { SponsorPublicProfileView } from "@/components/SponsorPublicProfileView";
-import { SponsorLinkHost } from "@/components/sponsorLinks/SponsorLinkHost";
+import { SponsorLinkHost } from "@/components/openLink/SponsorLinkHost";
 
 // ── Foreground push display ──────────────────────────────────────────────
 // When a push arrives while the app is open, iOS hands the notification to

@@ -2,7 +2,7 @@
 // [/<role-slug>]) the person opened but can't act on yet.
 //
 // The /r/... routes only ever write here; the authenticated shell reads it
-// and opens the sponsor sheet (components/sponsorLinks/SponsorLinkHost).
+// and opens the sponsor sheet (components/openLink/SponsorLinkHost).
 // That split is what lets one link survive every way it can arrive:
 //
 //   - signed in, app running  → written, the route steps back, the shell

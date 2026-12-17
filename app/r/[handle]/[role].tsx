@@ -4,6 +4,6 @@
  * still finds the role by that prefix (lib/sponsorLinkFlow findRole).
  * Anything that isn't a role slug (card.jpg, qr.svg) opens the sponsor.
  */
-import { LinkRouteScreen } from "@/components/sponsorLinks/LinkRouteScreen";
+import { LinkRouteScreen } from "@/components/openLink/LinkRouteScreen";
 
 export default LinkRouteScreen;

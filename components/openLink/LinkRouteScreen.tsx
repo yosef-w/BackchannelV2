@@ -4,7 +4,7 @@
 // Like /invite/<code>, the route itself is a doorway, not a destination:
 // it remembers the link (lib/pendingSponsorLink) and steps aside, and the
 // authenticated shell opens the sponsor sheet over whatever tab is there
-// (components/sponsorLinks/SponsorLinkHost). One flow for every entry:
+// (components/openLink/SponsorLinkHost). One flow for every entry:
 //
 //   signed in, app open      → step back; the sheet opens over the tab
 //   cold start               → hand over to the normal launch routing

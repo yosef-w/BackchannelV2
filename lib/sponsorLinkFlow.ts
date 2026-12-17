@@ -56,7 +56,7 @@ export function viewerGate(args: {
 
 export type LinkRouteDecision = "invalid" | "wait" | "leave" | "leave_saved_toast" | "landing";
 
-/** What the route does, once (components/sponsorLinks/LinkRouteScreen). */
+/** What the route does, once (components/openLink/LinkRouteScreen). */
 export function linkRouteDecision(args: {
   valid: boolean;
   authLoading: boolean;

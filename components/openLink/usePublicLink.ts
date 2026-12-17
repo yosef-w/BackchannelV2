@@ -1,4 +1,4 @@
-// useSponsorLink — loads one sponsor link for the sheet and owns the ask.
+// usePublicLink — loads one sponsor link for the sheet and owns the ask.
 //
 // The query follows a renamed handle on its own (lib/sponsorLinkFlow
 // loadLink), so everything downstream uses `data.handle`, never the URL's.
@@ -28,7 +28,7 @@ export type AskResult =
   | { ok: true; matched: boolean }
   | { ok: false; failure: RequestFailure };
 
-export function useSponsorLink(handle: string, side: string | null, enabled = true) {
+export function usePublicLink(handle: string, side: string | null, enabled = true) {
   const queryClient = useQueryClient();
   const key = sponsorLinkKey(handle, side);
   const query = useQuery({

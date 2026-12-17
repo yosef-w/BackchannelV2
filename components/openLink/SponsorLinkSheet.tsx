@@ -64,7 +64,7 @@ import {
   RolesList,
   SponsorHeader,
 } from "./LinkParts";
-import { useSponsorLink } from "./useSponsorLink";
+import { usePublicLink } from "./usePublicLink";
 
 type Step = "sponsor" | "role" | "note" | "sent";
 
@@ -102,7 +102,7 @@ export function SponsorLinkSheet({
   const maxHeight = sheetMaxHeight(windowHeight, 0.92);
   // Fetched as soon as the host mounts, so the sheet usually opens with
   // the answer already in hand (the host holds it back a beat anyway).
-  const q = useSponsorLink(pending.handle, side);
+  const q = usePublicLink(pending.handle, side);
   const screen = screenState({
     loading: q.isLoading,
     error: q.error,
