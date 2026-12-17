@@ -292,8 +292,24 @@ export function requestFailure(
         message: "Switch to your job search to ask for a referral.",
         effect: { type: "reload" },
       };
+    case "note_objectionable":
+    case "note_too_long":
+      // The note itself was refused; the request can go through once
+      // it's reworded, so say so instead of blaming the server.
+      return {
+        code: err.code,
+        message:
+          err.code === "note_too_long"
+            ? "Your note is too long. Shorten it and try again."
+            : err.message || "Please rephrase your note.",
+        effect: { type: "retry" },
+      };
     default:
       break;
+  }
+  if (err.status === 400 && err.message) {
+    // Any other validation error: the server's message is written for people.
+    return { code: err.code ?? "http_400", message: err.message, effect: { type: "retry" } };
   }
   if (err.status === 404) {
     return {

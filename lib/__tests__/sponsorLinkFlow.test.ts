@@ -277,6 +277,14 @@ describe("requestFailure", () => {
     expect(f(new ApiError("x", 400, "own_employer")).message).toMatch(/already work at Lumen/);
     expect(f(new ApiError("x", 400, "no_applicant_side")).message).toMatch(/job search/);
   });
+  it("a refused note asks to reword it, not blames the server", () => {
+    const r = f(new ApiError("Please rephrase your note.", 400, "note_objectionable"));
+    expect(r).toMatchObject({ code: "note_objectionable", effect: { type: "retry" } });
+    expect(r.message).toBe("Please rephrase your note.");
+    expect(f(new ApiError("x", 400, "note_too_long")).message).toMatch(/too long/);
+    // Any other 400 shows the server's human message.
+    expect(f(new ApiError("Pick a role.", 400)).message).toBe("Pick a role.");
+  });
   it("404: the role left the link", () => {
     expect(f(new ApiError("Not found", 404))).toMatchObject({
       code: "not_found",

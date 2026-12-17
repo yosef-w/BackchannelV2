@@ -127,7 +127,13 @@ export function WebRequestsScreen() {
       }
     } catch (e) {
       const err = linkError(e);
-      if (err && (err.status === 404 || err.status === 409)) {
+      if (err?.code === "role_closed") {
+        // The request is still pending; only the role is closed. Keep the
+        // row (and the count) so the sponsor can decline it instead.
+        if (snapshot) qc.setQueryData(key, snapshot);
+        if (me) qc.setQueryData(sponsorLinkKeys.me(userId), me);
+        showToast(err.message || "That role is closed. Decline instead, or reopen the role.", "info");
+      } else if (err && (err.status === 404 || err.status === 409)) {
         // Already handled (withdrawn, expired, or decided on another
         // device): drop it rather than leave a dead row.
         remove(r.request_id);

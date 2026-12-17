@@ -143,6 +143,22 @@ describe("WebRequestsScreen", () => {
     alert.mockRestore();
   });
 
+  it("accept on a closed role keeps the row and says to decline", async () => {
+    const alert = tapInAlert("Accept");
+    mockAccept.mockRejectedValueOnce(
+      new ApiError("That role is closed. Decline instead, or reopen the role.", 409, "role_closed"),
+    );
+    const { findByLabelText, getByText } = renderWithQuery(<WebRequestsScreen />);
+    await act(async () => {
+      fireEvent.press(await findByLabelText("Accept Maya's request"));
+    });
+    expect(mockAccept).toHaveBeenCalledWith("r1");
+    expect(getByText("Maya Chen")).toBeTruthy();
+    expect(useToastStore.getState().message).toMatch(/role is closed/);
+    expect(trackWebRequestAccepted).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
   it("empty state", async () => {
     mockList.mockResolvedValue({ requests: [], total_count: 0 });
     const { findByText } = renderWithQuery(<WebRequestsScreen />);

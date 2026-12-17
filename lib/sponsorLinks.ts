@@ -31,7 +31,17 @@ export type LinkErrorCode =
   | "paused"
   | "self"
   | "own_employer"
-  | "no_applicant_side";
+  | "no_applicant_side"
+  | "role_closed"
+  | "note_too_long"
+  | "note_objectionable"
+  | "intro_objectionable"
+  | "verify_work_email"
+  | "no_sponsor_side"
+  | "status_invalid"
+  | "max_open_invalid"
+  | "show_on_link_invalid"
+  | "name_display_invalid";
 
 /** Status + code of a failed sponsor-link call, or null for a non-API error. */
 export function linkError(
