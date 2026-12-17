@@ -111,8 +111,9 @@ export function WebRequestsScreen() {
   const decide = async (r: WebRequest, verdict: "accept" | "decline") => {
     if (busy[r.request_id]) return;
     setBusy((b) => ({ ...b, [r.request_id]: verdict }));
-    const snapshot = qc.getQueryData<WebRequestsData>(key);
-    const me = qc.getQueryData<MySponsorLinkResponse>(sponsorLinkKeys.me(userId));
+    // Nothing changes on screen until the server answers, so a failure has
+    // nothing to roll back. (Restoring a snapshot here used to bring back a
+    // row another, successful decision had just removed.)
     try {
       if (verdict === "accept") await acceptWebRequest(r.request_id);
       else await declineWebRequest(r.request_id);
@@ -130,8 +131,6 @@ export function WebRequestsScreen() {
       if (err?.code === "role_closed") {
         // The request is still pending; only the role is closed. Keep the
         // row (and the count) so the sponsor can decline it instead.
-        if (snapshot) qc.setQueryData(key, snapshot);
-        if (me) qc.setQueryData(sponsorLinkKeys.me(userId), me);
         showToast(err.message || "That role is closed. Decline instead, or reopen the role.", "info");
       } else if (err && (err.status === 404 || err.status === 409)) {
         // Already handled (withdrawn, expired, or decided on another
@@ -139,8 +138,6 @@ export function WebRequestsScreen() {
         remove(r.request_id);
         showToast(`${firstNameOf(r.name)}'s request is no longer open.`, "info");
       } else {
-        if (snapshot) qc.setQueryData(key, snapshot);
-        if (me) qc.setQueryData(sponsorLinkKeys.me(userId), me);
         showToast(linkErrorMessage(e, "Couldn't send that. Try again."), "error");
       }
     } finally {

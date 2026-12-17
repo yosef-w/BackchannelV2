@@ -131,6 +131,43 @@ describe("WebRequestsScreen", () => {
     alert.mockRestore();
   });
 
+  it("a failed decision never brings back a row another decision removed", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
+      buttons?.find((b) => b.text === "Accept" || b.text === "Decline")?.onPress?.();
+    });
+    let failDecline: (e: unknown) => void = () => {};
+    mockDecline.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (failDecline = reject)),
+    );
+    mockAccept.mockResolvedValueOnce({ status: "accepted" });
+    const { findByLabelText, getByLabelText, queryByText, getByText, client } = renderWithQuery(
+      <WebRequestsScreen />,
+    );
+    client.setQueryData(["sponsor-link", "me", "u1"], {
+      eligible: true,
+      reason: null,
+      link: { ...LINK, web_requests_waiting: 2 },
+    });
+    // Decline Jo (still in flight), then accept Maya (succeeds).
+    await act(async () => {
+      fireEvent.press(await findByLabelText("Decline Jo's request"));
+    });
+    await act(async () => {
+      fireEvent.press(getByLabelText("Accept Maya's request"));
+    });
+    await waitFor(() => expect(queryByText("Maya Chen")).toBeNull());
+    // Jo's decline fails with a 5xx.
+    await act(async () => {
+      failDecline(new ApiError("Down", 503));
+    });
+    expect(useToastStore.getState().variant).toBe("error");
+    expect(queryByText("Maya Chen")).toBeNull();
+    expect(getByText("Jo")).toBeTruthy();
+    const me = client.getQueryData<{ link: typeof LINK }>(["sponsor-link", "me", "u1"]);
+    expect(me?.link.web_requests_waiting).toBe(1);
+    alert.mockRestore();
+  });
+
   it("a request already handled elsewhere (409) just leaves the list", async () => {
     const alert = tapInAlert("Decline");
     mockDecline.mockRejectedValueOnce(new ApiError("Gone", 409));
