@@ -1013,7 +1013,7 @@ export function trackApiError(args: {
 /** The account's active side changed (the switcher, or a notification tap). */
 export function trackSideSwitched(props: {
   to: AnalyticsUserType;
-  source: "switcher" | "account" | "notification" | "added";
+  source: "switcher" | "account" | "notification" | "added" | "link";
 }): void {
   safeTrack("Side Switched", { to: props.to, source: props.source });
 }
@@ -1031,4 +1031,41 @@ export function trackSideAdded(side: AnalyticsUserType, preview = false): void {
 /** Adding a second side failed. */
 export function trackAddSideFailed(side: AnalyticsUserType, reason: string): void {
   safeTrack("Add Side Failed", { side, reason });
+}
+
+// ─── Sponsor links: applicant side ─────────────────────────────────────────
+// Contract names: link_opened / link_request_sent / link_request_failed —
+// Title Case here like every other event in this file. `ref` is the link's
+// `?s=` tag (share / qr / copy), passed through untouched.
+
+/** Someone opened a sponsor's link in the app. */
+export function trackLinkOpened(args: {
+  state: string;
+  ref?: string | null;
+  hasRole: boolean;
+  redirected?: boolean;
+}): void {
+  safeTrack("Link Opened", {
+    source: "app",
+    state: args.state,
+    ref: args.ref ?? null,
+    has_role: args.hasRole,
+    redirected: args.redirected ?? false,
+  });
+}
+
+export function trackLinkRequestSent(args: {
+  jobId: string;
+  hasNote: boolean;
+  ref?: string | null;
+}): void {
+  safeTrack("Link Request Sent", {
+    job_id: args.jobId,
+    has_note: args.hasNote,
+    ref: args.ref ?? null,
+  });
+}
+
+export function trackLinkRequestFailed(args: { code: string; jobId?: string }): void {
+  safeTrack("Link Request Failed", { code: args.code, job_id: args.jobId });
 }
