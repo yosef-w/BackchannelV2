@@ -79,6 +79,7 @@ describe("linkErrorMessage", () => {
     expect(linkErrorMessage(new ApiError("x", 400, "intro_too_long"))).toMatch(/280/);
     expect(linkErrorMessage(new ApiError("x", 502))).toMatch(/our side/);
     expect(linkErrorMessage(new TypeError("Network request failed"))).toMatch(/offline/);
+    expect(linkErrorMessage(new Error("Session expired. Please log in again."))).toBe("Session expired. Please log in again.");
     expect(linkErrorMessage(new ApiError("Server said no", 400))).toBe("Server said no");
   });
 });

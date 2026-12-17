@@ -15,6 +15,7 @@ import {
   getMySponsorLink,
   isNotFound,
   linkError,
+  sessionErrorMessage,
   setRoleOnLink,
   updateSponsorLink,
   type MySponsorLinkResponse,
@@ -115,6 +116,9 @@ export function linkMode(link: SponsorLink): "active" | "paused" | "off" | "full
 export function linkErrorMessage(e: unknown, fallback = "Couldn't save that. Try again."): string {
   const err = linkError(e);
   if (!err) {
+    // The session couldn't be refreshed: say that, not "offline".
+    const session = sessionErrorMessage(e);
+    if (session) return session;
     // fetch() rejects with a TypeError when there's no connection; our
     // client turns timeouts into AbortErrors.
     return "You're offline, or the connection dropped. Try again in a moment.";

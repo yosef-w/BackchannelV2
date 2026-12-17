@@ -155,6 +155,14 @@ describe("loadFailure", () => {
     expect(loadFailure(new TypeError("Network request failed"))).toBe("offline");
     expect(loadFailure(new ApiError("boom", 502))).toBe("server");
   });
+  it("a session that couldn't be refreshed says so, not offline", () => {
+    expect(loadFailure(new Error("Session expired. Please log in again."))).toBe("session");
+    expect(loadFailure(new Error("We couldn't refresh your session right now. Please try again in a moment."))).toBe("session");
+    const s = screenState({ loading: false, error: new Error("Session expired. Please log in again."), data: undefined, roleSlug: null });
+    expect(s).toEqual({ kind: "error", failure: "session", message: "Session expired. Please log in again." });
+    // An ApiError with similar words is still the server's answer.
+    expect(loadFailure(new ApiError("Session expired", 500))).toBe("server");
+  });
 });
 
 // ── What to show ──────────────────────────────────────────────────────────
@@ -256,6 +264,12 @@ describe("roleAskState", () => {
 
 describe("requestFailure", () => {
   const f = (e: unknown) => requestFailure(e, "Yosef", "Lumen");
+
+  it("a session refresh failure shows lib/api's message, kept for a retry", () => {
+    const r = f(new Error("We couldn't refresh your session right now. Please try again in a moment."));
+    expect(r).toEqual({ code: "session", message: "We couldn't refresh your session right now. Please try again in a moment.", effect: { type: "retry" } });
+    expect(f(new TypeError("Network request failed")).code).toBe("network");
+  });
 
   it("already_requested marks the role asked", () => {
     const r = f(new ApiError("x", 409, "already_requested"));

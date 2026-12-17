@@ -39,8 +39,12 @@ export function usePublicLink(handle: string, side: string | null, enabled = tru
     // A link is cheap to re-read and its state (paused, full) changes:
     // refresh when the sheet comes back, never show a stale "can ask".
     staleTime: 15_000,
-    // Retry a network blip once; a 404 is an answer, not a failure.
-    retry: (count, error) => count < 1 && loadFailure(error) !== "not_found",
+    // Retry a network blip once; a 404 is an answer, not a failure, and a
+    // session that couldn't be refreshed won't be fixed by asking again.
+    retry: (count, error) => {
+      const f = loadFailure(error);
+      return count < 1 && f !== "not_found" && f !== "session";
+    },
   });
 
   const [sending, setSending] = useState(false);

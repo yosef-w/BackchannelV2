@@ -55,6 +55,18 @@ export function linkError(
   };
 }
 
+/**
+ * lib/api.ts's own message when a call failed because the session couldn't
+ * be refreshed (a plain Error, not an ApiError: there's no response to
+ * carry). Shown as is — "you look offline" would send them hunting for a
+ * connection problem when what they need is to sign in again or wait.
+ */
+export function sessionErrorMessage(e: unknown): string | null {
+  if (!(e instanceof Error) || isApiError(e)) return null;
+  const m = e.message || "";
+  return m.startsWith("Session expired") || m.startsWith("We couldn't refresh") ? m : null;
+}
+
 /** True when the call failed because the feature (or the link) isn't there. */
 export function isNotFound(e: unknown): boolean {
   return isApiError(e) && e.status === 404;

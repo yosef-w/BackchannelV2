@@ -240,7 +240,9 @@ export function SponsorLinkSheet({
         <AlertCircle size={28} color={Colors.muted} />
         <Headline lead="Couldn't load" trail="this link." center />
         <Body center>
-          {screen.failure === "offline"
+          {screen.failure === "session" && screen.message
+            ? screen.message
+            : screen.failure === "offline"
             ? "You look offline. Check your connection and try again."
             : "Something went wrong on our side. Try again in a moment."}
         </Body>

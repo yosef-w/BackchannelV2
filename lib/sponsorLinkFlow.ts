@@ -19,6 +19,7 @@ import {
   getPublicLink,
   isLinkRedirect,
   linkError,
+  sessionErrorMessage,
   type PublicLinkRole,
   type PublicSponsorLink,
 } from "@/lib/sponsorLinks";
@@ -111,19 +112,24 @@ export async function loadLink(
 
 // ── What to show ────────────────────────────────────────────────────────
 
-export type LoadFailure = "not_found" | "offline" | "server";
+export type LoadFailure = "not_found" | "offline" | "session" | "server";
 
 export function loadFailure(e: unknown): LoadFailure {
   if (e instanceof LinkGoneError) return "not_found";
   const err = linkError(e);
-  if (!err) return "offline"; // fetch threw before any response
+  if (!err) return sessionErrorMessage(e) ? "session" : "offline"; // no response
   if (err.status === 404 || err.status === 410) return "not_found";
   return "server";
 }
 
 export type LinkScreen =
   | { kind: "loading" }
-  | { kind: "error"; failure: Exclude<LoadFailure, "not_found"> }
+  | {
+      kind: "error";
+      failure: Exclude<LoadFailure, "not_found">;
+      /** The words to show for a "session" failure (lib/api.ts's own). */
+      message?: string;
+    }
   | { kind: "not_found" }
   | { kind: "self"; link: PublicSponsorLink }
   | {
@@ -184,7 +190,11 @@ export function screenState(args: {
   }
   if (error) {
     const failure = loadFailure(error);
-    return failure === "not_found" ? { kind: "not_found" } : { kind: "error", failure };
+    if (failure === "not_found") return { kind: "not_found" };
+    if (failure === "session") {
+      return { kind: "error", failure, message: sessionErrorMessage(error) ?? undefined };
+    }
+    return { kind: "error", failure };
   }
   void loading;
   return { kind: "loading" };
@@ -246,6 +256,10 @@ export function requestFailure(
   company: string | null,
 ): RequestFailure {
   const err = linkError(e);
+  const session = err ? null : sessionErrorMessage(e);
+  if (session) {
+    return { code: "session", message: session, effect: { type: "retry" } };
+  }
   if (!err) {
     return {
       code: "network",
