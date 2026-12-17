@@ -73,6 +73,22 @@ describe("SponsorLinkCard", () => {
     expect(trackLinkCardViewed).not.toHaveBeenCalled();
   });
 
+  it("feature off: asked once, not again on every remount", async () => {
+    mockGet.mockRejectedValue(new ApiError("Not found", 404));
+    const { toJSON, rerender, client } = renderWithQuery(<SponsorLinkCard />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    // Leave the Account tab and come back: the card unmounts and remounts.
+    rerender(<></>);
+    rerender(<SponsorLinkCard />);
+    await act(async () => {});
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(toJSON()).toBeNull();
+    const state = client.getQueryState(["sponsor-link", "me", "u1"]);
+    expect(state?.status).toBe("success");
+    expect(state?.data).toMatchObject({ unavailable: true, link: null });
+  });
+
   it("locked: sends them into the existing work-email verify sheet", async () => {
     mockGet.mockResolvedValue({ eligible: false, reason: "verify_work_email", link: null });
     const { findByText, getByText, queryByText } = renderWithQuery(<SponsorLinkCard />);

@@ -39,13 +39,43 @@ export function retryLinkQuery(failureCount: number, error: unknown): boolean {
   return failureCount < 2;
 }
 
+/** What GET /api/sponsor-link/ means when it 404s: the feature is off. */
+export const LINK_UNAVAILABLE: MySponsorLinkResponse = {
+  eligible: false,
+  reason: null,
+  link: null,
+  unavailable: true,
+};
+
+/** How long a "feature off" answer is trusted before asking again. */
+export const UNAVAILABLE_STALE_MS = 30 * 60_000;
+
+/**
+ * GET the sponsor's link, with a 404 (flag off) turned into a cached
+ * LINK_UNAVAILABLE answer instead of an error. An error is always stale,
+ * so it was re-asked on every mount and every return to the app — each
+ * one a failed request in the logs and a Mixpanel "API Error" — for every
+ * sponsor, for as long as the flag is off.
+ */
+export async function fetchMySponsorLink(): Promise<MySponsorLinkResponse> {
+  try {
+    return await getMySponsorLink();
+  } catch (e) {
+    if (isNotFound(e)) return LINK_UNAVAILABLE;
+    throw e;
+  }
+}
+
 export function useMySponsorLink(enabled = true) {
   const userId = useUserProfileStore((s) => s.userId);
   return useQuery({
     queryKey: sponsorLinkKeys.me(userId),
-    queryFn: getMySponsorLink,
+    queryFn: fetchMySponsorLink,
     enabled,
-    staleTime: 30_000,
+    staleTime: (q) => (q.state.data?.unavailable ? UNAVAILABLE_STALE_MS : 30_000),
+    // Kept while nothing shows it too (leaving the Account tab), so the
+    // answer isn't dropped and re-asked after the default 5 minutes.
+    gcTime: UNAVAILABLE_STALE_MS,
     retry: retryLinkQuery,
   });
 }
@@ -62,7 +92,7 @@ export function cardStateFrom(q: {
   error?: unknown;
 }): LinkCardState {
   const d = q.data;
-  if (!d) return { kind: "hidden" }; // loading, feature off, or no cache + error
+  if (!d || d.unavailable) return { kind: "hidden" }; // loading, feature off, or no cache + error
   if (d.link) return { kind: "ready", link: d.link };
   if (!d.eligible) {
     // Only a missing work-email verification is something they can fix here.

@@ -166,8 +166,14 @@ describe("LinkSettingsScreen", () => {
   });
 
   it("explains when there's no link to set up", async () => {
-    mockGet.mockRejectedValue(new ApiError("Not found", 404));
+    mockGet.mockResolvedValue({ eligible: true, reason: null, suggested_handle: "yosef", link: null });
     const { findByText } = renderWithQuery(<LinkSettingsScreen />);
     expect(await findByText(/Turn on your referral link from your Account tab/)).toBeTruthy();
+  });
+
+  it("says it isn't available when the feature is off (404)", async () => {
+    mockGet.mockRejectedValue(new ApiError("Not found", 404));
+    const { findByText } = renderWithQuery(<LinkSettingsScreen />);
+    expect(await findByText(/isn't available right now/)).toBeTruthy();
   });
 });

@@ -96,6 +96,9 @@ export interface MySponsorLinkResponse {
   reason: "verify_work_email" | "no_sponsor_side" | null;
   suggested_handle?: string | null;
   link: SponsorLink | null;
+  /** App-side only: the endpoint 404'd (the server flag is off). Never
+   * sent by the server; see useMySponsorLink. */
+  unavailable?: true;
 }
 
 export type SponsorLinkPatch = Partial<

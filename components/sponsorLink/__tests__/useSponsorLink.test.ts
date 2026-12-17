@@ -22,6 +22,9 @@ describe("cardStateFrom", () => {
   it("renders nothing while loading, when the feature is off, or on an uncached error", () => {
     expect(cardStateFrom({})).toEqual({ kind: "hidden" });
     expect(cardStateFrom({ error: new ApiError("Not found", 404) })).toEqual({ kind: "hidden" });
+    expect(
+      cardStateFrom({ data: { eligible: false, reason: null, link: null, unavailable: true } }),
+    ).toEqual({ kind: "hidden" });
     expect(cardStateFrom({ error: new ApiError("Boom", 500) })).toEqual({ kind: "hidden" });
   });
 

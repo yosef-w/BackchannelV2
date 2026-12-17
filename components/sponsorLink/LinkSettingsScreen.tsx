@@ -71,7 +71,20 @@ export function LinkSettingsScreen() {
         <ActivityIndicator color={Colors.ink} accessibilityLabel="Loading your link" />
       </View>
     );
-  } else if (query.error && !isNotFound(query.error)) {
+  } else if (query.data?.unavailable || isNotFound(query.error)) {
+    // The feature is off on the server (GET 404'd).
+    body = (
+      <View style={styles.centerFill}>
+        <Text style={[linkText.headline, styles.centerText]}>
+          Not available <Text style={linkText.em}>right now.</Text>
+        </Text>
+        <Text style={[linkText.body, styles.centerText, styles.gap8]}>
+          Your referral link isn&apos;t available right now. Check back soon.
+        </Text>
+        <OutlineButton label="Back to Account" onPress={() => router.back()} style={styles.gap16} />
+      </View>
+    );
+  } else if (query.error) {
     body = (
       <View style={styles.centerFill}>
         <Text style={[linkText.headline, styles.centerText]}>
@@ -89,7 +102,7 @@ export function LinkSettingsScreen() {
       </View>
     );
   } else {
-    // Feature off, or no link yet (it's made from the Account card).
+    // No link yet (it's made from the Account card).
     body = (
       <View style={styles.centerFill}>
         <Text style={[linkText.headline, styles.centerText]}>
