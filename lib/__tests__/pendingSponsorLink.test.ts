@@ -58,6 +58,16 @@ describe("parseRoleSlug / roleSlugPrefix", () => {
     expect(parseRoleSlug("1A2B3C4D")).toBe("1a2b3c4d");
     expect(roleSlugPrefix("senior-product-designer-1a2b3c4d")).toBe("1a2b3c4d");
   });
+  it("keys off the 8-hex suffix: underscores and odd titles still find the role", () => {
+    expect(parseRoleSlug("c_engineer-1a2b3c4d")).toBe("c_engineer-1a2b3c4d");
+    expect(roleSlugPrefix("c_engineer-1a2b3c4d")).toBe("1a2b3c4d");
+    expect(parseRoleSlug("role-1a2b3c4d")).toBe("role-1a2b3c4d");
+    expect(parseRoleSlug("a--b-1a2b3c4d")).toBe("a--b-1a2b3c4d");
+    // The hex must be its own word, as the server parses it.
+    expect(parseRoleSlug("designer1a2b3c4d")).toBeNull();
+    expect(roleSlugPrefix("designer1a2b3c4d")).toBeNull();
+    expect(parseRoleSlug("designer-1a2b3c4g")).toBeNull();
+  });
   it("ignores the web flow's other files and pages", () => {
     expect(parseRoleSlug("card.jpg")).toBeNull();
     expect(parseRoleSlug("qr.svg")).toBeNull();

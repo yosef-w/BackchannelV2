@@ -42,8 +42,14 @@ export interface PendingSponsorLink {
 }
 
 const HANDLE_RE = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9]))*$/;
-/** Title words, then the first 8 hex chars of the job id. */
-const ROLE_SLUG_RE = /^(?:[a-z0-9]+-)*[0-9a-f]{8}$/;
+/**
+ * Title words, then the first 8 hex chars of the job id. Only the suffix
+ * matters (it's how the server finds the role, like parse_role_slug); the
+ * title part may hold anything a slug can — underscores included, which
+ * older server slugs (Django slugify) kept.
+ */
+const ROLE_SLUG_RE = /^(?:[a-z0-9_-]*-)?[0-9a-f]{8}$/;
+const ROLE_PREFIX_RE = /(?:^|-)([0-9a-f]{8})$/;
 const REF_RE = /^[a-z0-9_-]{1,24}$/;
 
 const first = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v);
@@ -100,7 +106,7 @@ export function parseLinkParams(
 /** The 8-hex job-id prefix at the end of a role slug. */
 export function roleSlugPrefix(slug: string | null | undefined): string | null {
   if (!slug) return null;
-  const m = /([0-9a-f]{8})$/.exec(slug);
+  const m = ROLE_PREFIX_RE.exec(slug.toLowerCase());
   return m ? m[1] : null;
 }
 
