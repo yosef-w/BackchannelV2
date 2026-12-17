@@ -113,6 +113,11 @@ export interface ApplicantFacts {
   likedRole: boolean;
   /** When they liked the role (ISO), if the pack ships it; drives "2D AGO". */
   likedAt: string | null;
+  /** Sponsor Links: they asked through the sponsor's own link
+   * (LIKE_SOURCE === "link"). Optional so older fixtures stay valid. */
+  viaLink?: boolean;
+  /** The note they sent with a link request, or null. */
+  linkNote?: string | null;
   /** Total years in the field (resume-derived, else YEARS_EXPERIENCE). */
   years: number | null;
   /** Raw work preferences ("Remote", "Hybrid", "Full-time", ...). */

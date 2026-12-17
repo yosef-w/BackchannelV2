@@ -29,8 +29,9 @@ export function GlassTag({
   surface = "ink",
 }: {
   text: string;
-  /** go: a strong fit. amber: a partial one. */
-  tone?: "go" | "amber";
+  /** go: a strong fit. amber: a partial one. neutral: a fact, not a
+   * verdict ("Via your link"). */
+  tone?: "go" | "amber" | "neutral";
   /** ink: frosted over a photo. paper: a white pill on a light card. */
   surface?: Surface;
 }) {
@@ -46,7 +47,17 @@ export function GlassTag({
       <View
         style={[
           styles.dot,
-          tone === "go" ? (light ? styles.dotGoLight : styles.dotGo) : light ? styles.dotAmberLight : styles.dotAmber,
+          tone === "go"
+            ? light
+              ? styles.dotGoLight
+              : styles.dotGo
+            : tone === "neutral"
+              ? light
+                ? styles.dotNeutralLight
+                : styles.dotNeutral
+              : light
+                ? styles.dotAmberLight
+                : styles.dotAmber,
         ]}
       />
       <Text style={[styles.tagText, light && styles.textInk]} maxFontSizeMultiplier={FontScale.control}>
@@ -110,6 +121,7 @@ export function ConnectionStrip({
   onPress,
   accessibilityLabel,
   mark = null,
+  quote = null,
 }: {
   lead: React.ReactNode;
   eyebrow: string;
@@ -119,6 +131,9 @@ export function ConnectionStrip({
    * match and the fit count are said in one place). */
   mark?: { text: string; tone: "go" | "amber" } | null;
   detail?: string | null;
+  /** Their own words, quoted under the detail (a link request's note).
+   * Clipped to three lines here; the full note is in the record. */
+  quote?: string | null;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
@@ -147,13 +162,18 @@ export function ConnectionStrip({
           <Text style={styles.stripTitle}>{title}</Text>
         )}
         {detail ? <Text style={styles.stripDetail}>{detail}</Text> : null}
+        {quote ? (
+          <Text style={styles.stripQuote} numberOfLines={3}>
+            {`\u201C${quote}\u201D`}
+          </Text>
+        ) : null}
       </View>
       {onPress ? <ChevronRight size={18} color={Colors.muted} strokeWidth={2.2} /> : null}
     </>
   );
   if (!onPress) {
     return (
-      <View style={styles.strip} accessible accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail].filter(Boolean).join(". ")}>
+      <View style={styles.strip} accessible accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail, quote].filter(Boolean).join(". ")}>
         {body}
       </View>
     );
@@ -164,7 +184,7 @@ export function ConnectionStrip({
       onPress={onPress}
       style={styles.strip}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail].filter(Boolean).join(". ")}
+      accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail, quote].filter(Boolean).join(". ")}
     >
       {body}
     </PressableScale>
@@ -189,6 +209,8 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4 },
   dotGo: { backgroundColor: Colors.goOnInk },
   dotAmber: { backgroundColor: Colors.amberOnInk },
+  dotNeutral: { backgroundColor: Colors.paper },
+  dotNeutralLight: { backgroundColor: Colors.ink },
   tagText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.paper },
   // On the light card: a white pill on a hairline, ink text, AA-safe dots.
   tagLight: { backgroundColor: "rgba(255,255,255,0.86)", borderColor: Glass.hairline },
@@ -255,6 +277,16 @@ const styles = StyleSheet.create({
   stripDot: { width: 7, height: 7, borderRadius: 4, marginTop: 9 },
   stripTitleMarked: { flex: 1, marginTop: 0 },
   stripTitleSep: { color: Colors.muted },
+  stripQuote: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    lineHeight: 19,
+    color: Colors.body,
+    marginTop: 8,
+    paddingLeft: 10,
+    borderLeftWidth: 2,
+    borderLeftColor: Colors.borderStrong,
+  },
   stripDetail: {
     fontFamily: Fonts.sans,
     fontSize: 13,

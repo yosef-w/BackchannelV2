@@ -660,6 +660,8 @@ export function buildApplicantFacts(
     bioSummary: summarizeBio(bio),
     likedRole: card?.HAS_LIKED_JOB === true,
     likedAt,
+    viaLink: card?.LIKE_SOURCE === "link",
+    linkNote: card?.LIKE_SOURCE === "link" ? cleanString(card?.LIKE_NOTE) : null,
     years,
     workPreferences,
     workStyle: preferenceSubset(workPreferences, ARRANGEMENT_ORDER),
@@ -1043,7 +1045,7 @@ export interface SponsorStandingCopy {
 
 export function sponsorStanding(
   fit: Pick<FitSummary, "matched" | "total" | "strength" | "rows">,
-  facts: Pick<ApplicantFacts, "likedRole" | "likedAt">,
+  facts: Pick<ApplicantFacts, "likedRole" | "likedAt" | "viaLink">,
   now: Date = new Date(),
 ): SponsorStandingCopy {
   const counted = fit.total > 0;
@@ -1054,15 +1056,17 @@ export function sponsorStanding(
     ? `Fits ${count}${stretch ? ` · ${stretch.label.toLowerCase()} is a step up` : ""}`
     : null;
   let askedLine = "Hasn't asked yet. Connect invites them.";
-  if (facts.likedRole) {
+  if (facts.likedRole || facts.viaLink) {
     const ago = relativeAgo(facts.likedAt, now);
+    // A link request says where it came from: their own link.
+    const asked = facts.viaLink ? "Asked through your link" : "Asked for your referral";
     askedLine = !ago
-      ? "Asked for your referral"
+      ? asked
       : ago === "Today"
-        ? "Asked for your referral today"
+        ? `${asked} today`
         : /ago$/.test(ago)
-          ? `Asked for your referral ${ago}`
-          : `Asked for your referral on ${ago}`;
+          ? `${asked} ${ago}`
+          : `${asked} on ${ago}`;
   }
   return { tag, tagTone: fit.strength === "strong" ? "go" : "amber", fitLine, askedLine };
 }
