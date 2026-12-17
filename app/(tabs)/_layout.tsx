@@ -106,6 +106,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { useCheckInReferrals } from "@/components/shell/useCheckInReferrals";
 import { usePushSetup } from "@/components/shell/usePushSetup";
 import { SponsorPublicProfileView } from "@/components/SponsorPublicProfileView";
+import { SponsorLinkHost } from "@/components/sponsorLinks/SponsorLinkHost";
 
 // ── Foreground push display ──────────────────────────────────────────────
 // When a push arrives while the app is open, iOS hands the notification to
@@ -773,6 +774,9 @@ export default function TabsLayout() {
             queryClient.invalidateQueries({ queryKey: ["matchesScreen"] })
           }
         />
+
+        {/* ── Sponsor links: a link opened from outside (/r/…) ─────────── */}
+        <SponsorLinkHost />
       </View>
     </ShellContext.Provider>
   );
