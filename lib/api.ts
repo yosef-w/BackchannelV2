@@ -8,6 +8,28 @@ import { API_BASE_URL } from "@/constants/config";
 export { API_BASE_URL };
 
 /**
+ * Error thrown for a non-2xx response. Still an Error with the server's
+ * message (so every existing `catch (e) { e.message }` keeps working), plus
+ * the HTTP status and the optional machine-readable `code` some endpoints
+ * return (e.g. sponsor links: "already_requested", "full", "handle_taken").
+ */
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Narrow an unknown caught value to an ApiError. */
+export function isApiError(e: unknown): e is ApiError {
+  return e instanceof ApiError;
+}
+
+/**
  * WebSocket origin derived from API_BASE_URL (https→wss, http→ws) so the
  * chat/inbox sockets in MessagesView follow the same env-configured host as
  * every REST call instead of a second hardcoded copy of the production URL.
@@ -281,7 +303,12 @@ class ApiClient {
       const rawText = await response.text().catch(() => "");
       // Parsed error body — shape varies by endpoint, so type just the
       // three message fields we actually read.
-      let errorData: { error?: string; detail?: string; message?: string } = {};
+      let errorData: {
+        error?: string;
+        detail?: string;
+        message?: string;
+        code?: string;
+      } = {};
       try {
         errorData = JSON.parse(rawText);
       } catch {}
@@ -300,7 +327,7 @@ class ApiClient {
         response.status,
         errorMessage,
       );
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, response.status, errorData?.code);
     }
 
     return response.json();
@@ -352,7 +379,12 @@ class ApiClient {
       const rawText = await retryResponse.text().catch(() => "");
       // Parsed error body — shape varies by endpoint, so type just the
       // three message fields we actually read.
-      let errorData: { error?: string; detail?: string; message?: string } = {};
+      let errorData: {
+        error?: string;
+        detail?: string;
+        message?: string;
+        code?: string;
+      } = {};
       try {
         errorData = JSON.parse(rawText);
       } catch {}
@@ -373,7 +405,7 @@ class ApiClient {
         retryResponse.status,
         errorMessage,
       );
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, retryResponse.status, errorData?.code);
     }
     return retryResponse.json();
   }
