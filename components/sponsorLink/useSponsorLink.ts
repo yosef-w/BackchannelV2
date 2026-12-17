@@ -121,9 +121,38 @@ function writeLink(
 }
 
 /**
+ * Settings writes go out one at a time, in the order they were made, so a
+ * slow answer can never land after (and undo) a later change. Shared by
+ * every editor on screen (the handle field and the rest of settings).
+ */
+let writeChain: Promise<unknown> = Promise.resolve();
+export function enqueueLinkWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = writeChain.then(task, task);
+  writeChain = run.catch(() => undefined);
+  return run;
+}
+
+/** Fields the server derives from a patch and that we take back with it. */
+function derivedFrom(server: SponsorLink, fields: SponsorLinkPatch, cached: SponsorLink): Partial<SponsorLink> {
+  const out: Partial<SponsorLink> = {};
+  if ("handle" in fields) {
+    out.url = server.url;
+    // Role URLs move with the handle; whether each role shows is ours.
+    const urls = new Map(server.roles.map((r) => [r.job_id, r.url]));
+    out.roles = cached.roles.map((r) => (urls.has(r.job_id) ? { ...r, url: urls.get(r.job_id) as string } : r));
+  }
+  if ("name_display" in fields) out.public_name = server.public_name;
+  return out;
+}
+
+/**
  * Optimistic edits to the cached link. Each call applies the change at
- * once, sends it, adopts the server's link on success, and on failure puts
- * the previous value back and says why in a toast. Resolves true/false.
+ * once, queues the write behind any earlier one, and on success merges
+ * back only what it changed (plus what the server derives from it, e.g.
+ * the url after a handle change) — so one save's answer never overwrites a
+ * different field changed meanwhile. On failure it puts the previous value
+ * back, unless a later change has already replaced it, and says why in a
+ * toast. Resolves true/false.
  */
 export function useLinkEditor() {
   const qc = useQueryClient();
@@ -136,45 +165,72 @@ export function useLinkEditor() {
       fields: SponsorLinkPatch,
       opts: { field?: string; quiet?: boolean; optimistic?: boolean } = {},
     ): Promise<boolean> => {
+      // A refetch in flight would land on top of the optimistic value.
+      await qc.cancelQueries({ queryKey: key });
       const before = readLink(qc, key)?.link ?? null;
-      if (opts.optimistic !== false) {
-        writeLink(qc, key, (l) => ({ ...l, ...fields }));
-      }
-      try {
-        const next = await updateSponsorLink(fields);
-        // The PATCH answers with the full link — keep what the server says.
-        if (next && typeof next === "object" && "handle" in next) {
-          writeLink(qc, key, () => next);
+      const optimistic = opts.optimistic !== false;
+      if (optimistic) writeLink(qc, key, (l) => ({ ...l, ...fields }));
+      return enqueueLinkWrite(async () => {
+        try {
+          const next = await updateSponsorLink(fields);
+          if (next && typeof next === "object" && "handle" in next) {
+            writeLink(qc, key, (l) => ({
+              ...l,
+              ...pick(next, fields),
+              ...derivedFrom(next, fields, l),
+            }));
+          } else if (!optimistic) {
+            writeLink(qc, key, (l) => ({ ...l, ...fields }));
+          }
+          trackLinkSettingsChanged({ field: opts.field ?? Object.keys(fields).join(",") });
+          return true;
+        } catch (e) {
+          if (before && optimistic) {
+            writeLink(qc, key, (l) => {
+              // Roll back only the fields still showing this change.
+              const back: Record<string, unknown> = {};
+              const cur = l as unknown as Record<string, unknown>;
+              const mine = fields as Record<string, unknown>;
+              const prev = before as unknown as Record<string, unknown>;
+              for (const k of Object.keys(fields)) if (cur[k] === mine[k]) back[k] = prev[k];
+              return { ...l, ...back };
+            });
+          }
+          if (!opts.quiet) showToast(linkErrorMessage(e), "error");
+          if (isNotFound(e)) qc.invalidateQueries({ queryKey: sponsorLinkKeys.all });
+          return false;
         }
-        trackLinkSettingsChanged({ field: opts.field ?? Object.keys(fields).join(",") });
-        return true;
-      } catch (e) {
-        if (before) writeLink(qc, key, (l) => ({ ...l, ...pick(before, fields) }));
-        if (!opts.quiet) showToast(linkErrorMessage(e), "error");
-        if (isNotFound(e)) qc.invalidateQueries({ queryKey: sponsorLinkKeys.all });
-        return false;
-      }
+      });
     },
     [qc, key, showToast],
   );
 
   const setRole = useCallback(
     async (jobId: string, show: boolean): Promise<boolean> => {
-      const flip = (v: boolean) =>
+      const set = (v: boolean, onlyIf?: boolean) =>
         writeLink(qc, key, (l) => ({
           ...l,
-          roles: l.roles.map((r) => (r.job_id === jobId ? { ...r, show_on_link: v } : r)),
+          roles: l.roles.map((r) =>
+            r.job_id === jobId && (onlyIf === undefined || r.show_on_link === onlyIf)
+              ? { ...r, show_on_link: v }
+              : r,
+          ),
         }));
-      flip(show);
-      try {
-        await setRoleOnLink(jobId, show);
-        trackLinkSettingsChanged({ field: "role" });
-        return true;
-      } catch (e) {
-        flip(!show);
-        showToast(linkErrorMessage(e), "error");
-        return false;
-      }
+      await qc.cancelQueries({ queryKey: key });
+      set(show);
+      return enqueueLinkWrite(async () => {
+        try {
+          const res = await setRoleOnLink(jobId, show);
+          // Adopt the server's answer for this role only.
+          if (res && typeof res.show_on_link === "boolean") set(res.show_on_link, show);
+          trackLinkSettingsChanged({ field: "role" });
+          return true;
+        } catch (e) {
+          set(!show, show);
+          showToast(linkErrorMessage(e), "error");
+          return false;
+        }
+      });
     },
     [qc, key, showToast],
   );
@@ -196,7 +252,7 @@ export function useLinkEditor() {
   return { patch, setRole, adopt, queryKey: key };
 }
 
-/** The previous values of just the patched fields, for rollback. */
+/** The values of just the patched fields, from a link. */
 function pick(link: SponsorLink, fields: SponsorLinkPatch): SponsorLinkPatch {
   const out: Record<string, unknown> = {};
   for (const k of Object.keys(fields)) out[k] = (link as unknown as Record<string, unknown>)[k];
