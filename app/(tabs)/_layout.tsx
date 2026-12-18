@@ -459,6 +459,8 @@ export default function TabsLayout() {
         // sponsor_request in "Your Move". These used to fall through to
         // the generic notifications-list fallback.
         type === "job_like" ||
+        // Someone asked through the sponsor's link: a job like with a note.
+        type === "link_request" ||
         type === "profile_like" ||
         type === "sponsor_request"
       ) {
@@ -552,6 +554,7 @@ export default function TabsLayout() {
           type === "match" ||
           type === "referral" ||
           type === "job_like" ||
+          type === "link_request" ||
           type === "waitlist" ||
           type === "profile_like"
         ) {

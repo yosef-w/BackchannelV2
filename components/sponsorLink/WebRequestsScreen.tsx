@@ -6,7 +6,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -58,6 +58,11 @@ type WebRequestsData = {
 };
 
 /** Pending requests: the card's "N waiting" (the server's count, else the rows). */
+export function acceptedCount(data: WebRequestsData): number {
+  if (typeof data.accepted_count === "number") return data.accepted_count;
+  return data.requests.filter((r) => webRequestStatus(r) === "accepted").length;
+}
+
 export function pendingCount(data: WebRequestsData): number {
   if (typeof data.pending_count === "number") return data.pending_count;
   return data.requests.filter((r) => webRequestStatus(r) === "pending").length;
@@ -110,19 +115,32 @@ export function WebRequestsScreen() {
     staleTime: 15_000,
   });
   const [busy, setBusy] = useState<Record<string, "accept" | "decline">>({});
+  // Synchronous in-flight guard: `busy` is state, so two Alert callbacks
+  // created before the first re-render would both see it empty.
+  const inFlight = useRef(new Set<string>());
 
   // Keep the Account card's "N waiting" in step with what this list says.
   // Pending only: accepted requests are listed too, but nothing waits on
   // the sponsor for those (total_count would inflate the badge).
   const waiting = query.data ? pendingCount(query.data) : undefined;
+  const acceptedN = query.data ? acceptedCount(query.data) : undefined;
   useEffect(() => {
-    if (waiting === undefined) return;
+    if (waiting === undefined || acceptedN === undefined) return;
     qc.setQueryData<MySponsorLinkResponse>(sponsorLinkKeys.me(userId), (prev) =>
-      prev?.link && prev.link.web_requests_waiting !== waiting
-        ? { ...prev, link: { ...prev.link, web_requests_waiting: waiting } }
+      prev?.link &&
+      (prev.link.web_requests_waiting !== waiting ||
+        (prev.link.web_requests_accepted ?? 0) !== acceptedN)
+        ? {
+            ...prev,
+            link: {
+              ...prev.link,
+              web_requests_waiting: waiting,
+              web_requests_accepted: acceptedN,
+            },
+          }
         : prev,
     );
-  }, [waiting, qc, userId]);
+  }, [waiting, acceptedN, qc, userId]);
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = useCallback(async () => {
@@ -169,6 +187,9 @@ export function WebRequestsScreen() {
             link: {
               ...prev.link,
               web_requests_waiting: Math.max(0, (prev.link.web_requests_waiting || 0) - 1),
+              ...(to === "accepted"
+                ? { web_requests_accepted: (prev.link.web_requests_accepted ?? 0) + 1 }
+                : {}),
             },
           }
         : prev,
@@ -176,14 +197,32 @@ export function WebRequestsScreen() {
   };
 
   const decide = async (r: WebRequest, verdict: "accept" | "decline") => {
-    if (busy[r.request_id]) return;
+    if (inFlight.current.has(r.request_id)) return;
+    inFlight.current.add(r.request_id);
     setBusy((b) => ({ ...b, [r.request_id]: verdict }));
     // Nothing changes on screen until the server answers, so a failure has
     // nothing to roll back. (Restoring a snapshot here used to bring back a
     // row another, successful decision had just removed.)
     try {
-      if (verdict === "accept") await acceptWebRequest(r.request_id);
-      else await declineWebRequest(r.request_id);
+      const res =
+        verdict === "accept"
+          ? await acceptWebRequest(r.request_id)
+          : await declineWebRequest(r.request_id);
+      if (verdict === "accept" && res?.status === "claimed") {
+        // Already on BackChannel: accepting connected them on the spot.
+        // The row is done (not "waiting to join"); the conversation is new.
+        leavePending(r.request_id, "gone");
+        qc.invalidateQueries({ queryKey: ["conversations"] });
+        // matchesScreenKeys.root (not imported: it pulls in AsyncStorage).
+        qc.invalidateQueries({ queryKey: ["matchesScreen"] });
+        trackWebRequestAccepted();
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        showToast(
+          `You're connected with ${firstNameOf(r.name)}. Say hello in Referrals.`,
+          "success",
+        );
+        return;
+      }
       leavePending(r.request_id, verdict === "accept" ? "accepted" : "gone");
       if (verdict === "accept") {
         trackWebRequestAccepted();
@@ -208,6 +247,7 @@ export function WebRequestsScreen() {
         showToast(linkErrorMessage(e, "Couldn't send that. Try again."), "error");
       }
     } finally {
+      inFlight.current.delete(r.request_id);
       setBusy((b) => {
         const next = { ...b };
         delete next[r.request_id];
@@ -217,6 +257,7 @@ export function WebRequestsScreen() {
   };
 
   const confirm = (r: WebRequest, verdict: "accept" | "decline") => {
+    if (inFlight.current.has(r.request_id)) return;
     const first = firstNameOf(r.name);
     if (verdict === "accept") {
       Alert.alert(

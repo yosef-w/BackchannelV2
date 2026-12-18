@@ -149,6 +149,29 @@ describe("SponsorLinkCard", () => {
     expect(mockPush).toHaveBeenCalledWith("/sponsor-link");
   });
 
+  it("nothing pending but accepted ones waiting: the requests screen stays reachable", async () => {
+    mockGet.mockResolvedValue({
+      eligible: true,
+      reason: null,
+      link: { ...LINK, web_requests_waiting: 0, web_requests_accepted: 2 },
+    });
+    const { findByText } = renderWithQuery(<SponsorLinkCard />);
+    const row = await findByText("2 accepted, waiting to join");
+    fireEvent.press(row);
+    expect(mockPush).toHaveBeenCalledWith("/sponsor-link/requests");
+  });
+
+  it("no requests at all: no row", async () => {
+    mockGet.mockResolvedValue({
+      eligible: true,
+      reason: null,
+      link: { ...LINK, web_requests_waiting: 0 },
+    });
+    const { findByText, queryByText } = renderWithQuery(<SponsorLinkCard />);
+    expect(await findByText("3 of 10 open requests")).toBeTruthy();
+    expect(queryByText(/waiting/)).toBeNull();
+  });
+
   it("full: says so, and how to open a spot", async () => {
     mockGet.mockResolvedValue({ eligible: true, reason: null, link: { ...LINK, open_count: 10 } });
     const { findByText, getByText } = renderWithQuery(<SponsorLinkCard />);

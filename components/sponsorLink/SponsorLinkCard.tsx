@@ -217,6 +217,9 @@ function ReadyBody({ link, company }: { link: SponsorLink; company: string | nul
   const off = mode === "off";
   const stats = link.stats_7d;
   const waiting = link.web_requests_waiting || 0;
+  // Accepted-but-not-joined requests live on the same screen; keep it
+  // reachable when nothing is left to decide.
+  const acceptedWaiting = link.web_requests_accepted || 0;
 
   const resume = async () => {
     setResuming(true);
@@ -320,13 +323,17 @@ function ReadyBody({ link, company }: { link: SponsorLink; company: string | nul
         </View>
       </View>
 
-      {waiting > 0 ? (
+      {waiting > 0 || acceptedWaiting > 0 ? (
         <PressableScale
           pressedScale={0.985}
           style={[styles.waiting, styles.gap10]}
           onPress={() => router.push("/sponsor-link/requests")}
           accessibilityRole="button"
-          accessibilityLabel={`${waiting} web ${waiting === 1 ? "request" : "requests"} waiting`}
+          accessibilityLabel={
+            waiting > 0
+              ? `${waiting} web ${waiting === 1 ? "request" : "requests"} waiting`
+              : `${acceptedWaiting} accepted, waiting for them to join`
+          }
           accessibilityHint="From people who asked without the app"
         >
           <View style={styles.waitingIcon}>
@@ -334,9 +341,15 @@ function ReadyBody({ link, company }: { link: SponsorLink; company: string | nul
           </View>
           <View style={styles.flex}>
             <Text style={styles.waitingTitle}>
-              {waiting} web {waiting === 1 ? "request" : "requests"} waiting
+              {waiting > 0
+                ? `${waiting} web ${waiting === 1 ? "request" : "requests"} waiting`
+                : `${acceptedWaiting} accepted, waiting to join`}
             </Text>
-            <Text style={linkText.note}>From people who asked without the app</Text>
+            <Text style={linkText.note}>
+              {waiting > 0
+                ? "From people who asked without the app"
+                : "People you said yes to who haven't joined yet"}
+            </Text>
           </View>
           <ChevronRight color={Colors.faint} size={16} />
         </PressableScale>

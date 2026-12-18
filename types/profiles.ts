@@ -131,7 +131,8 @@ export interface ProfilePackRow {
   HAS_LIKED_JOB?: boolean;
   /** Sponsor Links: how this person asked — through the sponsor's link,
    * from the deck, or not at all (null). Additive; older servers omit it. */
-  LIKE_SOURCE?: "link" | "deck" | null;
+  // "invite" is allowed by the schema (reserved); only "link" changes the card.
+  LIKE_SOURCE?: "link" | "deck" | "invite" | null;
   /** The note they wrote when asking through the link (≤ 500 chars). */
   LIKE_NOTE?: string | null;
   // The pack endpoint ships more columns than the card reads; keep the row

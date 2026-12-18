@@ -41,7 +41,9 @@ export type LinkErrorCode =
   | "status_invalid"
   | "max_open_invalid"
   | "show_on_link_invalid"
-  | "name_display_invalid";
+  | "name_display_invalid"
+  | "show_photo_invalid"
+  | "indexable_invalid";
 
 /** Status + code of a failed sponsor-link call, or null for a non-API error. */
 export function linkError(
@@ -101,6 +103,9 @@ export interface SponsorLink {
   roles: LinkRole[];
   stats_7d: { views: number; requests: number; connected: number };
   web_requests_waiting: number;
+  /** Accepted web requests still waiting for the person to join (newer
+   *  servers). Keeps the requests screen reachable once nothing is pending. */
+  web_requests_accepted?: number;
 }
 
 export interface MySponsorLinkResponse {
@@ -210,7 +215,11 @@ export function getWebRequests(): Promise<{
   return api.get(`/api/sponsor-link/web-requests/`);
 }
 
-export function acceptWebRequest(requestId: string): Promise<{ status: string }> {
+/** status "claimed": the person was already on BackChannel, so accepting
+ *  connected you on the spot (the conversation exists now). */
+export function acceptWebRequest(
+  requestId: string,
+): Promise<{ status: "accepted" | "claimed" | string }> {
   return api.post(
     `/api/sponsor-link/web-requests/${encodeURIComponent(requestId)}/accept/`,
   );

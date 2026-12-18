@@ -117,6 +117,52 @@ describe("WebRequestsScreen", () => {
     alert.mockRestore();
   });
 
+  it("confirming Accept twice sends once and the row still moves to Accepted", async () => {
+    // Two Alerts opened before the first re-render each hold their own
+    // closure; only a synchronous guard stops the second send (whose 404
+    // used to drop the just-accepted row).
+    const pending: Array<() => void> = [];
+    const alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
+      const b = buttons?.find((x) => x.text === "Accept");
+      if (b?.onPress) pending.push(b.onPress);
+    });
+    let resolve!: (v: { status: string }) => void;
+    mockAccept.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    mockAccept.mockRejectedValue(new ApiError("Request not found", 404));
+    const { findByLabelText, queryByText } = renderWithQuery(<WebRequestsScreen />);
+    const btn = await findByLabelText("Accept Maya's request");
+    fireEvent.press(btn);
+    fireEvent.press(btn);
+    await act(async () => {
+      pending.forEach((tap) => tap());
+    });
+    await act(async () => {
+      resolve({ status: "accepted" });
+    });
+    expect(mockAccept).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(queryByText("Accepted — waiting for them to join")).toBeTruthy());
+    expect(queryByText("Maya Chen")).toBeTruthy();
+    alert.mockRestore();
+  });
+
+  it("accept connects on the spot when they're already on BackChannel", async () => {
+    const alert = tapInAlert("Accept");
+    mockAccept.mockResolvedValue({ status: "claimed" });
+    const { findByLabelText, queryByText, client } = renderWithQuery(<WebRequestsScreen />);
+    const inval = jest.spyOn(client, "invalidateQueries");
+    await act(async () => {
+      fireEvent.press(await findByLabelText("Accept Maya's request"));
+    });
+    await waitFor(() => expect(queryByText("Maya Chen")).toBeNull());
+    // Not "waiting for them to join": they're connected.
+    expect(queryByText("Accepted — waiting for them to join")).toBeNull();
+    expect(useToastStore.getState().message).toMatch(/You're connected with Maya/);
+    const keys = inval.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
+    expect(keys).toContain(JSON.stringify(["conversations"]));
+    expect(keys).toContain(JSON.stringify(["matchesScreen"]));
+    alert.mockRestore();
+  });
+
   it("cancel in the confirmation sends nothing", async () => {
     const alert = tapInAlert("Cancel");
     const { findByLabelText, getByText } = renderWithQuery(<WebRequestsScreen />);
