@@ -54,7 +54,12 @@ export const useSideSwitchStore = create<SideSwitchState>(() => ({
 /** Long enough to read the cover's one line; short enough not to feel slow. */
 const MIN_COVER_MS = 650;
 
-export type SideSwitchSource = "switcher" | "account" | "notification" | "added";
+export type SideSwitchSource =
+  | "switcher"
+  | "account"
+  | "notification"
+  | "added"
+  | "link";
 
 /**
  * Make `role` the active side. Resolves true once the new side's profile

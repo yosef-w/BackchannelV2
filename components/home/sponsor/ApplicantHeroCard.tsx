@@ -52,7 +52,7 @@ interface ApplicantHeroCardProps {
    * strong, otherwise none. The composer passes null when a strip is joined
    * under the card: the strip says it instead, beside the fit count. */
   tagText?: string | null;
-  tagTone?: "go" | "amber";
+  tagTone?: "go" | "amber" | "neutral";
   /** A ConnectionStrip is joined under it: rounded top, square bottom. */
   joined?: boolean;
   /** Report affordance on the photo's top-right corner (scrim flag). */

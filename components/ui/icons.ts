@@ -85,3 +85,8 @@ export { default as X } from "lucide-react-native/icons/x";
 export { default as XCircle } from "lucide-react-native/icons/circle-x";
 export { default as Zap } from "lucide-react-native/icons/zap";
 export { default as WifiOff } from "lucide-react-native/icons/wifi-off";
+export { default as Inbox } from "lucide-react-native/icons/inbox";
+export { default as Minus } from "lucide-react-native/icons/minus";
+export { default as QrCode } from "lucide-react-native/icons/qr-code";
+export { default as Share } from "lucide-react-native/icons/share";
+export { default as SlidersHorizontal } from "lucide-react-native/icons/sliders-horizontal";

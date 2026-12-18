@@ -118,6 +118,7 @@ import { CompanyLogo } from "./ui/CompanyLogo";
 import { ReportUserSheet } from "./ui/ReportUserSheet";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { HOME_INTRO_PENDING_KEY, HomeIntro } from "./ui/HomeIntro";
+import { useLinkLikedJobs } from "@/lib/linkLikedJobs";
 import { SentNote } from "./home/SentNote";
 import {
   enrichedFromPublicProfile,
@@ -1025,6 +1026,20 @@ export function HomeView({
       }
     })();
   }, [userType]);
+
+  // Roles asked for through a sponsor's link (the link sheet, outside this
+  // deck) count as liked here too: shown as already liked, and a swipe on
+  // one skips the like call and the daily count (lib/linkLikedJobs).
+  const linkLikedJobIds = useLinkLikedJobs((s) => s.ids);
+  useEffect(() => {
+    if (userType !== "applicant" || linkLikedJobIds.size === 0) return;
+    const merge = (prev: Set<string>) => {
+      const missing = [...linkLikedJobIds].filter((id) => !prev.has(id));
+      return missing.length ? new Set([...prev, ...missing]) : prev;
+    };
+    setAppliedJobIds(merge);
+    setLikedIds(merge);
+  }, [userType, linkLikedJobIds]);
 
   // Bootstrap sponsor state on mount — ensures activeSponsoredJobId is set
   // even when the user lands on the dashboard before visiting the jobs tab.

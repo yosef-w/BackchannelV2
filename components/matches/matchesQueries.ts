@@ -183,6 +183,11 @@ export interface JobOpportunity {
   benefits: string[];
   status?: string;
   likedAt?: string;
+  /** Liked-jobs only: where the like came from. "link" = asked through a
+   * sponsor's personal link (lib/sponsorLinks); absent = the deck. */
+  likeSource?: "deck" | "link" | "invite";
+  /** For a link-sourced like, whose link it was — "Asked via Yosef's link". */
+  linkSponsorFirstName?: string;
   // Raw API fields
   jobId?: string;
   likeId?: string;
@@ -520,6 +525,25 @@ export const matchesQuery = (userType: string) => ({
   },
 });
 
+/**
+ * Sponsor links: where a liked job's like came from. Additive — a backend
+ * without the SOURCE field yields nothing, and the row reads as before.
+ * Exported for tests.
+ */
+export function likeSourceFields(likedJob: {
+  SOURCE?: unknown;
+  SPONSOR_FIRST_NAME?: unknown;
+}): Pick<JobOpportunity, "likeSource" | "linkSponsorFirstName"> {
+  const raw =
+    typeof likedJob.SOURCE === "string" ? likedJob.SOURCE.trim().toLowerCase() : "";
+  if (raw !== "deck" && raw !== "link" && raw !== "invite") return {};
+  const first =
+    raw === "link" && typeof likedJob.SPONSOR_FIRST_NAME === "string"
+      ? likedJob.SPONSOR_FIRST_NAME.trim().split(/\s+/)[0]
+      : "";
+  return first ? { likeSource: raw, linkSponsorFirstName: first } : { likeSource: raw };
+}
+
 /** Liked jobs (applicant) — cached so the section paints instantly on re-entry. */
 export const likedJobsQuery = (userType: string) => ({
   queryKey: matchesScreenKeys.likedJobs(userType),
@@ -586,6 +610,7 @@ export const likedJobsQuery = (userType: string) => ({
       benefits: parseArray(likedJob.BENEFITS),
       status: likedJob.STATUS || "ACTIVE",
       likedAt: likedJob.LIKED_AT || likedJob.liked_at || "",
+      ...likeSourceFields(likedJob),
       sponsorInfo: {
         name:
           likedJob.SPONSOR_FIRST_NAME && likedJob.SPONSOR_LAST_NAME
