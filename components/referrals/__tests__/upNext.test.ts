@@ -16,6 +16,7 @@ import type {
   InterestedApplicant,
   InterestedSponsor,
   Referral,
+  WaitlistedJob,
 } from "../../matches/matchesQueries";
 import { setThreadIntent, takeThreadIntent } from "../../messages/threadIntent";
 import { suggestedOpener } from "../../messages/conversationStarters";
@@ -315,6 +316,37 @@ describe("upNextContent", () => {
     expect(c.chips?.[0]).toEqual({ label: "Still waiting", stage: "Referred" });
     expect(c.secondary?.action).toBe("moreOptions");
     expect(c.primary).toBeUndefined();
+  });
+
+  it("waitlisted role got a sponsor: names the company, never the city", () => {
+    const headline = (organization: string) => {
+      const [row] = buildReferralRows({
+        role: "applicant",
+        conversations: [],
+        matches: [],
+        referrals: [],
+        waitlistedJobs: [
+          {
+            waitlist_id: "w1",
+            job_id: "job5",
+            status: "WAITLISTED",
+            waitlisted_at: daysAgo(3),
+            title: "Data Analyst",
+            organization,
+            location: "Austin, TX",
+            employment_type: null,
+            is_remote: false,
+            experience_level: null,
+            is_now_sponsored: true,
+            sponsored_job_id: "job6",
+          } as WaitlistedJob,
+        ],
+        now: NOW,
+      });
+      return upNextContent(row, "applicant").headline;
+    };
+    expect(headline("Stripe")).toBe("Someone at Stripe can refer you");
+    expect(headline("")).toBe("Someone can refer you now");
   });
 
   it("new match: Say hi", () => {
