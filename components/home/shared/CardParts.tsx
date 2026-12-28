@@ -16,6 +16,35 @@ import { Colors, Fonts, Glass } from "@/constants/theme";
 import { FontScale } from "@/lib/responsive";
 import type { StatCell } from "../sponsor/model";
 
+/** Lines of a quote shown in the ConnectionStrip before it's clipped. */
+export const QUOTE_LINES = 3;
+
+/** The quote as the strip prints it, in curly quotes. */
+export function quoteText(quote: string): string {
+  return `\u201C${quote}\u201D`;
+}
+
+/**
+ * Would the strip's three lines cut the quote short? Fed the lines of an
+ * UNCLAMPED copy of the quote: with numberOfLines set, the native layout
+ * only reports the lines it shows (iOS caps the text container at that
+ * many), so the visible quote's own line count can never exceed three, and
+ * its characters can't be trusted either (a truncated last line may still
+ * claim the elided tail). Clipped when the copy needs more than three
+ * lines, or when the lines given hold fewer characters than the quote
+ * (whitespace ignored, so line-break bookkeeping can't read as a clip).
+ */
+export function isQuoteClipped(
+  lines: readonly { text?: string }[] | null | undefined,
+  full: string,
+): boolean {
+  if (!lines || lines.length === 0) return false;
+  if (lines.length > QUOTE_LINES) return true;
+  const squash = (t: string) => t.replace(/\s+/g, "");
+  const shown = squash(lines.map((l) => l.text ?? "").join(""));
+  return shown.length < squash(full).length;
+}
+
 /** Corner radius of every Home card (hero top, strip bottom). */
 export const CARD_RADIUS = 24;
 
@@ -29,8 +58,9 @@ export function GlassTag({
   surface = "ink",
 }: {
   text: string;
-  /** go: a strong fit. amber: a partial one. */
-  tone?: "go" | "amber";
+  /** go: a strong fit. amber: a partial one. neutral: a fact, not a
+   * verdict ("Via your link"). */
+  tone?: "go" | "amber" | "neutral";
   /** ink: frosted over a photo. paper: a white pill on a light card. */
   surface?: Surface;
 }) {
@@ -46,7 +76,17 @@ export function GlassTag({
       <View
         style={[
           styles.dot,
-          tone === "go" ? (light ? styles.dotGoLight : styles.dotGo) : light ? styles.dotAmberLight : styles.dotAmber,
+          tone === "go"
+            ? light
+              ? styles.dotGoLight
+              : styles.dotGo
+            : tone === "neutral"
+              ? light
+                ? styles.dotNeutralLight
+                : styles.dotNeutral
+              : light
+                ? styles.dotAmberLight
+                : styles.dotAmber,
         ]}
       />
       <Text style={[styles.tagText, light && styles.textInk]} maxFontSizeMultiplier={FontScale.control}>
@@ -110,6 +150,8 @@ export function ConnectionStrip({
   onPress,
   accessibilityLabel,
   mark = null,
+  quote = null,
+  onQuoteClipped,
 }: {
   lead: React.ReactNode;
   eyebrow: string;
@@ -119,6 +161,12 @@ export function ConnectionStrip({
    * match and the fit count are said in one place). */
   mark?: { text: string; tone: "go" | "amber" } | null;
   detail?: string | null;
+  /** Their own words, quoted under the detail (a link request's note).
+   * Clipped to three lines here; the full note is in the record. */
+  quote?: string | null;
+  /** Told once the quote is laid out: true when three lines didn't hold
+   * all of it, so the caller can give the note in full elsewhere. */
+  onQuoteClipped?: (clipped: boolean) => void;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
@@ -147,13 +195,38 @@ export function ConnectionStrip({
           <Text style={styles.stripTitle}>{title}</Text>
         )}
         {detail ? <Text style={styles.stripDetail}>{detail}</Text> : null}
+        {quote ? (
+          <Text
+            style={styles.stripQuote}
+            numberOfLines={QUOTE_LINES}
+            maxFontSizeMultiplier={FontScale.label}
+          >
+            {quoteText(quote)}
+          </Text>
+        ) : null}
+        {quote && onQuoteClipped ? (
+          // An invisible, unclamped copy at the same width, only to measure:
+          // the visible quote can't say it was clipped (see isQuoteClipped).
+          <Text
+            style={[styles.stripQuote, styles.stripQuoteMeasure]}
+            maxFontSizeMultiplier={FontScale.label}
+            onTextLayout={(e) => onQuoteClipped(isQuoteClipped(e.nativeEvent.lines, quoteText(quote)))}
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            testID="strip-quote-measure"
+          >
+            {quoteText(quote)}
+          </Text>
+        ) : null}
       </View>
       {onPress ? <ChevronRight size={18} color={Colors.muted} strokeWidth={2.2} /> : null}
     </>
   );
   if (!onPress) {
     return (
-      <View style={styles.strip} accessible accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail].filter(Boolean).join(". ")}>
+      <View style={styles.strip} accessible accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail, quote].filter(Boolean).join(". ")}>
         {body}
       </View>
     );
@@ -164,7 +237,7 @@ export function ConnectionStrip({
       onPress={onPress}
       style={styles.strip}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail].filter(Boolean).join(". ")}
+      accessibilityLabel={accessibilityLabel ?? [eyebrow, mark?.text, title, detail, quote].filter(Boolean).join(". ")}
     >
       {body}
     </PressableScale>
@@ -189,6 +262,8 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 4 },
   dotGo: { backgroundColor: Colors.goOnInk },
   dotAmber: { backgroundColor: Colors.amberOnInk },
+  dotNeutral: { backgroundColor: Colors.paper },
+  dotNeutralLight: { backgroundColor: Colors.ink },
   tagText: { fontFamily: Fonts.sansSemiBold, fontSize: 13, color: Colors.paper },
   // On the light card: a white pill on a hairline, ink text, AA-safe dots.
   tagLight: { backgroundColor: "rgba(255,255,255,0.86)", borderColor: Glass.hairline },
@@ -255,6 +330,18 @@ const styles = StyleSheet.create({
   stripDot: { width: 7, height: 7, borderRadius: 4, marginTop: 9 },
   stripTitleMarked: { flex: 1, marginTop: 0 },
   stripTitleSep: { color: Colors.muted },
+  stripQuote: {
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    lineHeight: 19,
+    color: Colors.body,
+    marginTop: 8,
+    paddingLeft: 10,
+    borderLeftWidth: 2,
+    borderLeftColor: Colors.borderStrong,
+  },
+  // Same width as the visible quote, out of the flow, never seen.
+  stripQuoteMeasure: { position: "absolute", left: 0, right: 0, top: 0, opacity: 0 },
   stripDetail: {
     fontFamily: Fonts.sans,
     fontSize: 13,

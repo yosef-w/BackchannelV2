@@ -285,6 +285,14 @@ function RootLayout() {
                 {/* Add the other side to an account (docs/DUAL_SIDES.md) —
                   pushed over the shell from the Account tab. */}
                 <Stack.Screen name="add-side" options={{ headerShown: false }} />
+                {/* Sponsor links (https://backchannel.it.com/r/…): doorways
+                  that remember the link and step aside; the shell opens
+                  the sheet (components/sponsorLinks). No header, no push
+                  animation — the signed-in case is never seen. */}
+                <Stack.Screen name="r/index" options={LINK_ROUTE_OPTIONS} />
+                <Stack.Screen name="r/[handle]" options={LINK_ROUTE_OPTIONS} />
+                <Stack.Screen name="r/[handle]/[role]" options={LINK_ROUTE_OPTIONS} />
+                <Stack.Screen name="r/[handle]/[...rest]" options={LINK_ROUTE_OPTIONS} />
                 {/* Deep-link target for `backchannelv2://verify-email?token=…` */}
                 <Stack.Screen
                   name="verify-email"
@@ -335,6 +343,8 @@ function RootLayout() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
 });
+
+const LINK_ROUTE_OPTIONS = { headerShown: false, animation: "none" } as const;
 
 // Sentry's root wrapper adds the top-level error boundary + touch/navigation
 // instrumentation. Harmless no-op shell when the DSN isn't configured.

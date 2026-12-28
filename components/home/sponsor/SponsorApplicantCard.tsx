@@ -34,6 +34,7 @@ import {
   DetailsSection,
   EducationSection,
   ExperienceSection,
+  LinkNoteSection,
   MoreAboutSection,
   SkillsSection,
 } from "./ProfileSections";
@@ -86,6 +87,17 @@ export const SPONSOR_CARD_TAIL = 140;
 /** heroWrap's side padding. */
 const HERO_GUTTER = 16;
 
+/**
+ * Whether a link note certainly fits the strip's three quoted lines: short,
+ * at most one line break, at a normal text size. When unsure, the record
+ * gives it in full too — a repeat is better than a lost ending. The strip
+ * also reports a measured clip (onTextLayout), which covers the rest.
+ */
+export function noteFitsStrip(note: string, fontScale: number): boolean {
+  const breaks = (note.match(/\n/g) || []).length;
+  return note.length <= 120 && breaks <= 1 && fontScale <= 1.2;
+}
+
 /** First-frame guess at the strip's height, before it measures itself. */
 const STRIP_ESTIMATE = 76;
 
@@ -124,6 +136,8 @@ function SponsorApplicantCardImpl({
   // sponsor). Measured, so photo + strip together end above the pills.
   const [stripH, setStripH] = useState(STRIP_ESTIMATE);
   const [showFit, setShowFit] = useState(false);
+  // The strip's quote measured itself and didn't fit its three lines.
+  const [quoteClipped, setQuoteClipped] = useState(false);
   const standing = sponsorStanding(fit, facts);
   const hasStrip = !!role;
   // The card's width, for the fact band's columns (measured; until then the
@@ -174,12 +188,13 @@ function SponsorApplicantCardImpl({
           strength={fit.strength}
           // With a strip under the card, "Strong match" is said there,
           // beside the fit count; only a stripless card keeps it on the photo.
-          tagText={hasStrip ? null : standing.tag}
-          tagTone={standing.tagTone}
+          // A request through the sponsor's own link says so on the photo.
+          tagText={facts.viaLink ? "Via your link" : hasStrip ? null : standing.tag}
+          tagTone={facts.viaLink ? "neutral" : standing.tagTone}
           band={band}
           onReport={onReport}
           role={role}
-          roleLabel={facts.likedRole ? "Asked for" : "Suggested for"}
+          roleLabel={facts.likedRole || facts.viaLink ? "Asked for" : "Suggested for"}
           onOpenRoleSwitcher={onOpenRoleSwitcher}
           joined={hasStrip}
         />
@@ -198,12 +213,15 @@ function SponsorApplicantCardImpl({
               mark={standing.tag ? { text: standing.tag, tone: standing.tagTone } : null}
               title={standing.fitLine ?? role.title}
               detail={standing.askedLine}
+              quote={facts.viaLink ? facts.linkNote : null}
+              onQuoteClipped={(c) => setQuoteClipped((prev) => (prev === c ? prev : c))}
               onPress={fit.rows.length > 0 ? () => setShowFit((v) => !v) : undefined}
               accessibilityLabel={[
                 `For your role, ${role.title}`,
                 standing.tag,
                 standing.fitLine,
                 standing.askedLine,
+                facts.viaLink && facts.linkNote ? `Note: ${facts.linkNote}` : null,
               ]
                 .filter(Boolean)
                 .join(". ")}
@@ -224,8 +242,15 @@ function SponsorApplicantCardImpl({
   // photo card in place of ABOUT; with the card trimmed to the person, the
   // ABOUT section carries the bio again.
   const first = facts.firstName || facts.name;
+  // The strip quotes a link note's first lines; the record carries it in
+  // full when the strip isn't there or may have clipped it.
+  const note = facts.viaLink ? facts.linkNote ?? null : null;
+  const noteInRecord =
+    !!note &&
+    (effective !== "hero" || !hasStrip || quoteClipped || !noteFitsStrip(note, fontScale));
   const record = (
     <>
+      {noteInRecord ? <LinkNoteSection firstName={first} note={note} /> : null}
       <AboutSection firstName={first} bio={facts.bio} />
       <DetailsSection cells={extraFacts} />
       <ExperienceSection groups={facts.experienceGroups} />

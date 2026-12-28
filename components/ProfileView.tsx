@@ -63,6 +63,7 @@ import {
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJobsStore } from "@/stores/useJobsStore";
 import { ProfilePreview } from "@/components/profile/ProfilePreview";
+import { SponsorLinkCard } from "@/components/sponsorLink/SponsorLinkCard";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { shareInvite } from "@/lib/invite";
 import { contactSupport } from "@/lib/support";
@@ -2627,6 +2628,10 @@ export function ProfileView({ userType }: ProfileViewProps) {
           onNotNow={frontStep ? () => notNowStep(frontStep) : undefined}
         />
       )}
+
+      {/* Sponsor Links: the sponsor's own referral link. Renders nothing
+          while the server flag is off (404) — see SponsorLinkCard. */}
+      {userType === "sponsor" ? <SponsorLinkCard /> : null}
 
       {/* The rest of the card, shown as what's there — not as to-do rows. */}
       {userType === "sponsor" && (

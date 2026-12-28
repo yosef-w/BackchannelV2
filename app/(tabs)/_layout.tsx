@@ -106,6 +106,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { useCheckInReferrals } from "@/components/shell/useCheckInReferrals";
 import { usePushSetup } from "@/components/shell/usePushSetup";
 import { SponsorPublicProfileView } from "@/components/SponsorPublicProfileView";
+import { SponsorLinkHost } from "@/components/openLink/SponsorLinkHost";
 
 // ── Foreground push display ──────────────────────────────────────────────
 // When a push arrives while the app is open, iOS hands the notification to
@@ -458,6 +459,8 @@ export default function TabsLayout() {
         // sponsor_request in "Your Move". These used to fall through to
         // the generic notifications-list fallback.
         type === "job_like" ||
+        // Someone asked through the sponsor's link: a job like with a note.
+        type === "link_request" ||
         type === "profile_like" ||
         type === "sponsor_request"
       ) {
@@ -551,6 +554,7 @@ export default function TabsLayout() {
           type === "match" ||
           type === "referral" ||
           type === "job_like" ||
+          type === "link_request" ||
           type === "waitlist" ||
           type === "profile_like"
         ) {
@@ -773,6 +777,9 @@ export default function TabsLayout() {
             queryClient.invalidateQueries({ queryKey: ["matchesScreen"] })
           }
         />
+
+        {/* ── Sponsor links: a link opened from outside (/r/…) ─────────── */}
+        <SponsorLinkHost />
       </View>
     </ShellContext.Provider>
   );

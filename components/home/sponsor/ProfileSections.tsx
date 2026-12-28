@@ -89,6 +89,22 @@ export function AboutSection({ firstName, bio }: { firstName: string; bio: strin
   );
 }
 
+// ── Their note (Sponsor Links) ────────────────────────────────────────────
+
+// The note someone sent with a request through the sponsor's link, in full.
+// The strip under the photo quotes the first three lines; this is the rest.
+export function LinkNoteSection({ firstName, note }: { firstName: string; note: string | null | undefined }) {
+  const text = (note || "").trim();
+  if (!text) return null;
+  return (
+    <Section title={`${firstName ? `${firstName}'s` : "Their"} note`}>
+      <ExpandableText style={styles.about} numberOfLines={8}>
+        {`\u201C${text}\u201D`}
+      </ExpandableText>
+    </Section>
+  );
+}
+
 // ── More details ──────────────────────────────────────────────────────────
 
 // The quick facts that didn't fit on the card's paper band (factBandLayout.ts):

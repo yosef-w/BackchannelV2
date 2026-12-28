@@ -7,6 +7,7 @@ import {
     Briefcase,
     CheckCircle,
     Heart,
+    Link2,
     MessageCircle,
     RefreshCw,
     Star,
@@ -71,6 +72,7 @@ type BackendNotification = {
     | "message"
     | "referral"
     | "job_like"
+    | "link_request"
     | "waitlist"
     | "sponsor_request"
     | "connection"
@@ -101,6 +103,7 @@ const NOTIFICATION_ICON: Record<string, React.ComponentType<any>> = {
   message: MessageCircle,
   referral: Award,
   job_like: Star,
+  link_request: Link2,
   profile_like: Heart,
   waitlist: Briefcase,
   sponsor_request: BellRing,
@@ -375,6 +378,12 @@ export function NotificationsFeedView({
         // interested section, same place applicants land for the mirror
         // notification (profile_like). Used to open the Jobs tab, which
         // read as the wrong destination.
+        onOpenTab("matches");
+        return;
+      }
+      case "link_request": {
+        // Someone asked through the sponsor's link — an applicant job like
+        // like any other (with a note), so it lands where job_like does.
         onOpenTab("matches");
         return;
       }
