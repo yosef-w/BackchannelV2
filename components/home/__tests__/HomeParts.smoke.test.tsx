@@ -84,7 +84,7 @@ describe("DeckDoneCard up next", () => {
   });
   it("promises tomorrow's set only for the applicant's daily deck", () => {
     const r = render(<DeckDoneCard {...base} deckSize={1} />);
-    expect(r.getByText("That was today's only candidate. Check back for new people.")).toBeTruthy();
+    expect(r.getByText("That was today's only applicant. Check back for new people.")).toBeTruthy();
     r.rerender(<DeckDoneCard {...base} userType="applicant" />);
     expect(
       r.getByText("You've reviewed all 10 of today's roles. A fresh set arrives tomorrow."),

@@ -60,11 +60,11 @@ export const Colors = {
   // Text/icons on INK (dark) surfaces — toasts, ink pills. 5.54:1 on ink.
   // (The previous `muted` value, kept for exactly this role.)
   mutedOnInk: "#888880",
-  // NON-TEXT only: disabled controls, decorative icons, quiet dividers. It
-  // clears 3:1 on white (3.48) but NOT 4.5:1, so it must never carry
-  // meaningful text or a placeholder — use `muted` for those. Was #B8B8B0 =
-  // 2.00:1, which failed even the non-text 3:1 bar.
-  faint: "#8A8A82",
+  // Quietest tone: hints, disabled controls, decorative icons. Was #8A8A82,
+  // meant for non-text only, but dozens of labels and placeholders use it, so
+  // it now clears 4.5:1 too: 4.98 on white, 4.77 offWhite, 4.56 `surface`.
+  // Like `muted`, not for text on ink (3.97 there): use `mutedOnInk`.
+  faint: "#70706A",
   // Errors. Darkened from #DC2626 (4.42:1 on `surface`, 4.41 on dangerLight —
   // both under 4.5) to 5.25 / 5.24; white-on-danger buttons rise 4.83 → 5.74.
   danger: "#C81E1E",

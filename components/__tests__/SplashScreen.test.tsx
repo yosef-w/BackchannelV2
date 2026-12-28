@@ -41,6 +41,16 @@ describe("SplashScreen", () => {
     expect(queryByText("Get Connected")).toBeNull();
   });
 
+  it("offers no way in until it knows whether someone is signed in", () => {
+    const props = { onGetStarted: jest.fn(), onSignIn: jest.fn() };
+    const { getByText, rerender } = render(<SplashScreen {...props} checking />);
+    fireEvent.press(getByText("Get connected", { includeHiddenElements: true }));
+    expect(props.onGetStarted).not.toHaveBeenCalled();
+    rerender(<SplashScreen {...props} />);
+    fireEvent.press(getByText("Get connected"));
+    expect(props.onGetStarted).toHaveBeenCalledTimes(1);
+  });
+
   it("offers its header to the launch film only when the launch stays here", () => {
     const props = { onGetStarted: jest.fn(), onSignIn: jest.fn() };
     const { rerender } = render(<SplashScreen {...props} />);

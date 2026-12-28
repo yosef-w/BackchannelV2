@@ -41,7 +41,7 @@ const ROLES = [
     titlePlain: "I'm an ",
     titleAccent: "Applicant",
     description:
-      "You want someone on the inside to champion your application. Browse jobs, connect with sponsors, and skip the resume black hole.",
+      "You want someone on the inside to champion your application. See new roles every day, connect with sponsors, and skip the résumé black hole.",
     cta: "Continue as Applicant",
   },
   {
@@ -50,7 +50,7 @@ const ROLES = [
     titlePlain: "I'm a ",
     titleAccent: "Sponsor",
     description:
-      "You refer talented people to open roles at your company. Match with candidates you'd vouch for, and make introductions that matter.",
+      "You refer talented people to open roles at your company. Match with applicants you'd vouch for, and make introductions that matter.",
     cta: "Continue as Sponsor",
   },
 ];

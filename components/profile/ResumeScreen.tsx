@@ -132,9 +132,13 @@ export function ResumeScreen({
         if (!card) return null;
         return React.cloneElement(card, { key: exp.id || `exp-${idx}` });
       })}
-      <TouchableOpacity style={styles.addItemBtn} onPress={handleAddExperience}>
+      <TouchableOpacity
+        style={styles.addItemBtn}
+        onPress={handleAddExperience}
+        accessibilityRole="button"
+      >
         <Plus color={Colors.ink} size={18} />
-        <Text style={styles.addItemText}>Add Work Experience</Text>
+        <Text style={styles.addItemText}>Add work experience</Text>
       </TouchableOpacity>
 
       <Text style={styles.groupLabel}>EDUCATION</Text>
@@ -152,9 +156,13 @@ export function ResumeScreen({
         if (!card) return null;
         return React.cloneElement(card, { key: entry.id || `edu-${idx}` });
       })}
-      <TouchableOpacity style={styles.addItemBtn} onPress={handleAddEducation}>
+      <TouchableOpacity
+        style={styles.addItemBtn}
+        onPress={handleAddEducation}
+        accessibilityRole="button"
+      >
         <Plus color={Colors.ink} size={18} />
-        <Text style={styles.addItemText}>Add Education</Text>
+        <Text style={styles.addItemText}>Add education</Text>
       </TouchableOpacity>
 
       <Text style={styles.groupLabel}>ADDITIONAL DETAILS</Text>
@@ -162,18 +170,26 @@ export function ResumeScreen({
       <View style={styles.field}>
         <Text style={styles.fieldLabel}>CERTIFICATIONS & LICENSES</Text>
         {certifications.map((cert, index) => renderCertificationCard(cert, index))}
-        <TouchableOpacity style={styles.addItemBtn} onPress={handleAddCertification}>
+        <TouchableOpacity
+        style={styles.addItemBtn}
+        onPress={handleAddCertification}
+        accessibilityRole="button"
+      >
           <Plus color={Colors.ink} size={18} />
-          <Text style={styles.addItemText}>Add Certification</Text>
+          <Text style={styles.addItemText}>Add certification</Text>
         </TouchableOpacity>
       </View>
 
       <View style={styles.field}>
         <Text style={styles.fieldLabel}>LANGUAGES</Text>
         {languages.map((lang, index) => renderLanguageCard(lang, index))}
-        <TouchableOpacity style={styles.addItemBtn} onPress={handleAddLanguage}>
+        <TouchableOpacity
+        style={styles.addItemBtn}
+        onPress={handleAddLanguage}
+        accessibilityRole="button"
+      >
           <Plus color={Colors.ink} size={18} />
-          <Text style={styles.addItemText}>Add Language</Text>
+          <Text style={styles.addItemText}>Add language</Text>
         </TouchableOpacity>
       </View>
 
@@ -183,6 +199,7 @@ export function ResumeScreen({
           <View style={{ gap: 8 }}>
             <TextInput
               style={styles.bioInput}
+              accessibilityLabel="Achievements and awards"
               value={tempValue}
               onChangeText={setTempValue}
               placeholder="Notable achievements, awards, publications, speaking engagements..."
@@ -199,6 +216,8 @@ export function ResumeScreen({
         ) : (
           <TouchableOpacity
             style={styles.fieldDisplay}
+            accessibilityRole="button"
+            accessibilityLabel={`Achievements and awards: ${achievements || "not set"}. Edit`}
             onPress={() => handleEditField("achievements", achievements)}
           >
             <Text style={styles.fieldText}>{achievements || "Not set"}</Text>

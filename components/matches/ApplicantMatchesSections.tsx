@@ -234,7 +234,7 @@ export function ApplicantMatchesSections({
               borderRadius={16}
             />
           }
-          title={referral.jobTitle || "Open Role"}
+          title={referral.jobTitle || "Open role"}
           subtitle={`Referred by ${sponsorName}`}
           meta={
             referral.createdAt ? (

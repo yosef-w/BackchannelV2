@@ -1,6 +1,5 @@
 import {
     formatPostedDate,
-    formatSalary,
     parseEmploymentType,
     parseHighlights,
     parseLocations,
@@ -44,25 +43,32 @@ describe("parseEmploymentType", () => {
     expect(parseEmploymentType(null)).toBe("");
     expect(parseEmploymentType("")).toBe("");
     expect(parseEmploymentType("[]")).toBe("");
+    // A scraped posting can send a non-string.
+    expect(parseEmploymentType({} as unknown as string)).toBe("");
   });
 
   it("takes the first of a comma list", () => {
-    expect(parseEmploymentType("FULL_TIME, CONTRACTOR")).toBe("Full-Time");
+    expect(parseEmploymentType("FULL_TIME, CONTRACTOR")).toBe("Full-time");
   });
 
-  it("converts SNAKE_CASE array strings to Title-case", () => {
-    expect(parseEmploymentType("['FULL_TIME']")).toBe("Full-Time");
-    expect(parseEmploymentType('["PART_TIME"]')).toBe("Part-Time");
+  it("converts SNAKE_CASE array strings to labels", () => {
+    expect(parseEmploymentType("['FULL_TIME']")).toBe("Full-time");
+    expect(parseEmploymentType('["PART_TIME"]')).toBe("Part-time");
   });
 
   it("handles bare (non-array) values", () => {
     expect(parseEmploymentType("CONTRACT")).toBe("Contract");
-    expect(parseEmploymentType("FULL_TIME")).toBe("Full-Time");
+    expect(parseEmploymentType("FULL_TIME")).toBe("Full-time");
+  });
+
+  it("never shows brackets, even around an unquoted value", () => {
+    expect(parseEmploymentType("[FULL_TIME]")).toBe("Full-time");
+    expect(parseEmploymentType("{FULL_TIME,CONTRACTOR}")).toBe("Full-time");
   });
 
   it("takes the first entry of a multi-value array", () => {
     expect(parseEmploymentType("['FULL_TIME', 'CONTRACT']")).toBe(
-      "Full-Time",
+      "Full-time",
     );
   });
 });
@@ -92,30 +98,6 @@ describe("transformJobApiResponse", () => {
       REMOTE_DERIVED: true,
     } as unknown as JobApiResponse);
     expect(job).toMatchObject({ salary: "", location: "", type: "", workArrangement: "Remote" });
-  });
-});
-
-describe("formatSalary", () => {
-  it("formats a full range in thousands", () => {
-    expect(formatSalary(90000, 120000, "USD")).toBe("$90k - $120k");
-  });
-
-  it("formats min-only as a floor and max-only as a ceiling", () => {
-    expect(formatSalary(150000, null, "USD")).toBe("$150k+");
-    expect(formatSalary(null, 80000, "USD")).toBe("Up to $80k");
-  });
-
-  it("keeps an hourly rate whole", () => {
-    expect(formatSalary(45, 60, "USD")).toBe("$45 - $60");
-  });
-
-  it("falls back when neither bound is present", () => {
-    expect(formatSalary(null, null, "USD")).toBe("Salary not specified");
-  });
-
-  it("uses the raw currency code for non-USD and empty for null currency", () => {
-    expect(formatSalary(90000, 120000, "EUR")).toBe("EUR90k - EUR120k");
-    expect(formatSalary(90000, 120000, null)).toBe("90k - 120k");
   });
 });
 

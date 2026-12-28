@@ -107,6 +107,7 @@ describe("sign-up", () => {
 });
 
 describe("overlapping saves", () => {
+  beforeEach(() => useUserProfileStore.setState({ isLoaded: true }));
   const entry = (jobTitle: string) => ({
     id: "1", jobTitle, company: "", startDate: "", endDate: "", current: false, description: "",
   });

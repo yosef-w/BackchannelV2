@@ -25,6 +25,8 @@ export function RoleSheet({
   scrollDismiss = false,
   fixedHeight = false,
   avoidKeyboard = true,
+  fitsScreen = false,
+  locked = false,
   height: exactHeight,
   style,
 }: {
@@ -42,6 +44,10 @@ export function RoleSheet({
   /** False for a sheet with no text fields: a keyboard left up from the
    * screen behind would otherwise squeeze the overlay and clip the sheet. */
   avoidKeyboard?: boolean;
+  /** See DismissibleSheet: the scrolling body gives way to the keyboard. */
+  fitsScreen?: boolean;
+  /** See DismissibleSheet: can't be dragged away while sending. */
+  locked?: boolean;
   /** An exact height, computed by the sheet from its own measured content
    * (capped by the caller). Wins over fixedHeight / heightFraction. */
   height?: number;
@@ -67,6 +73,8 @@ export function RoleSheet({
         <DismissibleSheet
           onDismiss={onClose}
           scrollDismiss={scrollDismiss}
+          fitsScreen={fitsScreen}
+          locked={locked}
           style={[
             styles.sheet,
             sheetColumn,

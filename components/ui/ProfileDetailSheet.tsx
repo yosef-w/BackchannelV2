@@ -26,7 +26,11 @@ import {
   SkeletonCard,
   SkillChips,
 } from "@/components/matches/JobSheetKit";
+import { currentRoleText, experienceYearsText } from "@/components/matches/personFacts";
+import { matchesScreenKeys } from "@/components/matches/matchesQueries";
+import { candidateLocation } from "@/components/messages/referralCandidate";
 import type { StatusTone } from "./StatusChip";
+import { useQueryClient } from "@tanstack/react-query";
 import React, { useEffect, useState } from "react";
 import {
   Modal,
@@ -172,6 +176,8 @@ export function ProfileDetailSheet({
     null,
   );
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const queryClient = useQueryClient();
   const [reportSheetOpen, setReportSheetOpen] = useState(false);
   const [isReporting, setIsReporting] = useState(false);
   const showToast = useToastStore((s) => s.showToast);
@@ -196,13 +202,15 @@ export function ProfileDetailSheet({
     if (!userId) return;
     let cancelled = false;
     setLoading(true);
+    setFailed(false);
     getPublicProfile(userId)
       .then((p) => {
         if (!cancelled) setProfile(p);
       })
-      .catch((err) =>
-        console.warn("[ProfileDetailSheet] getPublicProfile failed:", err),
-      )
+      .catch((err) => {
+        console.warn("[ProfileDetailSheet] getPublicProfile failed:", err);
+        if (!cancelled) setFailed(true);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -219,14 +227,13 @@ export function ProfileDetailSheet({
   const sp: Partial<NonNullable<PublicProfileResponse["sponsor_profile"]>> =
     profile?.sponsor_profile || {};
   const bio: string = profile?.BIO || "";
-  const location: string = profile?.LOCATION || "";
+  const location = candidateLocation(profile);
   const skills: string[] = parseJsonArray(ap.SKILLS);
   const insights = (
     variant === "applicant" ? parseJsonArray(ap.INSIGHTS) : sp.INSIGHTS || []
   ) as Array<{ question: string; answer: string }>;
-  const years = ap.YEARS_EXPERIENCE
-    ? `${ap.YEARS_EXPERIENCE} yrs experience`
-    : "";
+  const yearsText = experienceYearsText(profile);
+  const years = yearsText ? `${yearsText} of experience` : "";
 
   // Sponsor-variant fields
   const sponsorCapabilities = {
@@ -241,7 +248,7 @@ export function ProfileDetailSheet({
   // Effective values — fetched data wins, initial seed is the fallback.
   const displayedRole =
     variant === "applicant"
-      ? ap.CURRENT_ROLE || initial.role || ""
+      ? currentRoleText(profile) || initial.role || ""
       : sp.JOB_TITLE || initial.role || "";
   const displayedCompany =
     variant === "applicant"
@@ -271,6 +278,9 @@ export function ProfileDetailSheet({
     setReportSheetOpen(false);
     if (ok) {
       showToast(`Reported and blocked. You won't be shown to each other again.`, "success");
+      // The server ended everything between the two; drop them on screen too.
+      queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root });
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
       onDismiss();
       onReported?.();
     } else {
@@ -282,7 +292,7 @@ export function ProfileDetailSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="none">
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onDismiss}>
       <View
         style={styles.overlay}
       >
@@ -371,7 +381,7 @@ export function ProfileDetailSheet({
                         {sponsorCapabilities.openToReferrals && (
                           <View style={styles.capPill}>
                             <Text style={styles.capPillText}>
-                              Open to Referrals
+                              Open to referrals
                             </Text>
                           </View>
                         )}
@@ -394,7 +404,7 @@ export function ProfileDetailSheet({
 
                   {/* Sponsor: companies can refer to */}
                   {variant === "sponsor" && canReferTo.length > 0 && (
-                    <SectionCard title="Can Refer To">
+                    <SectionCard title="Can refer to">
                       <View style={styles.chipRow}>
                         {canReferTo.map((c, i) => (
                           <View key={i} style={styles.darkChip}>
@@ -428,7 +438,9 @@ export function ProfileDetailSheet({
                   {!loading && isEmpty && (
                     <SectionCard>
                       <Text style={styles.fallbackText}>
-                        {firstName} hasn&apos;t filled out a profile yet.
+                        {failed
+                          ? "Couldn't load this profile. Close it and try again."
+                          : `${firstName} hasn't filled out a profile yet.`}
                       </Text>
                     </SectionCard>
                   )}

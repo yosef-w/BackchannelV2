@@ -1,6 +1,7 @@
 /** The full profile opened from a chat, with rows as the server sends them. */
-import { render, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
+import { Image } from "react-native";
 
 jest.mock("@/components/ui/icons", () => {
   const stub = () => null;
@@ -58,4 +59,45 @@ it("sponsor: falls back to the one location field", async () => {
   const ui = render(<SponsorPublicProfileView userData={{ userId: "a" } as never} onClose={jest.fn()} />);
   await waitFor(() => expect(ui.getByText("Austin, TX")).toBeTruthy());
   expect(ui.getByText("Acme · 2 years")).toBeTruthy();
+});
+
+describe.each([
+  ["applicant", ApplicantPublicProfileView, "SKILLS"],
+  ["sponsor", SponsorPublicProfileView, "No insights shared yet."],
+] as const)("%s", (_role, View, emptyLook) => {
+  const open = (extra = {}) =>
+    render(<View userData={{ userId: "a", ...extra } as never} onClose={jest.fn()} />);
+
+  it("says a failed load failed, and tries again", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    mockGet.mockRejectedValueOnce(new Error("no")).mockResolvedValueOnce({ ...base, BIO: "Hi there" });
+    const ui = open();
+    await waitFor(() => ui.getByText("Couldn't load this profile"));
+    expect(ui.queryByText(emptyLook)).toBeNull();
+    fireEvent.press(ui.getByText("Try again"));
+    await waitFor(() => ui.getByText("Hi there"));
+    expect(ui.queryByText("Couldn't load this profile")).toBeNull();
+    ui.getByText(emptyLook);
+  });
+
+  it("shows the initial when the photo link is broken", async () => {
+    mockGet.mockResolvedValue({ ...base, PHOTO_URL: "https://cdn/gone.jpg" });
+    const ui = open();
+    await waitFor(() => ui.getByText("Ana Lee"));
+    fireEvent(ui.UNSAFE_getByType(Image), "error");
+    ui.getByText("A");
+  });
+});
+
+it("sponsor: only says Open or Closed when the server does", async () => {
+  const userData = { userId: "a", jobContext: { jobTitle: "PM", company: "Acme" } } as never;
+  const sponsor_profile = { COMPANY: "Acme", JOB_TITLE: "", DURATION: null, INSIGHTS: [] };
+  mockGet.mockResolvedValue({ ...base, sponsor_profile });
+  const ui = render(<SponsorPublicProfileView userData={userData} onClose={jest.fn()} />);
+  await waitFor(() => ui.getByText("Austin, TX"));
+  expect(ui.queryByText("Open")).toBeNull();
+  ui.unmount();
+  mockGet.mockResolvedValue({ ...base, sponsor_profile: { ...sponsor_profile, OPEN_TO_REFERRALS: false } });
+  const closed = render(<SponsorPublicProfileView userData={userData} onClose={jest.fn()} />);
+  await waitFor(() => closed.getByText("Closed"));
 });

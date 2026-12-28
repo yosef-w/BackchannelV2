@@ -26,6 +26,7 @@ import {
   View,
 } from "react-native";
 import { GOOGLE_PLACES_API_KEY } from "@/constants/config";
+import { TENURE_OPTIONS, WORK_PREFERENCE_OPTIONS } from "@/constants/profileOptions";
 import { ALL_SKILLS } from "@/constants/skills";
 import { AutocompleteInput } from "../ui/AutocompleteInput";
 import { CharCounter } from "../ui/CharCounter";
@@ -35,6 +36,7 @@ import { SaveStatusPill } from "./SaveStatusPill";
 import { useAutosaveStatus } from "./useAutosaveStatus";
 import { AndroidInputFix, Colors, Fonts } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
+import { FIELD_LIMITS } from "@/lib/validation";
 
 interface Props {
   visible: boolean;
@@ -48,6 +50,8 @@ interface Props {
   lastName: string;
   role: string;
   company: string;
+  /** How long a sponsor has been there; one of TENURE_OPTIONS. */
+  yearsAtCompany: string;
   workEmailVerified: boolean;
   email: string;
   workEmail: string;
@@ -81,6 +85,7 @@ export function EditProfileScreen({
   lastName,
   role,
   company,
+  yearsAtCompany,
   workEmailVerified,
   email,
   workEmail,
@@ -193,6 +198,7 @@ export function EditProfileScreen({
         value={local.firstName}
         onChangeText={set("firstName")}
         onBlur={saveOnBlur("firstName", "firstName")}
+        maxLength={FIELD_LIMITS.name}
         autoCapitalize="words"
       />
       <Field
@@ -201,6 +207,7 @@ export function EditProfileScreen({
         value={local.lastName}
         onChangeText={set("lastName")}
         onBlur={saveOnBlur("lastName", "lastName")}
+        maxLength={FIELD_LIMITS.name}
         autoCapitalize="words"
       />
       <Field
@@ -209,6 +216,7 @@ export function EditProfileScreen({
         value={local.role}
         onChangeText={set("role")}
         onBlur={saveOnBlur("role", "role")}
+        maxLength={FIELD_LIMITS.role}
         autoCapitalize="words"
       />
 
@@ -226,9 +234,43 @@ export function EditProfileScreen({
             value={local.company}
             onChangeText={set("company")}
             onBlur={saveOnBlur("company", "company")}
+            maxLength={FIELD_LIMITS.company}
             autoCapitalize="words"
           />
         ))}
+
+      {userType === "sponsor" && !!company && (
+        <View style={styles.field}>
+          <View style={styles.fieldLabelRow}>
+            <Text style={styles.fieldLabel}>TIME AT THIS COMPANY</Text>
+          </View>
+          <View style={styles.optionRow}>
+            {TENURE_OPTIONS.map((option) => {
+              const selected = yearsAtCompany === option;
+              return (
+                <TouchableOpacity
+                  key={option}
+                  style={[styles.option, selected && styles.optionOn]}
+                  onPress={() => {
+                    if (selected) return;
+                    run(() => onSaveField("yearsAtCompany", option)).catch(
+                      () => {},
+                    );
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                >
+                  <Text
+                    style={[styles.optionText, selected && styles.optionTextOn]}
+                  >
+                    {option}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
 
       <LockedField
         label="EMAIL"
@@ -251,6 +293,7 @@ export function EditProfileScreen({
         </View>
         <TextInput
           style={[styles.input, styles.bioInput]}
+          accessibilityLabel="Bio"
           value={local.bio}
           onChangeText={set("bio")}
           onBlur={saveOnBlur("bio", "bio")}
@@ -293,6 +336,7 @@ export function EditProfileScreen({
             <MapPin color={Colors.faint} size={18} />
             <TextInput
               style={styles.locationInput}
+              accessibilityLabel="Location"
               placeholder="e.g., San Francisco, CA"
               placeholderTextColor={Colors.muted}
               value={local.location}
@@ -366,13 +410,22 @@ export function EditProfileScreen({
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>WORK PREFERENCES</Text>
             <View style={{ gap: 8, marginTop: 4 }}>
-              {["Remote", "Hybrid", "On-site"].map((preference) => {
+              {/* Plus anything saved that isn't offered (any more), so it can
+                  still be taken off. */}
+              {[
+                ...new Set<string>([
+                  ...WORK_PREFERENCE_OPTIONS,
+                  ...workPreferences,
+                ]),
+              ].map((preference) => {
                 const selected = workPreferences.includes(preference);
                 return (
                   <TouchableOpacity
                     key={preference}
                     style={styles.checkboxRow}
                     onPress={() => onToggleWorkPreference(preference)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: selected }}
                     hitSlop={hitSlopTo44(300, 22)}
                   >
                     <View
@@ -410,6 +463,8 @@ export function EditProfileScreen({
               <View style={styles.addTagRow}>
                 <TextInput
                   style={styles.tagInput}
+                  accessibilityLabel="Add a desired role"
+                  maxLength={FIELD_LIMITS.role}
                   placeholder="Add role..."
                   value={newRoleTag}
                   autoCapitalize="words"
@@ -455,6 +510,7 @@ function Field({
   onBlur: () => void;
   keyboardType?: "phone-pad" | "numeric" | "default";
   autoCapitalize?: "words" | "none" | "sentences";
+  maxLength?: number;
 }) {
   return (
     <View style={styles.field}>
@@ -464,6 +520,7 @@ function Field({
       </View>
       <TextInput
         style={styles.input}
+        accessibilityLabel={label.charAt(0) + label.slice(1).toLowerCase()}
         value={value}
         onChangeText={onChangeText}
         onBlur={onBlur}
@@ -583,6 +640,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  optionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  option: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.offWhite,
+  },
+  optionOn: { backgroundColor: Colors.ink, borderColor: Colors.ink },
+  optionText: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.ink },
+  optionTextOn: { color: Colors.paper },
   checkboxRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   checkbox: {
     width: 22,

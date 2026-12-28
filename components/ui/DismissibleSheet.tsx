@@ -128,6 +128,15 @@ interface DismissibleSheetProps {
    */
   instant?: boolean;
   /**
+   * Keep the sheet inside the space that's left (above the keyboard, or on a
+   * small phone at large text) instead of letting its top run off the screen.
+   * Put the body in a <SheetScrollView keyboardShouldPersistTaps="handled">
+   * and leave the buttons outside it: the body gives way, they stay put.
+   */
+  fitsScreen?: boolean;
+  /** While something is sending: a drag springs back instead of closing. */
+  locked?: boolean;
+  /**
    * VoiceOver two-finger scrub (escape) handler. Defaults to `onDismiss`, so
    * every sheet gets an accessible way out even when it has no visible Close.
    */
@@ -141,6 +150,8 @@ export function DismissibleSheet({
   fullSheetGesture = false,
   scrollDismiss = false,
   instant = false,
+  fitsScreen = false,
+  locked = false,
   onAccessibilityEscape,
 }: DismissibleSheetProps) {
   // LIVE window height (not a module-level snapshot): the slide-out target
@@ -160,8 +171,9 @@ export function DismissibleSheet({
   const settle = (velocityY: number) => {
     "worklet";
     if (
-      translateY.value > DISMISS_DISTANCE ||
-      (velocityY > DISMISS_VELOCITY && translateY.value > 0)
+      !locked &&
+      (translateY.value > DISMISS_DISTANCE ||
+        (velocityY > DISMISS_VELOCITY && translateY.value > 0))
     ) {
       translateY.value = withTiming(
         windowHeight,
@@ -260,7 +272,7 @@ export function DismissibleSheet({
     <Animated.View
       entering={instant ? undefined : SlideInDown}
       exiting={instant ? undefined : SlideOutDown}
-      style={[style, animatedStyle]}
+      style={[style, fitsScreen && styles.shrink, animatedStyle]}
       onAccessibilityEscape={onAccessibilityEscape ?? onDismiss}
     >
       {inner}
@@ -268,7 +280,7 @@ export function DismissibleSheet({
   );
 
   return (
-    <GestureHandlerRootView style={styles.root}>
+    <GestureHandlerRootView style={[styles.root, fitsScreen && styles.rootFits]}>
       {scrollDismiss ? (
         <GestureDetector gesture={scrollPan}>{sheet}</GestureDetector>
       ) : fullSheetGesture ? (
@@ -290,6 +302,9 @@ const styles = StyleSheet.create({
   // The cap (600) is wider than any phone, so iPhone is unchanged. A static
   // max-width reads no window size, so it holds mid-rotation too.
   root: { ...sheetColumn },
+  // Clears the notch and leaves a strip of backdrop to tap.
+  rootFits: { flexShrink: 1, marginTop: 64 },
+  shrink: { flexShrink: 1 },
   // Full-width touch target around the visible pill so it's easy to grab.
   handleZone: {
     width: "100%",

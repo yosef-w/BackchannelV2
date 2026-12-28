@@ -111,7 +111,7 @@ export function UpNextCard({
         activeOpacity={0.7}
         onPress={() => onAction(row, "profile")}
         accessibilityRole="button"
-        accessibilityLabel={`${row.title}, ${row.context}`}
+        accessibilityLabel={[row.title, row.context].filter(Boolean).join(", ")}
       >
         {row.avatar.kind === "person" ? (
           <Avatar

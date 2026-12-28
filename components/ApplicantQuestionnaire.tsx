@@ -46,6 +46,7 @@ import {
 } from "@/constants/prompts";
 import { SKILLS_BY_INDUSTRY } from "@/constants/skills";
 import { PlacesAutocomplete } from "./ui/PlacesAutocomplete";
+import { SignupNameFields, useSignupName, type TypedName } from "./SignupName";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { clearLocalAccountData } from "@/lib/sessionTeardown";
@@ -63,14 +64,20 @@ import {
 } from "@/lib/analytics/mixpanel";
 import { HOME_INTRO_PENDING_KEY } from "./ui/HomeIntro";
 import {
-  classifyResume,
   getExtractedResumeText,
   updateApplicantProfile,
   updateGeneralProfile,
   uploadAndParseResume,
   uploadProfileImage,
 } from "@/lib/api";
+import { errorText } from "@/lib/apiError";
 import { authApi } from "@/lib/auth-api";
+import { requestCamera } from "@/lib/cameraPermission";
+import {
+  classifyKeepingTyped,
+  typedAnswersNow,
+} from "@/components/profile/classifyKeepingTyped";
+import { WORK_PREFERENCE_OPTIONS } from "@/constants/profileOptions";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { PhotoFramingGuide } from "@/components/profile/PhotoFramingGuide";
 import { PhotoSponsorPreview } from "@/components/profile/PhotoSponsorPreview";
@@ -179,19 +186,6 @@ interface ApplicantQuestionnaireProps {
   onPasswordRejected: () => void;
 }
 
-const WORK_PREFERENCE_OPTIONS = [
-  "Remote",
-  "Hybrid",
-  "On-site",
-  "Full-time",
-  "Part-time",
-  "Contract",
-  "Open to Relocation",
-  "Startup Stage",
-  "Enterprise",
-  "Series A–C",
-];
-
 // Resume-first flow. The resume comes FIRST: after it's parsed + AI-classified
 // we skip the steps it fills (industry, current role, skills) and only ask for
 // what a resume can't provide. Steps are keyed (not positional) so the list can
@@ -251,8 +245,21 @@ const questions = [
   },
 ];
 
-// Steps the résumé classify fills, and which we therefore skip once it succeeds.
-const RESUME_FILLED_KEYS = ["industry", "currentRole", "skills"];
+const MAX_SKILLS = 5;
+/** Matches what the same answers are held to in Edit profile. */
+const MAX_TEXT_ANSWER = 100;
+
+/** The steps the résumé really answered, which we therefore skip. A résumé
+ * can come back without a current role or an industry: skipping those too
+ * only surfaced later, as "Finish your card first" at the first swipe. */
+function stepsFilledByResume(): string[] {
+  const { professional, skills } = useUserProfileStore.getState().data;
+  return [
+    professional.targetIndustry?.trim() ? "industry" : "",
+    professional.currentRole?.trim() ? "currentRole" : "",
+    skills?.length ? "skills" : "",
+  ].filter(Boolean);
+}
 const STEP_KEYS = questions.map((q) => q.key);
 
 /** The request never got through, as opposed to the server refusing it. */
@@ -271,8 +278,8 @@ export function ApplicantQuestionnaire({
   // By key, not position: see utils/onboardingSteps.
   const [stepKey, setStepKey] = useState(STEP_KEYS[0]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  // True once the résumé has been parsed + classified — hides the steps it fills.
-  const [resumeFilled, setResumeFilled] = useState(false);
+  // The steps the résumé answered, hidden once it's been read.
+  const [resumeFilled, setResumeFilled] = useState<string[]>([]);
   // Guards against double-registration (registration now fires at the résumé
   // step). Seeded from the global auth state, not just `false` — a user
   // resuming an interrupted signup (see markOnboardingRegistered) is
@@ -412,7 +419,13 @@ export function ApplicantQuestionnaire({
   // or the user chooses to type it in manually.
   const [locationManual, setLocationManual] = useState(false);
 
-  const applicantData = useOnboardingStore((state) => state.applicantData);
+  const signupData = useOnboardingStore((state) => state.applicantData);
+  const name = useSignupName(signupData);
+  const applicantData = {
+    ...signupData,
+    firstName: name.first,
+    lastName: name.last,
+  };
   // Set by AuthScreen when this account was created via "Continue with
   // Apple/Google" and is still role-less — routes the résumé step's
   // account-creation call to completeSsoOnboarding() instead of
@@ -479,14 +492,6 @@ export function ApplicantQuestionnaire({
   // registration, when it's uploaded — the upload endpoint requires auth.
   const handlePickPhoto = async () => {
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        showToast(
-          "Photo access is off. Enable it in Settings to add a photo.",
-          "info",
-        );
-        return;
-      }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: true,
@@ -505,14 +510,7 @@ export function ApplicantQuestionnaire({
   // Capture a photo with the camera (alternative to the library).
   const handleTakePhoto = async () => {
     try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        showToast(
-          "Camera access is off. Enable it in Settings to take a photo.",
-          "info",
-        );
-        return;
-      }
+      if (!(await requestCamera())) return;
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         aspect: [1, 1],
@@ -559,8 +557,15 @@ export function ApplicantQuestionnaire({
           selectedInsights?: typeof selectedInsights;
           selectedWorkPreferences?: string[];
           locationText?: string;
+          typedName?: TypedName;
         }>(APPLICANT_DRAFT_KEY, identityEmail);
         if (d) {
+          const { typedName } = d;
+          if (typedName)
+            name.setTyped((t) => ({
+              first: t.first ?? typedName.first,
+              last: t.last ?? typedName.last,
+            }));
           if (d.answers) setAnswers(d.answers);
           if (Array.isArray(d.selectedSkills)) setSelectedSkills(d.selectedSkills);
           if (Array.isArray(d.selectedInsights))
@@ -593,6 +598,7 @@ export function ApplicantQuestionnaire({
       selectedInsights,
       selectedWorkPreferences,
       locationText,
+      typedName: name.typed,
     });
   }, [
     answers,
@@ -600,6 +606,7 @@ export function ApplicantQuestionnaire({
     selectedInsights,
     selectedWorkPreferences,
     locationText,
+    name.typed,
     identityEmail,
   ]);
 
@@ -706,7 +713,10 @@ export function ApplicantQuestionnaire({
         showToast(`Choose a different password. ${error.message}`, "error");
         onPasswordRejected();
       } else {
-        showToast(`Registration failed: ${error.message}`, "error");
+        showToast(
+          errorText(error, "Couldn't create your account. Please try again."),
+          "error",
+        );
       }
     },
   });
@@ -798,7 +808,13 @@ export function ApplicantQuestionnaire({
         error.message || "unknown",
         ssoSession?.provider ?? "email",
       );
-      showToast(`Couldn't finish setting up your account: ${error.message}`, "error");
+      showToast(
+        errorText(
+          error,
+          "Couldn't finish setting up your account. Please try again.",
+        ),
+        "error",
+      );
     },
   });
 
@@ -808,7 +824,7 @@ export function ApplicantQuestionnaire({
       SKILLS_BY_INDUSTRY[selectedIndustry] || SKILLS_BY_INDUSTRY.Other;
     return industrySkills
       .filter((skill) =>
-        skill.toLowerCase().includes(searchQuery.toLowerCase()),
+        skill.toLowerCase().includes(searchQuery.trim().toLowerCase()),
       )
       .sort((a, b) => a.localeCompare(b));
   }, [searchQuery, answers]);
@@ -851,6 +867,29 @@ export function ApplicantQuestionnaire({
         return;
       }
     }
+    // The account was there before this name was: a sign-up picked up again
+    // after a restart, or a name changed by coming back to this step.
+    const { data: profile, updatePersonal } = useUserProfileStore.getState();
+    if (
+      profile.personal.firstName.trim() !== name.first ||
+      profile.personal.lastName.trim() !== name.last
+    ) {
+      try {
+        await updateGeneralProfile({
+          first_name: name.first,
+          last_name: name.last,
+        });
+        await updatePersonal({ firstName: name.first, lastName: name.last });
+      } catch (err) {
+        console.warn("[Questionnaire] Couldn't save the name:", err);
+        showToast(
+          errorText(err, "Couldn't save your name. Please try again."),
+          "error",
+        );
+        setIsSubmitting(false);
+        return;
+      }
+    }
     if (
       selectedFileAsset &&
       selectedFileAsset.uri !== handledResumeRef.current
@@ -879,6 +918,8 @@ export function ApplicantQuestionnaire({
       // classify can still be recovered after we release the user (see
       // attemptLateRecovery below).
       let resumePhaseStartedAt = Date.now();
+      // The name they signed up with, to survive the reading.
+      const typed = typedAnswersNow();
       // A hard backstop comfortably beyond RESUME_REQUEST_CEILING_MS (the
       // late-recovery logic's own worst-case budget) rather than no cap at
       // all — long enough to never fire before the pipeline's own timing
@@ -907,7 +948,7 @@ export function ApplicantQuestionnaire({
         const text = parsed.extracted_text;
         setFilm((s) => (s ? { ...s, resumeText: text } : s));
         resumePhaseStartedAt = Date.now();
-        await classifyResume(resumeController.signal);
+        await classifyKeepingTyped(typed, resumeController.signal);
         await fetchFromBackend();
       })();
 
@@ -939,10 +980,10 @@ export function ApplicantQuestionnaire({
           // safe to call again even if an earlier attempt secretly
           // succeeded too, since it just recomputes from the same stored
           // text and overwrites with an equivalent result.
-          await classifyResume(resumeController.signal);
+          await classifyKeepingTyped(typed, resumeController.signal);
           await fetchFromBackend();
           if (resumeHarvestClosedRef.current) return;
-          setResumeFilled(true);
+          setResumeFilled(stepsFilledByResume());
           showToast(
             "Résumé read. We've filled in your experience and skills.",
             "success",
@@ -986,7 +1027,7 @@ export function ApplicantQuestionnaire({
           filmDoneRef.current = resolve;
           setFilm((s) => (s ? { ...s, resolved: true, rows } : s));
         });
-        setResumeFilled(true);
+        setResumeFilled(stepsFilledByResume());
         // The film's "Here's what we found" hands directly into the review
         // sheet: show everything the résumé filled, then the CTA continues
         // into the remaining questions (the parts a résumé can't answer).
@@ -1029,7 +1070,7 @@ export function ApplicantQuestionnaire({
             "We couldn't read your résumé. It may be a scanned image. You can fill those details in yourself.",
             "info",
           );
-          // resumeFilled stays false → the manual industry/role/skills steps show.
+          // resumeFilled stays empty → the manual industry/role/skills steps show.
         }
       } finally {
         filmDoneRef.current = null;
@@ -1079,14 +1120,14 @@ export function ApplicantQuestionnaire({
         insights: selectedInsights,
         work_preferences: selectedWorkPreferences,
       };
-      // Industry/role/skills are filled by the résumé classify when present;
-      // only send them from the manual steps when there was no résumé.
-      if (!resumeFilled) {
-        if (answers["industry"]) patch.industry = answers["industry"];
-        if (answers["currentRole"])
-          patch.current_role = answers["currentRole"];
+      // Whichever of these the résumé didn't fill were asked for instead.
+      const asked = (key: string) => !resumeFilled.includes(key);
+      if (asked("industry") && answers["industry"])
+        patch.industry = answers["industry"];
+      if (asked("currentRole") && answers["currentRole"])
+        patch.current_role = answers["currentRole"];
+      if (asked("skills") && selectedSkills.length)
         patch.skills = selectedSkills;
-      }
       await updateApplicantProfile(patch);
 
       // Before the photo, the slowest and likeliest to fail.
@@ -1215,8 +1256,10 @@ export function ApplicantQuestionnaire({
   const toggleSkill = (skill: string) => {
     if (selectedSkills.includes(skill)) {
       setSelectedSkills(selectedSkills.filter((s) => s !== skill));
-    } else if (selectedSkills.length < 5) {
+    } else if (selectedSkills.length < MAX_SKILLS) {
       setSelectedSkills([...selectedSkills, skill]);
+    } else {
+      showToast("You can pick 5. Tap one to swap it out.", "info");
     }
   };
 
@@ -1250,9 +1293,9 @@ export function ApplicantQuestionnaire({
 
   // The steps actually shown: once the résumé is classified, drop the ones it
   // filled so the user only answers what's left.
-  const activeQuestions = resumeFilled
-    ? questions.filter((q) => !RESUME_FILLED_KEYS.includes(q.key))
-    : questions;
+  const activeQuestions = questions.filter(
+    (q) => !resumeFilled.includes(q.key),
+  );
   const safeIndex = stepIndex(
     STEP_KEYS,
     activeQuestions.map((q) => q.key),
@@ -1285,9 +1328,9 @@ export function ApplicantQuestionnaire({
   const isPhotoScreen = question.type === "photo";
   const isLocationScreen = question.type === "location";
   const canContinue = isResumeScreen
-    ? true // Résumé is optional — can upload or skip
+    ? name.complete // Résumé is optional — can upload or skip
     : isSkillsScreen
-    ? selectedSkills.length > 0 && selectedSkills.length <= 5
+    ? selectedSkills.length > 0 && selectedSkills.length <= MAX_SKILLS
     : isTextScreen
       ? answers[question.key]?.trim().length > 0
       : isInsightsScreen
@@ -1300,7 +1343,7 @@ export function ApplicantQuestionnaire({
             ? !!selectedPhotoUri // Required — photo is a gate field
             : isLocationScreen
               ? locationText.trim().length > 0 // Required — gate field
-              : true;
+              : !!answers[question.key]; // select
 
   const progressBarStyle = useAnimatedStyle(() => ({
     width: withTiming(`${progress}%`, { duration: 400 }),
@@ -1347,6 +1390,9 @@ export function ApplicantQuestionnaire({
                 key={question.key}
                 entering={FadeInDown.duration(500)}
               >
+                {isResumeScreen && (
+                  <SignupNameFields name={name} audience="sponsors" />
+                )}
                 <Text style={styles.questionText}>{question.question}</Text>
 
                 {(isResumeScreen || isPhotoScreen || isLocationScreen) &&
@@ -1362,6 +1408,11 @@ export function ApplicantQuestionnaire({
                       return (
                         <TouchableOpacity
                           key={option}
+                          accessibilityRole="radio"
+                          accessibilityState={{
+                            checked: isSelected,
+                            disabled: !isEnabled,
+                          }}
                           onPress={() =>
                             isEnabled &&
                             setAnswers({
@@ -1414,6 +1465,13 @@ export function ApplicantQuestionnaire({
                       }
                       style={styles.textInput}
                       autoCapitalize="words"
+                      accessibilityLabel={question.question}
+                      maxLength={MAX_TEXT_ANSWER}
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => {
+                        if (canContinue && !isSubmitting) handleNext();
+                      }}
                       // After the résumé film, the flow advances to this
                       // question UNDER the review sheet — autofocusing then
                       // summons the keyboard over the overlay. Focus only
@@ -1437,15 +1495,32 @@ export function ApplicantQuestionnaire({
                         value={searchQuery}
                         onChangeText={setSearchQuery}
                         autoCapitalize="none"
+                        accessibilityLabel="Search skills"
+                        returnKeyType="search"
                         style={styles.searchInput}
                       />
                     </View>
+                    {/* Up here, not under a list long enough to hide it:
+                        it's also why Continue is still off. */}
+                    <Text style={styles.skillCount}>
+                      {selectedSkills.length
+                        ? `${selectedSkills.length} of ${MAX_SKILLS} selected`
+                        : "Pick at least one to continue"}
+                    </Text>
+                    {filteredSkills.length === 0 && (
+                      <Text style={styles.noSkills}>
+                        No skills match &quot;{searchQuery.trim()}&quot;. Try a
+                        shorter word.
+                      </Text>
+                    )}
                     <View style={styles.skillsGrid}>
                       {filteredSkills.map((skill) => {
                         const isSelected = selectedSkills.includes(skill);
                         return (
                           <TouchableOpacity
                             key={skill}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: isSelected }}
                             onPress={() => toggleSkill(skill)}
                             style={[
                               styles.skillItem,
@@ -1464,9 +1539,6 @@ export function ApplicantQuestionnaire({
                         );
                       })}
                     </View>
-                    <Text style={styles.selectionCount}>
-                      {selectedSkills.length} of 5 selected
-                    </Text>
                   </View>
                 )}
 
@@ -1496,6 +1568,8 @@ export function ApplicantQuestionnaire({
                         return (
                           <TouchableOpacity
                             key={option}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: isSelected }}
                             onPress={() => {
                               setSelectedWorkPreferences(
                                 isSelected
@@ -1555,6 +1629,7 @@ export function ApplicantQuestionnaire({
                     </TouchableOpacity>
                     <View style={styles.photoBtnRow}>
                       <TouchableOpacity
+                        accessibilityRole="button"
                         onPress={handlePickPhoto}
                         style={styles.photoPickBtn}
                       >
@@ -1563,6 +1638,7 @@ export function ApplicantQuestionnaire({
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
+                        accessibilityRole="button"
                         onPress={handleTakePhoto}
                         style={styles.photoPickBtn}
                       >
@@ -1574,6 +1650,7 @@ export function ApplicantQuestionnaire({
                         skippers are simply prompted again there. */}
                     {!selectedPhotoUri && (
                       <TouchableOpacity
+                        accessibilityRole="button"
                         onPress={handleNext}
                         style={styles.photoSkipBtn}
                       >
@@ -1657,6 +1734,7 @@ export function ApplicantQuestionnaire({
                   <>
                     {!selectedFileAsset ? (
                       <TouchableOpacity
+                        accessibilityRole="button"
                         onPress={handleFilePick}
                         style={styles.fileContainer}
                         activeOpacity={0.75}
@@ -1665,7 +1743,7 @@ export function ApplicantQuestionnaire({
                           <Upload color={Colors.ink} size={28} strokeWidth={2} />
                         </View>
                         <Text style={styles.fileTitle}>
-                          Tap to upload your resume
+                          Tap to upload your résumé
                         </Text>
                         <Text style={styles.fileSubtitle}>
                           PDF only · Max 10 MB
@@ -1698,7 +1776,7 @@ export function ApplicantQuestionnaire({
                                 : ""}
                               {selectedFileAsset.mimeType?.includes("pdf")
                                 ? "PDF"
-                                : "Word Document"}
+                                : "Word document"}
                             </Text>
                           </View>
                           <TouchableOpacity
@@ -1724,6 +1802,7 @@ export function ApplicantQuestionnaire({
                             Ready to submit
                           </Text>
                           <TouchableOpacity
+                            accessibilityRole="button"
                             onPress={handleFilePick}
                             activeOpacity={0.7}
                           >
@@ -1743,6 +1822,7 @@ export function ApplicantQuestionnaire({
           <View style={styles.footer}>
             <ScreenContainer variant="form">
               <TouchableOpacity
+                accessibilityRole="button"
                 onPress={handleNext}
                 disabled={!canContinue || isSubmitting}
                 style={[
@@ -1758,7 +1838,7 @@ export function ApplicantQuestionnaire({
                       {isResumeScreen && !selectedFileAsset
                         ? "Skip for now"
                         : isLastQuestion
-                          ? "Complete Profile"
+                          ? "Complete profile"
                           : "Continue"}
                     </Text>
                     <ArrowRight color={Colors.paper} size={20} />
@@ -1911,6 +1991,7 @@ export function ApplicantQuestionnaire({
             <View style={styles.reviewFooter}>
               <ScreenContainer variant="form">
                 <TouchableOpacity
+                  accessibilityRole="button"
                   style={styles.reviewPrimaryBtn}
                   onPress={handleReviewConfirm}
                   activeOpacity={0.85}
@@ -2130,7 +2211,7 @@ const styles = StyleSheet.create({
     height: 54,
     borderWidth: 1,
     borderColor: Colors.border,
-    marginBottom: 24,
+    marginBottom: 10,
   },
   searchInput: {
     flex: 1,
@@ -2162,6 +2243,19 @@ const styles = StyleSheet.create({
     color: Colors.faint,
     fontFamily: Fonts.sansSemiBold,
     textAlign: "center",
+  },
+  skillCount: {
+    marginTop: 4,
+    marginBottom: 14,
+    fontSize: 13,
+    fontFamily: Fonts.sansMedium,
+    color: Colors.muted,
+  },
+  noSkills: {
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: Fonts.sans,
+    color: Colors.body,
   },
   insightsSubtitle: {
     fontFamily: Fonts.sans,

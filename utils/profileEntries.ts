@@ -41,21 +41,28 @@ const text = (v: unknown): string =>
 const row = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" ? (v as Record<string, unknown>) : {};
 
+// "Jan 2022 – Present", "2019 - 2022", "June 2019 to Present". A bare hyphen
+// only counts right after a year and before another date, so "2019-01 -
+// 2022-03" keeps its months.
+const RANGE =
+  /\s+(?:-|to)\s+|\s*[\u2013\u2014]\s*|(?<=\d{4})-(?=\d{4}$|[A-Za-z]|\d{1,2}\/)/i;
+
 export function normalizeExperience(raw: unknown): ExperienceRow {
   const r = row(raw);
   let startDate = text(r.startDate);
   let endDate = text(r.endDate);
   let current = r.current === true;
-  if (!startDate && text(r.dates)) {
-    // "Jan 2022 – Present", "2019 - 2022"
-    // A bare hyphen only counts between two years, so "2019-01 - 2022-03"
-    // keeps its months.
-    const [from = "", to = ""] = text(r.dates).split(
-      /\s+(?:-|to)\s+|\s*[\u2013\u2014]\s*|(?<=^\d{4})-(?=\d{4}$|\D)/i,
-    );
+  // Also a whole range saved as the start date, which earlier versions of
+  // the app did to "June 2019 to Present".
+  const range = startDate ? (endDate || current ? "" : startDate) : text(r.dates);
+  const [from = "", to = ""] = range.split(RANGE);
+  if (to || !startDate) {
     startDate = from.trim();
-    current = /present|current|now/i.test(to);
-    endDate = current ? "" : to.trim();
+    endDate = to.trim();
+  }
+  if (/^(present|current|currently|now|today)$/i.test(endDate.trim())) {
+    current = true;
+    endDate = "";
   }
   return {
     ...r,

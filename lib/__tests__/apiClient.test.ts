@@ -36,7 +36,13 @@ jest.mock("@/stores/useAuthStore", () => ({
 
 import { trackApiError } from "@/lib/analytics/mixpanel";
 import { captureApiServerError, logBreadcrumb } from "@/lib/sentry";
-import { api } from "../api";
+import {
+  api,
+  createJobFromUrl,
+  getSponsorRequests,
+  getWaitlistedJobs,
+  listReferrals,
+} from "../api";
 
 const mockTrackApiError = trackApiError as jest.Mock;
 const mockCaptureServerError = captureApiServerError as jest.Mock;
@@ -327,7 +333,7 @@ describe("failure reporting + scrubbing", () => {
     );
 
     fetchMock.mockResolvedValueOnce(res(418, {}));
-    await expect(api.get("/api/teapot/")).rejects.toThrow("API Error: 418");
+    await expect(api.get("/api/teapot/")).rejects.toMatchObject({ status: 418, generic: true });
   });
 });
 
@@ -365,5 +371,42 @@ describe("multipart uploads", () => {
       Authorization: "Bearer new-token",
     });
     expect(retryConfig.headers).not.toHaveProperty("Content-Type");
+  });
+});
+
+describe("list sizes and slow endpoints", () => {
+  it("asks for full lists, not the server's first 20", async () => {
+    fetchMock.mockResolvedValue(res(200, {}));
+    await getWaitlistedJobs();
+    await listReferrals();
+    await getSponsorRequests();
+    const urls = fetchMock.mock.calls.map(([u]) => String(u));
+    expect(urls).toHaveLength(3);
+    urls.forEach((u) => expect(u).toContain("limit=200"));
+  });
+
+  it("waits out the server's own limit when creating a role, and no other call does", async () => {
+    jest.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      fetchMock.mockImplementation((_u: string, init: RequestInit) => {
+        signals.push(init.signal as AbortSignal);
+        expect(init).not.toHaveProperty("timeoutMs");
+        return new Promise(() => {});
+      });
+      void createJobFromUrl({
+        url: "https://a.co/1",
+        structured: null,
+        rawText: "",
+        insights: { dayToDay: "", teamCulture: "", idealCandidate: "", insiderInsights: "" },
+      });
+      void getWaitlistedJobs();
+      await jest.advanceTimersByTimeAsync(96_000);
+      expect(signals.map((s) => s.aborted)).toEqual([false, true]);
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(signals[0].aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

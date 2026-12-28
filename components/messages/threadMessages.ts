@@ -2,6 +2,7 @@
 // paged loader) so the ordering and de-duplication rules can be tested
 // without a socket or a screen. MessagesView owns the state.
 
+import { isRateLimited } from "@/lib/apiError";
 import { api } from "@/lib/api";
 
 /** One chat message as the thread renders it. `id` is "temp-…" for an
@@ -160,7 +161,7 @@ export function describeSendFailure(err: unknown): SendFailure {
       expected: true,
     };
   }
-  if (/rate limit|throttled/i.test(raw)) {
+  if (isRateLimited(err)) {
     return {
       message: "You're sending messages too quickly. Wait a minute, then try again.",
       closed: false,
@@ -189,16 +190,34 @@ export interface TextPart {
   url?: string;
 }
 
-/** Split a message into plain text and its http(s) links. */
+/** A link without the punctuation that follows it. A closing bracket stays
+ * when it closes one inside the link, as in ".../wiki/Mercury_(planet)". */
+function trimLink(raw: string): string {
+  const count = (text: string, char: string) => text.split(char).length - 1;
+  let link = raw;
+  for (;;) {
+    const last = link.slice(-1);
+    const open = last === ")" ? "(" : last === "]" ? "[" : "";
+    const loose = open
+      ? count(link, last) > count(link, open)
+      : /[.,!?;:'"]/.test(last);
+    if (!loose) return link;
+    link = link.slice(0, -1);
+  }
+}
+
+/** Split a message into plain text and its web links. */
 export function splitLinks(content: string): TextPart[] {
   const parts: TextPart[] = [];
   let last = 0;
-  for (const match of content.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
-    // Punctuation that ends the sentence isn't part of the link.
-    const url = match[0].replace(/[.,!?;:'")\]]+$/, "");
+  for (const match of content.matchAll(
+    /https?:\/\/[^\s<>"]+|\bwww\.[a-z0-9-]+\.[a-z0-9][^\s<>"]*/gi,
+  )) {
+    const text = trimLink(match[0]);
+    const url = /^www\./i.test(text) ? `https://${text}` : text;
     if (match.index > last) parts.push({ text: content.slice(last, match.index) });
-    parts.push({ text: url, url });
-    last = match.index + url.length;
+    parts.push({ text, url });
+    last = match.index + text.length;
   }
   if (last < content.length) parts.push({ text: content.slice(last) });
   return parts;

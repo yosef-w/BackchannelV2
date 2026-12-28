@@ -81,7 +81,26 @@ describe("updateProfile", () => {
     expect(calls["/api/profile/sponsor/update/"]).toEqual({
       company: "Stripe",
       job_title: "Engineer",
+      duration: "",
       skills: ["Go"],
+    });
+  });
+
+  it("clears the time at a company when the company changes", async () => {
+    useAuthStore.setState({ role: "Sponsor", roles: ["Sponsor"] });
+    let calls = await send(
+      data({ professional: { company: "Stripe", yearsAtCompany: "" } }),
+      "professional",
+    );
+    expect(calls["/api/profile/sponsor/update/"]).toEqual({ company: "Stripe", duration: "" });
+    patch.mockClear();
+    calls = await send(
+      data({ professional: { company: "Stripe", yearsAtCompany: "1-3 years" } }),
+      "professional",
+    );
+    expect(calls["/api/profile/sponsor/update/"]).toEqual({
+      company: "Stripe",
+      duration: "1-3 years",
     });
   });
 

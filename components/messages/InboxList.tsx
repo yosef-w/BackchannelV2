@@ -5,6 +5,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { Avatar } from "../ui/Avatar";
 import { StatusChip } from "../ui/StatusChip";
 import { Colors, Fonts } from "@/constants/theme";
+import { formatServerDate, toMs } from "@/utils/serverTime";
 
 /**
  * The grouped Inbox list for one section (active / past / hidden).
@@ -47,16 +48,10 @@ interface InboxListProps {
   onSelect: (conversationId: string) => void;
 }
 
-/** Normalize a backend ISO string to UTC (append 'Z' when no offset present). */
-const normalizeToUtc = (s: string): string => {
-  const t = s.trim();
-  return /Z$/i.test(t) || /[+-]\d{2}:?\d{2}$/.test(t) ? s : `${s}Z`;
-};
-
 export const formatInboxTime = (timestamp: string) => {
-  const date = new Date(normalizeToUtc(timestamp));
-  const now = new Date();
-  const diff = now.getTime() - date.getTime();
+  const at = toMs(timestamp);
+  if (!at) return "";
+  const diff = Date.now() - at;
   // Guard against clock skew / future timestamps.
   if (diff < 0) return "just now";
   const minutes = Math.floor(diff / 60000);
@@ -67,15 +62,11 @@ export const formatInboxTime = (timestamp: string) => {
   if (minutes < 60) return `${minutes}m ago`;
   if (hours < 24) return `${hours}h ago`;
   if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatServerDate(timestamp);
 };
 
-const convTimeMs = (conv: InboxConversation) => {
-  const t = conv?.lastMessage?.createdAt;
-  if (!t) return 0;
-  const ms = new Date(t).getTime();
-  return Number.isNaN(ms) ? 0 : ms;
-};
+const convTimeMs = (conv: InboxConversation) =>
+  toMs(conv?.lastMessage?.createdAt);
 
 const groupByParticipant = (list: InboxConversation[]) => {
   const map = new Map<string, InboxConversation[]>();
@@ -205,6 +196,8 @@ function LeafRow({
       onPress={() => onSelect(conv.id)}
       style={[styles.row, !isLast && styles.rowDivider]}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityValue={unread ? { text: "Unread" } : undefined}
     >
       <MarginDot unread={unread} />
       <ConvAvatar
@@ -251,6 +244,8 @@ function SubRow({
       onPress={() => onSelect(conv.id)}
       style={styles.subRow}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityValue={unread ? { text: "Unread" } : undefined}
     >
       <View style={unread ? styles.subRowUnreadDot : styles.subRowDotSpacer} />
       <View style={styles.main}>
@@ -289,14 +284,18 @@ function GroupRow({
   onSelect: (id: string) => void;
 }) {
   const conv = group.latest;
+  const unread = variant === "active" && group.unreadCount > 0;
   return (
     <View style={!isLast && styles.rowDivider}>
       <TouchableOpacity
         onPress={onToggle}
         style={styles.row}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityValue={unread ? { text: "Unread" } : undefined}
       >
-        <MarginDot unread={variant === "active" && group.unreadCount > 0} />
+        <MarginDot unread={unread} />
         <ConvAvatar
           name={conv.otherParticipant?.name}
           imageUrl={conv.otherParticipant?.profileImageUrl}

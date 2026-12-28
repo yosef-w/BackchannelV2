@@ -23,7 +23,7 @@ import { AndroidInputFix, Colors, Fonts, Glass } from "@/constants/theme";
 import { hitSlopTo44 } from "@/lib/responsive";
 
 export function openRoleMeta(job: Job): string {
-  const pay = job.salary && job.salary !== "Competitive" ? job.salary : "";
+  const pay = job.salary || "";
   return [job.location, job.workArrangement === "Remote" && !/remote/i.test(job.location || "") ? "Remote" : "", pay]
     .filter(Boolean)
     .join(" · ");
@@ -155,6 +155,7 @@ export function OpenRolesSection({
   hidePasteLink = false,
   hasMore = false,
   searching = false,
+  allSponsored = false,
 }: {
   /** Open roles not yet sponsored by this sponsor, already filtered by search. */
   jobs: Job[];
@@ -180,6 +181,8 @@ export function OpenRolesSection({
   hasMore?: boolean;
   /** A search for those is still running. */
   searching?: boolean;
+  /** Roles were found here, and every one is already the sponsor's. */
+  allSponsored?: boolean;
 }) {
   const at = company.trim() || "your company";
   const label = eyebrow ?? `OPEN AT ${at.toUpperCase()}`;
@@ -190,7 +193,9 @@ export function OpenRolesSection({
     return (
       <View style={styles.section}>
         <Text style={styles.eyebrow}>{label}</Text>
-        {companySuggestions.length > 0 ? (
+        {allSponsored ? (
+          <Text style={styles.quiet}>You&apos;re sponsoring every open role at {at}.</Text>
+        ) : companySuggestions.length > 0 ? (
           <View style={styles.didYouMean}>
             <Text style={styles.dymTitle}>
               We can&apos;t find open roles for &ldquo;{at}&rdquo;. Did you mean one of these?

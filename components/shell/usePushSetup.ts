@@ -34,6 +34,8 @@ export function usePushSetup(userType: UserType) {
   // actual OS prompt only fires once this has been bumped by a contextual
   // moment (first match, first message sent).
   const [pushPromptTrigger, setPushPromptTrigger] = useState(0);
+  // This device is allowed to notify, so local reminders can be armed.
+  const [ready, setReady] = useState(false);
   const requestPushPermission = useCallback(() => {
     setPushPromptTrigger((n) => n + 1);
   }, []);
@@ -94,6 +96,8 @@ export function usePushSetup(userType: UserType) {
           return;
         }
 
+        if (active) setReady(true);
+
         // projectId is required by Expo SDK ≥50 for getExpoPushTokenAsync.
         const projectId = Constants.expoConfig?.extra?.eas?.projectId as
           | string
@@ -115,9 +119,6 @@ export function usePushSetup(userType: UserType) {
         setDeviceToken(token);
         console.log("[Shell] Push token registered:", token);
 
-        // Permission is confirmed granted at this point — schedule the daily
-        // "your deck is ready" local reminder. Idempotent.
-        scheduleDailyDeckReminder(userType);
       } catch (err) {
         // Non-fatal — the app works without push notifications. But this
         // device silently gets none until the next successful run, with
@@ -135,12 +136,26 @@ export function usePushSetup(userType: UserType) {
     };
   }, [isAuthenticated, setDeviceToken, pushPromptTrigger, userType]);
 
+  // ── Daily "your deck is ready" local reminder ───────────────────────────
+  // Re-armed when what it would say changes: today's deck gets opened, or a
+  // sponsor's roles load, or their first is added or last one stopped.
+  const deckOpenedOn = useJobsStore((state) => state.deckOpenedOn);
+  const hasRoles = useJobsStore((state) => state.sponsoredJobs.length > 0);
+  const rolesLoaded = useJobsStore((state) => state.rolesLoaded);
+  useEffect(() => {
+    if (!isAuthenticated || !ready) return;
+    scheduleDailyDeckReminder(userType);
+  }, [isAuthenticated, ready, userType, deckOpenedOn, hasRoles, rolesLoaded]);
+
   // ── Unfinished-deck local reminder ──────────────────────────────────────
   // When the app backgrounds with cards still left in today's deck, schedule
   // a one-time local nudge for later. Cancel it the moment the app comes
   // back to the foreground.
   useEffect(() => {
     if (!isAuthenticated) return;
+
+    // A cold start is a return too, and sends no "active" change.
+    if (AppState.currentState === "active") cancelUnfinishedDeckReminder();
 
     const onAppStateChange = (state: string) => {
       if (state === "background" || state === "inactive") {
@@ -149,7 +164,10 @@ export function usePushSetup(userType: UserType) {
           userType === "sponsor"
             ? jobsState.sponsorDeckLength
             : jobsState.jobs.length;
-        if (activeDeckLength === 0) return;
+        if (activeDeckLength === 0) {
+          cancelUnfinishedDeckReminder();
+          return;
+        }
         // Same real-length cap HomeView uses for `displayDeckSize` — a
         // sponsor with a small applicant pool, or an applicant in a thin
         // niche, can get fewer than a full deck (10, or 30 for members) back from the backend.
@@ -163,6 +181,8 @@ export function usePushSetup(userType: UserType) {
         const remaining = displaySize - jobsState.progress + 1;
         if (remaining > 0) {
           scheduleUnfinishedDeckReminder(remaining, userType);
+        } else {
+          cancelUnfinishedDeckReminder();
         }
       } else if (state === "active") {
         cancelUnfinishedDeckReminder();

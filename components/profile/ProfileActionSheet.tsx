@@ -2,6 +2,7 @@ import { X } from "@/components/ui/icons";
 import { BlurView } from "expo-blur";
 import React from "react";
 import {
+    ActivityIndicator,
     Modal,
     StyleSheet,
     Text,
@@ -9,7 +10,7 @@ import {
     useWindowDimensions,
     View,
 } from "react-native";
-import { DismissibleSheet } from "@/components/ui/DismissibleSheet";
+import { DismissibleSheet, SheetScrollView } from "@/components/ui/DismissibleSheet";
 import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 import { hitSlopTo44, sheetColumn, sheetMaxHeight } from "@/lib/responsive";
 
@@ -26,6 +27,9 @@ interface ProfileActionSheetProps {
   secondaryIcon?: React.ReactNode;
   onSecondary: () => void;
   onClose: () => void;
+  /** While set, the primary action is running: it shows this with a spinner
+   * and nothing in the sheet can be tapped. */
+  busyLabel?: string | null;
   /** Optional content between the subtitle and the actions (e.g. the photo
    * framing guide). */
   children?: React.ReactNode;
@@ -46,9 +50,12 @@ export function ProfileActionSheet({
   secondaryLabel,
   secondaryIcon,
   onSecondary,
-  onClose,
+  onClose: close,
+  busyLabel,
   children,
 }: ProfileActionSheetProps) {
+  const busy = !!busyLabel;
+  const onClose = busy ? () => {} : close;
   const { height } = useWindowDimensions();
   // Absolute px — a % maxHeight resolves against DismissibleSheet's
   // content-sized gesture-root wrapper, mis-measures, and floats the
@@ -58,7 +65,12 @@ export function ProfileActionSheet({
   const maxHeight = sheetMaxHeight(height, 0.9);
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
       <View style={styles.modalOverlay}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
@@ -89,9 +101,12 @@ export function ProfileActionSheet({
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.modalSubtitle}>{subtitle}</Text>
-
-          {children ? <View style={{ marginTop: 16 }}>{children}</View> : null}
+          {/* Scrolls when large text or a small phone runs out of room; the
+              buttons stay put below it. */}
+          <SheetScrollView style={{ flexGrow: 0, flexShrink: 1 }}>
+            <Text style={styles.modalSubtitle}>{subtitle}</Text>
+            {children ? <View style={{ marginTop: 16 }}>{children}</View> : null}
+          </SheetScrollView>
 
           <View style={{ gap: 12, marginTop: 12 }}>
             <TouchableOpacity
@@ -100,14 +115,23 @@ export function ProfileActionSheet({
                 { width: "100%", justifyContent: "center", borderWidth: 0 },
               ]}
               onPress={onPrimary}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityState={{ busy, disabled: busy }}
             >
-              {primaryIcon}
-              <Text style={styles.blackBtnText}>{primaryLabel}</Text>
+              {busy ? (
+                <ActivityIndicator color={Colors.paper} size="small" />
+              ) : (
+                primaryIcon
+              )}
+              <Text style={styles.blackBtnText}>{busyLabel || primaryLabel}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.whiteBtn}
               onPress={onSecondary}
+              disabled={busy}
+              accessibilityRole="button"
               hitSlop={hitSlopTo44(40, 12)}
             >
               {secondaryIcon}

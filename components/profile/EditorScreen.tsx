@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     alignItems: "center",
-    justifyContent: "flex-start",
+    justifyContent: "center",
   },
   // Compact nav-bar title (17px) — below the serif's readability floor,
   // system font kept, token color only. Shared by every settings

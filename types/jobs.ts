@@ -1,3 +1,7 @@
+import { listingText, listingTitle } from "@/utils/listingText";
+import { formatPay } from "@/utils/pay";
+import { factLabel } from "@/components/jobs/factLabel";
+
 /**
  * Job API Response Types
  * Based on the jobs/pack endpoint response
@@ -234,22 +238,21 @@ export function parseHighlights(highlightsStr: string): string[] {
 }
 
 /**
- * The employment type as a label ("FULL_TIME" → "Full-Time"), or "" when
+ * The employment type as a label ("FULL_TIME" → "Full-time"), or "" when
  * the posting doesn't give one: never assume full-time. Several types
- * ("['FULL_TIME', 'CONTRACT']" or "FULL_TIME, CONTRACTOR") → the first.
+ * ("['FULL_TIME', 'CONTRACT']", "[FULL_TIME]" or "FULL_TIME, CONTRACTOR")
+ * → the first.
  */
-export function parseEmploymentType(typeStr: string | null): string {
-  const text = (typeStr ?? "").trim();
-  if (!text) return "";
-  const list = text.startsWith("[") ? parseStringArray(text) : text.split(",");
-  const first = list.map((t) => String(t).trim()).find(Boolean) ?? "";
-  if (!first || first.toLowerCase() === "null") return "";
-  return first
-    .replace(/_/g, " ")
-    .toLowerCase()
-    .split(/\s+/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join("-");
+export function parseEmploymentType(typeStr: string | null | undefined): string {
+  // Scraped postings can send anything here, whatever the type says.
+  if (typeof typeStr !== "string") return "";
+  const first = typeStr
+    .replace(/[[\]{}"']/g, "")
+    .split(",")
+    .map((t) => t.trim())
+    .find(Boolean);
+  if (!first || /^(null|none)$/i.test(first)) return "";
+  return factLabel(first);
 }
 
 /**
@@ -270,34 +273,6 @@ export function workArrangementLabel(
   if (/^remote(\s+solely)?$/i.test(text)) return "Remote";
   if (/^(on[\s-]?site|in[\s-]?(office|person))$/i.test(text)) return "On-site";
   return text;
-}
-
-/** "150k"; amounts under a thousand (an hourly rate) stay whole. */
-function compactAmount(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(0)}k` : String(Math.round(n));
-}
-
-/**
- * Format salary range for display
- */
-export function formatSalary(
-  min: number | null,
-  max: number | null,
-  currency: string | null,
-): string {
-  if (!min && !max) return "Salary not specified";
-
-  const currSymbol = currency === "USD" ? "$" : currency || "";
-
-  if (min && max) {
-    return `${currSymbol}${compactAmount(min)} - ${currSymbol}${compactAmount(max)}`;
-  }
-
-  if (min) {
-    return `${currSymbol}${compactAmount(min)}+`;
-  }
-
-  return `Up to ${currSymbol}${compactAmount(max!)}`;
 }
 
 /**
@@ -329,30 +304,26 @@ export function transformJobApiResponse(apiJob: JobApiResponse): Job {
 
   return {
     id: apiJob.ID.toString(),
-    title: apiJob.TITLE,
-    company: apiJob.ORGANIZATION,
+    title: listingTitle(apiJob.TITLE),
+    company: listingTitle(apiJob.ORGANIZATION),
     // Empty when the posting doesn't say: the card leaves the fact out.
     location: locations[0] || "",
     locations,
     type: employmentType,
-    salary:
-      formatSalary(
-        apiJob.AI_SALARY_MINVALUE,
-        apiJob.AI_SALARY_MAXVALUE,
-        apiJob.AI_SALARY_CURRENCY,
-      ) !== "Salary not specified"
-        ? formatSalary(
-            apiJob.AI_SALARY_MINVALUE,
-            apiJob.AI_SALARY_MAXVALUE,
-            apiJob.AI_SALARY_CURRENCY,
-          )
-        : apiJob.SALARY_RAW || "",
+    // Empty when the posting gives no pay. SALARY_RAW is the server's own
+    // rendering of these same numbers ("$0k - $0k" for zeros), so it adds
+    // nothing to fall back on.
+    salary: formatPay(
+      apiJob.AI_SALARY_MINVALUE,
+      apiJob.AI_SALARY_MAXVALUE,
+      apiJob.AI_SALARY_CURRENCY,
+    ),
     salaryMin: apiJob.AI_SALARY_MINVALUE,
     salaryMax: apiJob.AI_SALARY_MAXVALUE,
     salaryCurrency: apiJob.AI_SALARY_CURRENCY,
     postedAt: formatPostedDate(apiJob.DATE_POSTED),
-    description: apiJob.DESCRIPTION_TEXT,
-    summary: apiJob.AI_JOB_SUMMARY,
+    description: listingText(apiJob.DESCRIPTION_TEXT),
+    summary: listingText(apiJob.AI_JOB_SUMMARY),
     skills,
     highlights,
     experienceLevel: apiJob.AI_EXPERIENCE_LEVEL,
@@ -374,8 +345,8 @@ export function transformJobApiResponse(apiJob: JobApiResponse): Job {
     isSponsored: apiJob.job_type === "sponsored",
     topApplicants: [],
     // PR #24 relevance scoring + content fields
-    requirementsSummary: apiJob.REQUIREMENTS_SUMMARY ?? null,
-    coreResponsibilities: apiJob.CORE_RESPONSIBILITIES ?? null,
+    requirementsSummary: listingText(apiJob.REQUIREMENTS_SUMMARY) || null,
+    coreResponsibilities: listingText(apiJob.CORE_RESPONSIBILITIES) || null,
     relevanceScore: apiJob.relevance_score ?? 0,
     // PR #40 sponsor-authored insights — backend already drops empty
     // sub-fields and omits the object when all four are blank, so we just
@@ -399,10 +370,12 @@ export function transformJobApiResponse(apiJob: JobApiResponse): Job {
       ? {
           userId: apiJob.sponsor.user_id,
           name:
-            apiJob.sponsor.name ||
+            // From the parts first: the server's joined name says "Maya
+            // None" for someone without a last name.
             [apiJob.sponsor.first_name, apiJob.sponsor.last_name]
               .filter(Boolean)
               .join(" ") ||
+            (apiJob.sponsor.name || "").replace(/\s*\bNone\b/g, "").trim() ||
             "Sponsor",
           role: apiJob.sponsor.job_title || "",
           image: apiJob.sponsor.photo_url || "",

@@ -1,3 +1,4 @@
+import { listingText, listingTitle } from "@/utils/listingText";
 import {
     getInterestedSponsors,
     getJobApplicantsLikes,
@@ -16,6 +17,10 @@ import {
     getLocalCheckInStages,
     getLocalCheckInTimes,
 } from "@/utils/checkInStageCache";
+import { parseEmploymentType, workArrangementLabel } from "@/types/jobs";
+import { formatPay } from "@/utils/pay";
+import { toMs } from "@/utils/serverTime";
+import { formatExperienceLevel } from "../jobs/jobTransforms";
 import { settleWaitlist } from "./settleWaitlist";
 import {
     getAcceptedSponsorRequests,
@@ -236,41 +241,51 @@ export interface JobOpportunity {
  * can spread the result over their base object without clobbering
  * anything; null when the posting isn't found (inactive, filtered, …).
  */
+/** The start of a title that's sure to match what's stored: we show "R&D",
+ * the server may hold "R&amp;D", and it searches the text as stored. */
+function searchable(text?: string): string | undefined {
+  const start = (text ?? "").split(/[^\x20-\x7e]|[&<>"']/)[0].trim();
+  return start.length >= 2 ? start : undefined;
+}
+
 export async function fetchSponsoredJobEnrichment(ref: {
   jobId?: string;
   title?: string;
   company?: string;
 }): Promise<Partial<JobOpportunity> | null> {
   const { jobs } = await getSponsoredJobs({
-    title: ref.title || undefined,
-    company: ref.company || undefined,
-    limit: 25,
+    title: searchable(ref.title),
+    company: searchable(ref.company),
+    limit: 100,
   });
   const row = ref.jobId
     ? jobs.find((j) => j.JOB_ID === ref.jobId)
     : jobs.find(
         (j) =>
-          (j.TITLE || "") === (ref.title || "") &&
-          (j.COMPANY || "") === (ref.company || ""),
+          listingTitle(j.TITLE) === listingTitle(ref.title) &&
+          listingTitle(j.COMPANY) === listingTitle(ref.company),
       );
   if (!row) return null;
 
   const enriched: Partial<JobOpportunity> = {};
-  if (row.TITLE) enriched.title = row.TITLE;
-  if (row.COMPANY) enriched.company = row.COMPANY;
+  if (row.TITLE) enriched.title = listingTitle(row.TITLE);
+  if (row.COMPANY) enriched.company = listingTitle(row.COMPANY);
   if (row.LOCATION) enriched.location = row.LOCATION;
-  if (row.SALARY_MIN && row.SALARY_MAX) {
-    // Compact — this renders in a one-line stat cell a third of the sheet
-    // wide, so every character of "range prose" costs legibility.
-    enriched.salary = `$${Math.round(row.SALARY_MIN / 1000)}–${Math.round(row.SALARY_MAX / 1000)}k`;
-    enriched.salaryMin = row.SALARY_MIN;
-    enriched.salaryMax = row.SALARY_MAX;
-  }
+  const pay = formatPay(row.SALARY_MIN, row.SALARY_MAX, row.SALARY_CURRENCY);
+  if (pay) enriched.salary = pay;
+  if (row.SALARY_MIN) enriched.salaryMin = row.SALARY_MIN;
+  if (row.SALARY_MAX) enriched.salaryMax = row.SALARY_MAX;
   if (row.SALARY_CURRENCY) enriched.salaryCurrency = row.SALARY_CURRENCY;
-  if (row.EXPERIENCE_LEVEL) enriched.experienceLevel = row.EXPERIENCE_LEVEL;
-  if (row.DESCRIPTION) enriched.description = row.DESCRIPTION;
-  if (row.RESPONSIBILITIES) enriched.coreResponsibilities = row.RESPONSIBILITIES;
-  if (row.WORK_ARRANGEMENT) enriched.workArrangement = row.WORK_ARRANGEMENT;
+  const level = formatExperienceLevel(row.EXPERIENCE_LEVEL);
+  if (level) enriched.experienceLevel = level;
+  if (row.DESCRIPTION) enriched.description = listingText(row.DESCRIPTION);
+  if (row.RESPONSIBILITIES) enriched.coreResponsibilities = listingText(row.RESPONSIBILITIES);
+  const setting = workArrangementLabel(
+    row.WORK_ARRANGEMENT,
+    row.REMOTE_OPTION,
+    row.LOCATION,
+  );
+  if (setting) enriched.workArrangement = setting;
   if (row.URL) enriched.url = row.URL;
 
   const skills = parseSkillsField(
@@ -323,6 +338,9 @@ export interface InterestedApplicant {
   jobId: string;
   jobTitle: string;
   jobCompany: string;
+  /** Another of this sponsor's roles couldn't be read, so the list this row
+   * belongs to is missing people. */
+  listIncomplete?: boolean;
 }
 
 export interface WaitlistedJob {
@@ -403,8 +421,8 @@ export const interestedSponsorsQuery = (userType: string) => ({
         // Job context shipped in PR #55 — the role the sponsor was
         // viewing when they liked. Drives the "Wants you for ..."
         // line on the Interested-in-You card.
-        jobTitle: s.JOB_TITLE || "",
-        jobCompany: s.JOB_COMPANY || "",
+        jobTitle: listingTitle(s.JOB_TITLE),
+        jobCompany: listingTitle(s.JOB_COMPANY),
       }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -465,7 +483,7 @@ export const matchesQuery = (userType: string) => ({
           // ISO, never a locale string: rows sort on this and format it.
           date: matchedAt || "",
           appliedRole:
-            match.job?.title || match.TITLE || match.JOB_TITLE || "",
+            listingTitle(match.job?.title || match.TITLE || match.JOB_TITLE),
           experience: "", // Not provided by API
           skills: [], // Not provided by API
           jobId: match.JOB_ID || match.job?.id || "",
@@ -518,7 +536,7 @@ export const matchesQuery = (userType: string) => ({
           undefined,
         status: "connected",
         date: matchedAt || "",
-        appliedRole: match.TITLE || "",
+        appliedRole: listingTitle(match.TITLE),
         experience: "",
         skills,
         jobId: match.JOB_ID || "",
@@ -560,24 +578,33 @@ export const likedJobsQuery = (userType: string) => ({
     };
 
     // Transform API response to JobOpportunity interface
-    return likedJobsArray.map((likedJob: any) => ({
+    return likedJobsArray.map((likedJob: any) => {
+      const workArrangement = workArrangementLabel(
+        likedJob.WORK_ARRANGEMENT,
+        likedJob.REMOTE_OPTION,
+        likedJob.LOCATION,
+      );
+      return {
       id: String(likedJob.LIKE_ID || likedJob.id || `tmp-${Math.random()}`),
       likeId: likedJob.LIKE_ID || "",
       jobId: likedJob.JOB_ID || "",
-      title: likedJob.TITLE || likedJob.job_title || "Untitled Position",
-      company: likedJob.COMPANY || likedJob.company || "Unknown Company",
+      title: listingTitle(likedJob.TITLE || likedJob.job_title) || "Untitled role",
+      company: listingTitle(likedJob.COMPANY || likedJob.company) || "Unknown company",
       location:
-        likedJob.LOCATION || (likedJob.REMOTE_OPTION ? "Remote" : ""),
+        likedJob.LOCATION ||
+        // REMOTE_OPTION is also set on hybrid roles.
+        (likedJob.REMOTE_OPTION && workArrangement !== "Hybrid" ? "Remote" : ""),
       remoteOption: !!likedJob.REMOTE_OPTION,
-      salary:
-        likedJob.SALARY_MIN && likedJob.SALARY_MAX
-          ? `$${Math.round(likedJob.SALARY_MIN / 1000)}k – $${Math.round(likedJob.SALARY_MAX / 1000)}k`
-          : "Competitive",
+      salary: formatPay(
+        likedJob.SALARY_MIN,
+        likedJob.SALARY_MAX,
+        likedJob.SALARY_CURRENCY,
+      ),
       salaryMin: likedJob.SALARY_MIN ?? undefined,
       salaryMax: likedJob.SALARY_MAX ?? undefined,
       salaryCurrency: likedJob.SALARY_CURRENCY || "USD",
-      type: likedJob.EXPERIENCE_LEVEL || "Full-time",
-      experienceLevel: likedJob.EXPERIENCE_LEVEL || "",
+      type: parseEmploymentType(likedJob.EMPLOYMENT_TYPE),
+      experienceLevel: formatExperienceLevel(likedJob.EXPERIENCE_LEVEL),
       image: likedJob.SPONSOR_PHOTO_URL || "",
       // Defensive: backend may surface either naming once it joins
       // logos into /api/likes/jobs/. Until then this stays undefined
@@ -585,28 +612,29 @@ export const likedJobsQuery = (userType: string) => ({
       companyLogoUrl:
         likedJob.LOGO_URL || likedJob.ORGANIZATION_LOGO || undefined,
       url: likedJob.URL || likedJob.url || undefined,
-      description: likedJob.DESCRIPTION || "",
+      description: listingText(likedJob.DESCRIPTION),
       // ATS-enriched fields from PR #41 — COALESCE'd from the sponsored
       // posting first, ats.silver_jobs second. Manually-created jobs
       // without a reference_job_id come back null and the sections stay
       // hidden.
-      coreResponsibilities: likedJob.RESPONSIBILITIES || "",
-      workArrangement: likedJob.WORK_ARRANGEMENT || "",
+      coreResponsibilities: listingText(likedJob.RESPONSIBILITIES),
+      workArrangement,
       skills: parseArray(likedJob.KEY_SKILLS),
       benefits: parseArray(likedJob.BENEFITS),
       status: likedJob.STATUS || "ACTIVE",
       likedAt: likedJob.LIKED_AT || likedJob.liked_at || "",
       sponsorInfo: {
         name:
-          likedJob.SPONSOR_FIRST_NAME && likedJob.SPONSOR_LAST_NAME
-            ? `${likedJob.SPONSOR_FIRST_NAME} ${likedJob.SPONSOR_LAST_NAME}`
-            : "Pending",
+          [likedJob.SPONSOR_FIRST_NAME, likedJob.SPONSOR_LAST_NAME]
+            .filter(Boolean)
+            .join(" ") || "Sponsor",
         role: likedJob.SPONSOR_JOB_TITLE || "Sponsor",
         image: likedJob.SPONSOR_PHOTO_URL || "",
         canRefer: likedJob.STATUS === "MATCHED",
         userId: likedJob.SPONSOR_USER_ID || undefined,
       },
-    }));
+      };
+    });
   },
 });
 
@@ -638,7 +666,7 @@ export const sponsorRequestsQuery = (userType: string) => ({
   queryFn: async (): Promise<SponsorRequest[]> => {
     try {
       const [response, accepted, ownPostings] = await Promise.all([
-        getSponsorRequests({ limit: 50 }),
+        getSponsorRequests({ limit: 200 }),
         getAcceptedSponsorRequests(),
         // Best-effort: if it fails, show every request.
         getMyJobs()
@@ -664,8 +692,8 @@ export const sponsorRequestsQuery = (userType: string) => ({
             applicantName: name,
             applicantPhoto: r.PHOTO_URL,
             jobId: r.JOB_ID,
-            jobTitle: r.JOB_TITLE ?? "Untitled role",
-            jobCompany: r.JOB_COMPANY ?? r.COMPANY ?? "",
+            jobTitle: listingTitle(r.JOB_TITLE) || "Untitled role",
+            jobCompany: listingTitle(r.JOB_COMPANY ?? r.COMPANY),
             createdAt: r.CREATED_AT,
           };
         });
@@ -682,8 +710,9 @@ export const sponsorRequestsQuery = (userType: string) => ({
 /**
  * Interested applicants (sponsor view) — applicants who swiped right on one
  * of the sponsor's active jobs but the sponsor hasn't liked them back.
- * Queries all active sponsored jobs in parallel, then flattens and
- * deduplicates.
+ * Queries all active sponsored jobs in parallel, then flattens. Someone who
+ * liked two of the roles is listed for each: likes, matches and referrals are
+ * all per role, so each one needs its own answer.
  */
 export const interestedApplicantsQuery = (userType: string) => ({
   queryKey: matchesScreenKeys.interestedApplicants(userType),
@@ -705,15 +734,23 @@ export const interestedApplicantsQuery = (userType: string) => ({
         activeJobs.map((job) =>
           getJobApplicantsLikes(job.JOB_ID).then((res) => ({
             jobId: job.JOB_ID,
-            jobTitle: job.TITLE,
-            jobCompany: job.COMPANY,
+            jobTitle: listingTitle(job.TITLE),
+            jobCompany: listingTitle(job.COMPANY),
             applicants: res.applicants,
           })),
         ),
       );
 
-      // Flatten fulfilled results, filter to ACTIVE (not yet matched),
-      // and deduplicate by applicant user ID (keep the most recent like)
+      // A role closed since the list was read is a 404, and has nobody
+      // waiting. Any other failure means people are missing.
+      const failures = results.flatMap((r) =>
+        r.status === "rejected" &&
+        !/404|not found/i.test(String(r.reason?.message ?? r.reason))
+          ? [r.reason]
+          : [],
+      );
+
+      // Flatten fulfilled results, filter to ACTIVE (not yet matched)
       const seen = new Set<string>();
       const all: InterestedApplicant[] = [];
       for (const result of results) {
@@ -722,8 +759,9 @@ export const interestedApplicantsQuery = (userType: string) => ({
         for (const a of applicants) {
           if (a.STATUS !== "ACTIVE") continue;
           if (myUserId && a.APPLICANT_USER_ID === myUserId) continue;
-          if (seen.has(a.APPLICANT_USER_ID)) continue;
-          seen.add(a.APPLICANT_USER_ID);
+          const key = `${a.APPLICANT_USER_ID}:${jobId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
           all.push({
             applicantUserId: a.APPLICANT_USER_ID,
             likedAt: a.LIKED_AT,
@@ -739,13 +777,17 @@ export const interestedApplicantsQuery = (userType: string) => ({
             jobId,
             jobTitle,
             jobCompany,
+            ...(failures.length ? { listIncomplete: true } : {}),
           });
         }
       }
 
+      // Nothing to show and something failed: say so, don't report "nobody".
+      if (failures.length && all.length === 0) throw failures[0];
+
       // Sort by most recently liked
       all.sort(
-        (a, b) => new Date(b.likedAt).getTime() - new Date(a.likedAt).getTime(),
+        (a, b) => toMs(b.likedAt) - toMs(a.likedAt),
       );
       return all;
     } catch (err) {
@@ -776,10 +818,19 @@ export const waitlistedJobsQuery = (userType: string) => ({
     ]);
     return settleWaitlist(response.jobs, likedIds).map((j) => ({
       ...j,
+      title: listingTitle(j.title),
+      organization: listingTitle(j.organization),
       outcomeMessage: outcomes[j.job_id]?.message,
     }));
   },
 });
+
+/**
+ * Referrals withdrawn a moment ago, still inside their Undo window: the
+ * server hasn't been told yet and still calls them active. Applied inside the
+ * query, so a refetch in that window can't bring one back on any screen.
+ */
+export const pendingWithdrawals = new Set<string>();
 
 /**
  * Referrals (both roles) — sponsors see submitted, applicants see received.
@@ -790,7 +841,7 @@ export const referralsQuery = (userType: string) => ({
   queryFn: async (): Promise<Referral[]> => {
     try {
       const [response, localStages, localTimes] = await Promise.all([
-        listReferrals({ limit: 50, offset: 0 }),
+        listReferrals({ limit: 200, offset: 0 }),
         getLocalCheckInStages(),
         getLocalCheckInTimes(),
       ]);
@@ -807,7 +858,9 @@ export const referralsQuery = (userType: string) => ({
           // broke pairing a referral with its conversation.
           sponsorUserId:
             r.SPONSOR_USER_ID || r.SPONSOR_ID || r.sponsor_user_id || "",
-          status: r.STATUS || r.status || "REFERRED",
+          status: pendingWithdrawals.has(referralId)
+            ? "WITHDRAWN"
+            : r.STATUS || r.status || "REFERRED",
           referralNote: r.REFERRAL_NOTE || r.referral_note || null,
           createdAt: r.CREATED_AT || r.created_at || "",
           applicantFirstName:
@@ -823,8 +876,8 @@ export const referralsQuery = (userType: string) => ({
             r.SPONSOR_LAST_NAME || r.sponsor_last_name || null,
           sponsorPhotoUrl:
             r.SPONSOR_PHOTO_URL || r.sponsor_photo_url || null,
-          jobTitle: r.JOB_TITLE || r.job_title || null,
-          jobCompany: r.JOB_COMPANY || r.job_company || null,
+          jobTitle: listingTitle(r.JOB_TITLE || r.job_title) || null,
+          jobCompany: listingTitle(r.JOB_COMPANY || r.job_company) || null,
           // Forward-compat — backend doesn't ship logos on /api/referrals/
           // yet; component falls back to initial when this is null.
           jobLogoUrl:

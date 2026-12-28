@@ -1,3 +1,4 @@
+import { formatServerDate } from "@/utils/serverTime";
 import { MessageCircle } from "@/components/ui/icons";
 import {
     getPublicProfile,
@@ -27,8 +28,10 @@ import {
     Timeline,
     type PacketField,
 } from "./JobSheetKit";
+import { candidateLocation } from "../messages/referralCandidate";
 import { stageInfo } from "../referrals/referralRows";
 import { Referral } from "./matchesQueries";
+import { currentRoleText, experienceYearsText } from "./personFacts";
 import { afterReferredStep } from "./referralJourney";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
 import { Colors, Fonts } from "@/constants/theme";
@@ -117,19 +120,10 @@ export function SponsorReferralDetailModal({
                 .join(" ") ||
               `${profile?.FIRST_NAME || ""} ${profile?.LAST_NAME || ""}`.trim();
             const name = knownName || "Applicant";
-            const currentRole =
-              profile?.applicant_profile?.CURRENT_ROLE || "";
-            const location = [profile?.CITY, profile?.STATE]
-              .filter(Boolean)
-              .join(", ");
+            const currentRole = currentRoleText(profile);
+            const location = candidateLocation(profile);
             const industry = profile?.applicant_profile?.INDUSTRY || "";
-            const yearsExp = profile?.applicant_profile?.YEARS_EXPERIENCE;
-            const referredDate = r.createdAt
-              ? new Date(r.createdAt).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })
-              : undefined;
+            const referredDate = formatServerDate(r.createdAt) || undefined;
 
             const packetFields: PacketField[] = [
               { label: "Name", value: name },
@@ -139,10 +133,7 @@ export function SponsorReferralDetailModal({
               { label: "Role", value: currentRole },
               { label: "Location", value: location },
               { label: "Industry", value: industry },
-              {
-                label: "Experience",
-                value: yearsExp ? `${yearsExp} years` : "",
-              },
+              { label: "Experience", value: experienceYearsText(profile) },
               { label: "Portfolio", value: profile?.PORTFOLIO_URL || "" },
               {
                 label: "Referred for",
@@ -198,18 +189,16 @@ export function SponsorReferralDetailModal({
                   )}
 
                   {loading && !profile ? (
-                    <SkeletonCard title="Referral Packet" />
+                    <SkeletonCard title="Referral packet" />
                   ) : (
                     <PacketCard
                       fields={packetFields}
-                      onCopied={(what) =>
-                        showToast(`${what} copied.`, "success")
-                      }
+                      onCopied={() => showToast("Copied.", "success")}
                     />
                   )}
 
                   {!!r.referralNote && (
-                    <SectionCard title="Your Note">
+                    <SectionCard title="Your note">
                       <Text style={styles.noteText}>
                         &ldquo;{r.referralNote}&rdquo;
                       </Text>

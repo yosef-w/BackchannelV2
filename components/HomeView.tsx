@@ -1,3 +1,4 @@
+import { listingTitle } from "@/utils/listingText";
 import {
   trackHomeIntroDismissed,
   trackHomeIntroShown,
@@ -77,6 +78,8 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/lib/apiError";
 import { useJobsStore } from "@/stores/useJobsStore";
 import { transformMyJobRow } from "@/components/jobs/jobTransforms";
 import { useToastStore } from "@/stores/useToastStore";
@@ -452,6 +455,28 @@ export function HomeView({
   // deck, which promised more than Premium delivers (§Y).
   const handleUnlockMoreCards = () => setPremiumSheetOpen(true);
 
+  // Referrals and the inbox keep their own copies of what a decision here
+  // changes. A sponsor's plain connect only marks them out of date, to reload
+  // when next opened: the badge keeps one query per role live, a lot to ask
+  // for on every swipe. Anything sent as Home closes reloads at once, since
+  // the screen that opened may already have read the old list.
+  const queryClient = useQueryClient();
+  const homeOpen = useRef(true);
+  useEffect(() => {
+    homeOpen.current = true;
+    return () => {
+      homeOpen.current = false;
+    };
+  }, []);
+  const markListsStale = (matched: boolean) => {
+    queryClient.invalidateQueries({
+      queryKey: ["matchesScreen"],
+      refetchType:
+        matched || userType === "applicant" || !homeOpen.current ? "active" : "none",
+    });
+    if (matched) queryClient.invalidateQueries({ queryKey: ["conversations"] });
+  };
+
   const toHeldLike = (job: Job): HeldLike => ({
     id: String(job.id),
     kind: "job",
@@ -504,9 +529,9 @@ export function HomeView({
         console.warn("[HomeView] Held like failed:", item.id, err);
         const msg = err instanceof Error ? err.message.toLowerCase() : "";
         if (
+          (err instanceof ApiError && err.status === 404) ||
           msg.includes("not found") ||
           msg.includes("inactive") ||
-          msg.includes("404") ||
           msg.includes("own employer") ||
           msg.includes("already liked")
         ) {
@@ -522,6 +547,7 @@ export function HomeView({
       setHeldLikes(remaining);
     }
     const sentCount = sentIds.length;
+    if (sentCount > 0) markListsStale(matches > 0);
     trackHeldLikesSent({ role: userType, count: sentCount, matches, trigger });
     if (sentCount > 0) {
       const lead = `Interest sent to ${sentCount} held ${sentCount === 1 ? "role" : "roles"}`;
@@ -589,6 +615,16 @@ export function HomeView({
   const profileCompletion = profileData
     ? checkProfileCompleteness(profileData, userType)
     : { isComplete: false, percentage: 0, missingFields: [] };
+  // Sponsors need a first and last name before they connect: it's how the
+  // applicant knows who's reaching out. Only once the server profile is in,
+  // so a slow launch never reads as "no name".
+  const missingName =
+    userType === "sponsor" && profileData && profileSyncedAt
+      ? profileCompletion.missingFields.filter(
+          (f) => f.field === "firstName" || f.field === "lastName",
+        )
+      : [];
+  const nameMissing = missingName.length > 0;
 
   // "Ask for a sponsor" is one tap now (2026-12): no two-step modal. The
   // request goes out after the Undo window (deferWithUndo below).
@@ -891,6 +927,11 @@ export function HomeView({
             text: `Finish your card to send interest · ${profileCompletion.missingFields.length} left`,
             onPress: () => setShowProfileCompletionModal(true),
           }
+        : nameMissing
+          ? {
+              text: "Add your name to connect",
+              onPress: () => setShowProfileCompletionModal(true),
+            }
         : // Only once the server profile is in — workEmailVerified starts
           // false until then, which flashed this at verified sponsors.
           userType === "sponsor" && profileSyncedAt && !workEmailVerified
@@ -1130,6 +1171,7 @@ export function HomeView({
       try {
         const response = await getLiveRoles();
         setRolesStatus("ready");
+        useJobsStore.getState().setRolesLoaded();
         if (!response.jobs.length) return;
         // Full rows for the sponsor deck's role context (salary, remote,
         // level, logo, skills). myJobs is otherwise only filled by
@@ -1142,8 +1184,8 @@ export function HomeView({
             jobId: String(j.JOB_ID),
             // Empty string for manually-created jobs that have no ATS source.
             atsJobId: j.REFERENCE_JOB_ID ? String(j.REFERENCE_JOB_ID) : "",
-            title: j.TITLE || "",
-            company: j.COMPANY || "",
+            title: listingTitle(j.TITLE),
+            company: listingTitle(j.COMPANY),
             likesCount: Number(j.PENDING_LIKES_COUNT ?? j.LIKES_COUNT) || 0,
           });
         });
@@ -1185,6 +1227,7 @@ export function HomeView({
     (async () => {
       try {
         const response = await getLiveRoles();
+        useJobsStore.getState().setRolesLoaded();
         if (useJobsStore.getState().myJobs.length === 0) {
           setMyJobs((response.jobs || []).map(transformMyJobRow));
         }
@@ -1434,9 +1477,12 @@ export function HomeView({
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") refreshForNewDayRef.current();
+      // Timers don't run in the background: a pass or an ask still inside
+      // its Undo window would be lost if iOS then ends the app.
+      else if (state === "background") flushPendingUndo();
     });
     return () => sub.remove();
-  }, []);
+  }, [flushPendingUndo]);
 
   // The unfinished-deck reminder (usePushSetup) counts the sponsor's cards.
   const roleDeckLength = roleProfiles.length;
@@ -1538,6 +1584,7 @@ export function HomeView({
   // each record their own action at swipe time, which is what "seen" means.
   useEffect(() => {
     if (!currentData) return;
+    useJobsStore.getState().markDeckOpened();
     if (userType === "applicant") {
       const jobId = currentData?.id;
       if (jobId) {
@@ -1650,6 +1697,8 @@ export function HomeView({
     if (ok) {
       showToast("Reported and blocked. You won't be shown to each other again.", "success");
       removeReportedFromDeck(String(reportTarget.userId));
+      // They're blocked: gone from Referrals and the inbox too.
+      markListsStale(true);
     } else {
       showToast(
         "Couldn't record your report. Please try again later.",
@@ -1686,8 +1735,13 @@ export function HomeView({
       return;
     }
 
-    // Sponsors connect once their work email is verified.
-    if (isAccept && userType === "sponsor" && !workEmailVerified && !isTester) {
+    // Sponsors connect once they have a name and a verified work email.
+    if (
+      isAccept &&
+      userType === "sponsor" &&
+      (nameMissing || !workEmailVerified) &&
+      !isTester
+    ) {
       const card = currentData as ProfileDeckCard;
       const uid = card?.USER_ID || card?.id;
       if (uid) {
@@ -1698,7 +1752,8 @@ export function HomeView({
           name: firstNameOf(card?.name) || "this applicant",
         });
       }
-      setShowEmailVerificationModal(true);
+      if (nameMissing) setShowProfileCompletionModal(true);
+      else setShowEmailVerificationModal(true);
       return;
     }
 
@@ -1824,6 +1879,7 @@ export function HomeView({
             console.log("[HomeView] Applicant liking job:", jobId);
             const response = await likeJob(jobId);
             console.log("[HomeView] Like job response:", response);
+            markListsStale(Boolean(response.matched));
 
             // Mark sponsored job as applied
             setAppliedJobIds((prev) => new Set([...prev, String(jobId)]));
@@ -1891,6 +1947,7 @@ export function HomeView({
               activeSponsoredJobId || undefined,
             );
             console.log("[HomeView] Like profile response:", response);
+            markListsStale(Boolean(response.matched));
             setLikedIds((prev) => new Set([...prev, likedKey(applicantUserId)]));
             incrementSessionLikes();
             if (activeSponsoredJobId && hasAsked(card)) {
@@ -1962,9 +2019,9 @@ export function HomeView({
           // Their own role is gone (stopped on another device), not the person.
           roleGone = true;
         } else if (
+          (err instanceof ApiError && err.status === 404) ||
           msg.includes("not found") ||
-          msg.includes("inactive") ||
-          msg.includes("404")
+          msg.includes("inactive")
         ) {
           // Job was unsponsored/deleted since the deck was fetched.
           jobGone = true;
@@ -2162,6 +2219,7 @@ export function HomeView({
       showToast(`Couldn't ask for a sponsor at ${label}. Try again from its card.`, "error");
       return false;
     }
+    markListsStale(false);
     return true;
   };
 
@@ -2187,6 +2245,7 @@ export function HomeView({
             if (!msg.includes("already liked")) throw err;
             response = { matched: false };
           }
+          markListsStale(Boolean(response.matched));
           setAppliedJobIds((prev) => new Set([...prev, d.jobId]));
           setLikedIds((prev) => new Set([...prev, d.jobId]));
           incrementSessionLikes();
@@ -2206,6 +2265,7 @@ export function HomeView({
         }
       } else {
         const response = await likeProfile(d.applicantUserId, d.jobId || undefined);
+        markListsStale(Boolean(response.matched));
         setLikedIds((prev) => new Set([...prev, likedKey(d.applicantUserId, d.jobId)]));
         if (
           d.jobId &&
@@ -2250,7 +2310,7 @@ export function HomeView({
 
   // Gate cleared → send what it held. Applicants: the profile is complete
   // (profileData loaded, so a cold "incomplete" never counts as a change).
-  // Sponsors: the work email just verified.
+  // Sponsors: they have a name and the work email is verified.
   const profileReady = !!profileData && profileCompletion.isComplete;
   useEffect(() => {
     if (userType !== "applicant" || !(profileReady || isTester)) return;
@@ -2259,11 +2319,11 @@ export function HomeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userType, profileReady, isTester]);
   useEffect(() => {
-    if (userType !== "sponsor" || !(workEmailVerified || isTester)) return;
+    if (userType !== "sponsor" || !((workEmailVerified && !nameMissing) || isTester)) return;
     const d = takeHeldDecision("connect");
     if (d) void sendHeldDecision(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userType, workEmailVerified, isTester]);
+  }, [userType, workEmailVerified, nameMissing, isTester]);
 
   // Profile transition: the decided card leaves the way the user chose —
   // a short drift and tilt left for Pass, right for an accept — as it
@@ -2686,7 +2746,12 @@ export function HomeView({
           )}
 
           {isDeckFinished ? (
-            <View style={styles.fullEmptyContainer}>
+            <ScrollView
+              style={styles.fullEmptyScroll}
+              contentContainerStyle={styles.fullEmptyScrollContent}
+              alwaysBounceVertical={false}
+              showsVerticalScrollIndicator={false}
+            >
               <DeckDoneCard
                 userType={userType}
                 deckSize={displayDeckSize}
@@ -2710,7 +2775,7 @@ export function HomeView({
                 }
                 upNext={doneUpNext}
               />
-            </View>
+            </ScrollView>
           ) : userType === "sponsor" &&
             sponsoredJobs.length === 0 &&
             rolesStatus === "loading" ? (
@@ -2764,10 +2829,10 @@ export function HomeView({
                   </View>
                 </View>
 
-                <Text style={styles.sponsorEmptyTitle}>Start seeing candidates</Text>
+                <Text style={styles.sponsorEmptyTitle}>Start seeing applicants</Text>
                 <Text style={styles.sponsorEmptySubtitle}>
-                  Sponsor a role to start seeing applicants matched to it. Pick
-                  one from the ATS feed or post your own.
+                  Sponsor a role to see the applicants who match it. Pick one
+                  that&apos;s open at your company, or add your own.
                 </Text>
 
                 <TouchableOpacity
@@ -2831,9 +2896,8 @@ export function HomeView({
 
                 <Text style={styles.sponsorEmptyTitle}>Out in the wild</Text>
                 <Text style={styles.sponsorEmptySubtitle}>
-                  Your role is in front of candidates. New applicants surface
-                  here the moment they show interest, usually within a day of
-                  going live.
+                  Applicants can see your role. When someone shows interest,
+                  you&apos;ll find them here.
                 </Text>
 
                 <View style={styles.sponsorEmptyActions}>
@@ -3340,7 +3404,12 @@ export function HomeView({
       <ProfileCompletionModal
         visible={showProfileCompletionModal}
         onClose={() => setShowProfileCompletionModal(false)}
-        profileCompletion={profileCompletion}
+        profileCompletion={
+          userType === "sponsor"
+            ? { ...profileCompletion, missingFields: missingName }
+            : profileCompletion
+        }
+        forName={userType === "sponsor"}
         heldFor={heldForLabel}
         onGoToProfile={() => {
           setShowProfileCompletionModal(false);
@@ -3485,6 +3554,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingBottom: 80,
+  },
+  // The same, for content that can be taller than a small phone.
+  fullEmptyScroll: { flex: 1 },
+  fullEmptyScrollContent: {
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    // Clears the floating tab bar.
+    paddingBottom: 110,
   },
   // Wraps the profile scroll + whatever floats on top of it (the normal
   // Pass/Connect buttons, or the "already liked" overlay). Its bounds are
@@ -3800,7 +3878,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     justifyContent: "center",
-    flex: 1,
   },
   primaryBtnText: {
     color: Colors.paper,

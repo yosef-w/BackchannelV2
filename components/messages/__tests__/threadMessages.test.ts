@@ -128,6 +128,24 @@ describe("splitLinks", () => {
       { text: ". Ok" },
     ]);
   });
+  it.each([
+    ["https://en.wikipedia.org/wiki/A_(b)", "https://en.wikipedia.org/wiki/A_(b)", ""],
+    ["https://en.wikipedia.org/wiki/A_(b)).", "https://en.wikipedia.org/wiki/A_(b)", ")."],
+    ["https://a.co/x)", "https://a.co/x", ")"],
+  ])("keeps only its own closing bracket: %s", (text, url, rest) => {
+    expect(splitLinks(text)).toEqual([
+      { text: url, url },
+      ...(rest ? [{ text: rest }] : []),
+    ]);
+  });
+  it("opens www addresses", () => {
+    expect(splitLinks("try www.foo.com, ok")).toEqual([
+      { text: "try " },
+      { text: "www.foo.com", url: "https://www.foo.com" },
+      { text: ", ok" },
+    ]);
+    expect(splitLinks("www. what? www.foo")).toEqual([{ text: "www. what? www.foo" }]);
+  });
   it("leaves plain text and other schemes alone", () => {
     expect(splitLinks("hi javascript:alert(1)")).toEqual([
       { text: "hi javascript:alert(1)" },

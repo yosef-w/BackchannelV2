@@ -5,6 +5,10 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
 jest.mock("@/lib/sentry", () => ({ Sentry: { captureException: jest.fn() } }));
+const mockCancel = jest.fn(async (_id: string) => {});
+jest.mock("expo-notifications", () => ({
+  cancelScheduledNotificationAsync: (id: string) => mockCancel(id),
+}));
 jest.mock("@/lib/analytics/mixpanel", () => new Proxy({}, { get: () => jest.fn() }));
 
 import { holdDecision, peekHeldDecision } from "@/components/home/heldDecision";
@@ -66,6 +70,16 @@ describe("session teardown", () => {
     expect(useOnboardingStore.getState().applicantData).toEqual({});
     expect(await getPendingSsoSession()).toBeNull();
     expect(await AsyncStorage.getItem("autofill_data")).toBeNull();
+  });
+
+  it("cancels this phone's reminders, for both sides", async () => {
+    mockCancel.mockClear();
+    await clearPerUserDeviceState();
+    const ids = mockCancel.mock.calls.map(([id]) => id);
+    // Daily deck, unfinished deck, and a check-in reminder per side.
+    expect(new Set(ids).size).toBeGreaterThanOrEqual(4);
+    expect(ids.some((id) => /applicant/.test(id))).toBe(true);
+    expect(ids.some((id) => /sponsor/.test(id))).toBe(true);
   });
 
   it("leaves a login that just finished alone", async () => {

@@ -32,6 +32,10 @@ function mockStub(name: string) {
 }
 
 jest.mock("@/lib/api");
+const mockInvalidate = jest.fn();
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
+}));
 jest.mock("@/lib/analytics/mixpanel", () => new Proxy({}, { get: () => jest.fn() }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ navigate: jest.fn() }) }));
 jest.mock("expo-image", () => ({ Image: { prefetch: jest.fn() } }));
@@ -184,6 +188,30 @@ describe("sponsor deck", () => {
     expect(m.likeProfile.mock.calls).toEqual([["u1", "A"], ["u1", "B"]]);
   });
 
+  it("asks a sponsor without a last name for it before a connect goes out", async () => {
+    mockProfile.data = { ...COMPLETE, personal: { ...COMPLETE.personal, lastName: "" } };
+    m.fetchProfilesPack.mockResolvedValue(pack(person("u1", "Ana"), person("u2", "Ben")));
+    const r = await mount("sponsor");
+    await tap(() => mockShown.Pills.onAccept());
+    expect(m.likeProfile).not.toHaveBeenCalled();
+    expect(mockShown.Gate).toMatchObject({ visible: true, forName: true });
+    expect(mockShown.Gate.profileCompletion.missingFields.map((f: any) => f.field)).toEqual(["lastName"]);
+    // Named: what they chose goes out by itself.
+    mockProfile.data = COMPLETE;
+    r.rerender(<HomeView userType="sponsor" />);
+    await settle(300);
+    expect(m.likeProfile).toHaveBeenCalledWith("u1", "A");
+  });
+
+  it("lets a sponsor without a name pass", async () => {
+    mockProfile.data = { ...COMPLETE, personal: { ...COMPLETE.personal, firstName: "" } };
+    m.fetchProfilesPack.mockResolvedValue(pack(person("u1", "Ana"), person("u2", "Ben")));
+    await mount("sponsor");
+    await tap(() => mockShown.Pills.onPass());
+    expect(mockShown.Gate.visible).toBe(false);
+    expect(onCard()).toBe("Ben X");
+  });
+
   it("shows the next person after a report, and drops them from other roles", async () => {
     m.fetchProfilesPack.mockImplementation(async (id) =>
       id === "A"
@@ -220,12 +248,12 @@ describe("sponsor deck", () => {
     await act(async () => fail(new Error("offline")));
     await settle();
     expect(r.getByText("Couldn't load your roles")).toBeTruthy();
-    expect(r.queryByText("Start seeing candidates")).toBeNull();
+    expect(r.queryByText("Start seeing applicants")).toBeNull();
   });
 
   it("doesn't bring back a role that was just stopped", async () => {
     m.fetchProfilesPack.mockResolvedValue(pack(person("u1", "Ana")));
-    pendingStops.set("A", { timer: setTimeout(() => {}, 0), atsJobId: "", restore: () => {} });
+    pendingStops.set("A", { timer: setTimeout(() => {}, 0), atsJobId: "", restore: () => {}, commit: () => {} });
     await mount("sponsor");
     pendingStops.clear();
     expect(useJobsStore.getState().sponsoredJobs.map((j) => j.jobId)).toEqual(["B"]);
@@ -239,6 +267,45 @@ describe("sponsor deck", () => {
     await tap(() => mockShown.Pills.onAccept());
     expect(useToastStore.getState().message).toBe("You're no longer sponsoring this role.");
     expect(useJobsStore.getState().activeSponsoredJobId).toBe("B");
+  });
+
+  it("a connect marks Referrals out of date, and a match reloads it and the inbox", async () => {
+    m.fetchProfilesPack.mockResolvedValue(pack(person("u1", "Ana"), person("u2", "Bo")));
+    m.likeProfile.mockResolvedValueOnce({ like_id: "1", matched: false, message: "" });
+    await mount("sponsor");
+    await tap(() => mockShown.Pills.onAccept());
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["matchesScreen"], refetchType: "none" });
+    expect(mockInvalidate).not.toHaveBeenCalledWith({ queryKey: ["conversations"] });
+    await settle(1000);
+    m.likeProfile.mockResolvedValueOnce({ like_id: "2", matched: true, message: "" });
+    await tap(() => mockShown.Pills.onAccept());
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["matchesScreen"], refetchType: "active" });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["conversations"] });
+  });
+
+  it("a connect answered after leaving Home reloads the list that opened meanwhile", async () => {
+    let answer: (v: any) => void = () => {};
+    m.fetchProfilesPack.mockResolvedValue(pack(person("u1", "Ana"), person("u2", "Bo")));
+    m.likeProfile.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const r = await mount("sponsor");
+    await tap(() => {
+      void mockShown.Pills.onAccept();
+    });
+    r.unmount();
+    await act(async () => answer({ like_id: "1", matched: false, message: "" }));
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["matchesScreen"], refetchType: "active" });
+  });
+
+  it("sends a pass still inside its Undo window when the app goes to the background", async () => {
+    const add = AppState.addEventListener as jest.Mock;
+    m.fetchProfilesPack.mockResolvedValue(pack(person("u1", "Ana"), person("u2", "Bo")));
+    await mount("sponsor");
+    await tap(() => mockShown.Pills.onPass());
+    expect(m.recordProfileFeedAction).not.toHaveBeenCalled();
+    await act(async () =>
+      add.mock.calls.filter(([e]) => e === "change").forEach(([, cb]) => cb("background")),
+    );
+    expect(m.recordProfileFeedAction).toHaveBeenCalledWith("A", "u1", "passed");
   });
 
   it("asks once for a full profile that fails to load", async () => {
@@ -292,7 +359,9 @@ describe("applicant deck", () => {
   it("still sends a held interest they didn't take back", async () => {
     mockProfile.data = { ...COMPLETE, skills: [] };
     const r = await mount("applicant");
-    await tap(() => mockShown.Pills.onAccept());
+    await tap(() => {
+      void mockShown.Pills.onAccept();
+    });
     r.unmount();
     mockProfile.data = COMPLETE;
     await mount("applicant");

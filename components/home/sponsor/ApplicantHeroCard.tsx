@@ -142,7 +142,7 @@ export function ApplicantHeroCard({
   const stops = fadeStops(photoH, textTop);
 
   const a11y = [
-    facts.name,
+    facts.name || "Applicant",
     subline,
     tag,
     ...(hasBand ? band!.shown.map((c) => `${c.label}: ${c.value}`) : []),
