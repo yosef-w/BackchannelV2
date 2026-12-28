@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { WebView } from "react-native-webview";
 import { CreateJobStepHeader } from "./CreateJobStepHeader";
+import { decodeHtmlEntities, scrapedPay } from "./scrapedListing";
 import { JobPreviewCard, type JobPreviewFields } from "./JobPreviewCard";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Colors, Fonts } from "@/constants/theme";
@@ -63,8 +64,14 @@ const JOB_SCRAPING_SCRIPT = `
             if (item['@type'] === 'JobPosting') {
               var salaryNode = item.baseSalary;
               var salaryStr = null;
+              var pay = { min: null, max: null, currency: null, unit: null };
               if (salaryNode && salaryNode.value) {
                 var sv = salaryNode.value;
+                var str = function(v) { return v || v === 0 ? String(v) : null; };
+                pay.min = str(sv.minValue) || str(typeof sv === 'object' ? sv.value : sv);
+                pay.max = str(sv.maxValue);
+                pay.currency = salaryNode.currency || sv.currency || null;
+                pay.unit = sv.unitText || salaryNode.unitText || null;
                 salaryStr = (sv.minValue || '') + (sv.maxValue ? ' - ' + sv.maxValue : '') + (salaryNode.currency ? ' ' + salaryNode.currency : '');
                 salaryStr = salaryStr.trim() || null;
               }
@@ -87,6 +94,11 @@ const JOB_SCRAPING_SCRIPT = `
                   ? (item.employmentType[0] || null)
                   : (item.employmentType || null),
                 salary: salaryStr,
+                salaryMin: pay.min,
+                salaryMax: pay.max,
+                salaryCurrency: pay.currency,
+                salaryUnit: pay.unit,
+                remote: /TELECOMMUTE/i.test(String(item.jobLocationType || '')) ? 'true' : null,
                 datePosted: item.datePosted || null,
               };
               break;
@@ -226,10 +238,10 @@ export function CreateJobFetchingScreen({
   };
 
   const previewFields: JobPreviewFields = {
-    title: scraped?.structured?.title || "",
-    company: scraped?.structured?.company || "",
+    title: decodeHtmlEntities(scraped?.structured?.title || ""),
+    company: decodeHtmlEntities(scraped?.structured?.company || ""),
     location: scraped?.structured?.location || "",
-    salary: scraped?.structured?.salary || "",
+    salary: scrapedPay(scraped?.structured),
     type: formatEmploymentType(scraped?.structured?.employmentType || null),
     logoUrl: null,
   };

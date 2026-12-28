@@ -298,6 +298,13 @@ export function relativeAgo(
     : `${label}, ${then.getFullYear()}`;
 }
 
+/** Marks a zone-less timestamp as UTC, so it isn't read as local time. */
+function asUtc(value: unknown): unknown {
+  return typeof value === "string" && /T\d{2}:\d{2}[\d:.]*$/.test(value.trim())
+    ? `${value.trim()}Z`
+    : value;
+}
+
 /** An ISO string for a parseable date string, else null. */
 export function parseIsoDate(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -607,6 +614,8 @@ export function buildApplicantFacts(
   const bio = bioRaw && !DEFAULT_BIO_RE.test(bioRaw) ? bioRaw : null;
 
   const likedAt =
+    // LIKED_JOB_AT is what the pack sends: UTC with no zone suffix.
+    parseIsoDate(asUtc(card?.LIKED_JOB_AT)) ??
     parseIsoDate(card?.LIKED_AT) ??
     parseIsoDate(card?.LIKE_CREATED_AT) ??
     parseIsoDate(card?.LIKED_AT_TS);
@@ -687,12 +696,28 @@ export function buildApplicantFacts(
 const PLACEHOLDER_IMAGE_RE = /images\.unsplash\.com/i;
 
 /**
- * transformMyJobRow derives `skills` by comma-splitting the free-text
- * REQUIREMENTS, so a requirements paragraph yields sentence fragments.
- * Only short, phrase-like items count as skills for the fit row.
+ * A role's skills list can still hold a sentence (a sponsor's own typing,
+ * an AI read). Only short, phrase-like items count for the fit row.
  */
 function looksLikeSkill(s: string): boolean {
   return s.length <= 40 && s.split(" ").length <= 5 && !/[.!?]$/.test(s);
+}
+
+/** Remote / hybrid from the posting's stated arrangement. "" means it
+ * doesn't say: null, so nothing is claimed or scored. */
+function roleArrangement(job: Job): { remote: boolean | null; hybrid?: boolean } {
+  if (typeof job.workArrangement !== "string") {
+    return { remote: typeof job.isRemote === "boolean" ? job.isRemote : null };
+  }
+  const text = job.workArrangement;
+  if (/hybrid/i.test(text)) return { remote: false, hybrid: true };
+  if (/remote/i.test(text)) return { remote: true };
+  return { remote: /on-?site/i.test(text) ? false : null };
+}
+
+function arrangementOf(role: RoleContext): string | null {
+  if (role.hybrid) return "Hybrid";
+  return role.remote === null ? null : role.remote ? "Remote" : "On-site";
 }
 
 export function buildRoleContext(
@@ -710,7 +735,7 @@ export function buildRoleContext(
       salaryMin: positive(job.salaryMin),
       salaryMax: positive(job.salaryMax),
       salaryCurrency: cleanString(job.salaryCurrency),
-      remote: typeof job.isRemote === "boolean" ? job.isRemote : null,
+      ...roleArrangement(job),
       experienceLevel: cleanString(job.experienceLevel),
       employmentType: cleanString(job.type),
       skills: dedupeStrings(Array.isArray(job.skills) ? job.skills : []).filter(
@@ -743,7 +768,7 @@ export function roleSubline(role: RoleContext): string {
   return joinFacts([
     role.company,
     formatCompRange(roleComp(role)),
-    role.remote === null ? null : role.remote ? "Remote" : "On-site",
+    arrangementOf(role),
   ]);
 }
 
@@ -831,11 +856,13 @@ function workStyleRow(a: ApplicantFacts, role: RoleContext): FitRow | null {
     : prefs.has("On-site") || prefs.has("Hybrid")
       ? "match"
       : "gap";
+  const roleValue = arrangementOf(role);
+  if (!roleValue) return null;
   return {
     key: "workStyle",
     label: "Work style",
     applicantValue: a.workStyle,
-    roleValue: role.remote ? "Remote" : "On-site",
+    roleValue,
     status,
   };
 }

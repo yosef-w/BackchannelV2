@@ -378,3 +378,46 @@ describe("thread intents", () => {
     ).toBe("Hi Alex! What's the team culture like at Ramp?");
   });
 });
+
+describe("awkward data", () => {
+  it("keeps a title that contains the separator whole", () => {
+    const [row] = build({
+      conversations: [
+        thread({
+          id: "c1",
+          lastMessage: undefined,
+          jobContext: { jobId: "job1", jobTitle: "Engineer · Platform", company: "Plaid" },
+        }),
+      ],
+    });
+    expect(row).toMatchObject({ jobTitle: "Engineer · Platform", jobCompany: "Plaid" });
+    expect(upNextContent(row, "applicant").explain).toContain("matched on Engineer · Platform.");
+  });
+
+  it("reads naturally when the other person has no name", () => {
+    const nameless = [
+      referral({
+        createdAt: daysAgo(9),
+        sponsorFirstName: null,
+        sponsorLastName: null,
+        applicantFirstName: null,
+        applicantLastName: null,
+      }),
+    ];
+    const [a] = build({ referrals: nameless });
+    expect(upNextContent(a, "applicant").explain).toContain("keeps your sponsor in the loop");
+    const [s] = build({ role: "sponsor", referrals: nameless });
+    expect(upNextContent(s, "sponsor").headline).toBe("Any news on this applicant?");
+  });
+
+  it("a waitlisted role that found a sponsor connects from the card", () => {
+    const [row] = build({
+      waitlistedJobs: [
+        { waitlist_id: "w1", job_id: "j", title: "Data Lead", organization: "Acme", is_now_sponsored: true, sponsored_job_id: "p1" } as WaitlistedJob,
+      ],
+    });
+    const c = upNextContent(row, "applicant");
+    expect(c.primary).toEqual({ label: "Connect", action: "connect" });
+    expect(c.explain).not.toContain("today's roles");
+  });
+});

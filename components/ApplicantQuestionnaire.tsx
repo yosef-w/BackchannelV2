@@ -48,7 +48,10 @@ import { SKILLS_BY_INDUSTRY } from "@/constants/skills";
 import { PlacesAutocomplete } from "./ui/PlacesAutocomplete";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { hitSlopTo44 } from "@/lib/responsive";
+import { clearLocalAccountData } from "@/lib/sessionTeardown";
+import { holdWelcomeMessage, welcomeMessage } from "@/lib/welcomeMessage";
 import { normalizeLocation } from "@/utils/normalizeLocation";
+import { stepIndex } from "@/utils/onboardingSteps";
 import { PromptsIntake } from "./ui/PromptsIntake";
 import {
   identifyUser,
@@ -82,6 +85,7 @@ import {
 import {
   clearOnboardingDraft,
   clearOnboardingRegistered,
+  clearPendingSsoSession,
   getPendingOnboardingRole,
   loadOnboardingDraft,
   markOnboardingRegistered,
@@ -171,6 +175,8 @@ interface ApplicantQuestionnaireProps {
    * rejected from — the dead end this used to be.
    */
   onEmailAlreadyRegistered: () => void;
+  /** The server refused the password: back to the form that has the field. */
+  onPasswordRejected: () => void;
 }
 
 const WORK_PREFERENCE_OPTIONS = [
@@ -247,13 +253,23 @@ const questions = [
 
 // Steps the résumé classify fills, and which we therefore skip once it succeeds.
 const RESUME_FILLED_KEYS = ["industry", "currentRole", "skills"];
+const STEP_KEYS = questions.map((q) => q.key);
+
+/** The request never got through, as opposed to the server refusing it. */
+const isConnectionError = (err: unknown): boolean =>
+  err instanceof Error &&
+  (err.name === "NetworkError" ||
+    err.name === "AbortError" ||
+    /network|offline/i.test(err.message));
 
 export function ApplicantQuestionnaire({
   onComplete,
   onBack,
   onEmailAlreadyRegistered,
+  onPasswordRejected,
 }: ApplicantQuestionnaireProps) {
-  const [currentQuestion, setCurrentQuestion] = useState(0);
+  // By key, not position: see utils/onboardingSteps.
+  const [stepKey, setStepKey] = useState(STEP_KEYS[0]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   // True once the résumé has been parsed + classified — hides the steps it fills.
   const [resumeFilled, setResumeFilled] = useState(false);
@@ -382,7 +398,15 @@ export function ApplicantQuestionnaire({
   // signup nor the resume reliably provides them). The photo URI is uploaded
   // after registration (the upload endpoint needs auth), the same deferral
   // pattern the resume uses.
-  const [selectedPhotoUri, setSelectedPhotoUri] = useState<string | null>(null);
+  const selectedPhotoUri = useOnboardingStore((state) => state.pickedPhotoUri);
+  const setSelectedPhotoUri = useOnboardingStore(
+    (state) => state.setPickedPhotoUri,
+  );
+  // The photo already uploaded by an earlier try at the final save.
+  const uploadedPhotoRef = useRef<{ uri: string; url: string } | null>(null);
+  // The résumé file already read, or still being read in the background:
+  // going back to that step and on again must not read it a second time.
+  const handledResumeRef = useRef<string | null>(null);
   const [locationText, setLocationText] = useState("");
   // Falls back to a plain text field if Google Places isn't configured/available
   // or the user chooses to type it in manually.
@@ -434,19 +458,15 @@ export function ApplicantQuestionnaire({
     trackOnboardingCompleted("applicant");
     // Captured before onComplete()/clearOnboardingData() run, since
     // ssoSession is about to be cleared from the store.
-    const wasSso = !!ssoSession;
-    onComplete();
+    // A resumed sign-up no longer has it, but the account still has no
+    // password.
+    const wasSso = !!ssoSession || !useAuthStore.getState().hasPassword;
     // Backend sends a verification email automatically on register (PR #38)
     // — not applicable to SSO signups: there's no register call, and the
-    // provider already verified the email.
-    setTimeout(() => {
-      showToast(
-        wasSso
-          ? "Welcome! Your profile is ready."
-          : "Welcome! We sent a verification email. Check your inbox and spam folder.",
-        "success",
-      );
-    }, 500);
+    // provider already verified the email. Shown once the intro slides on
+    // Home close (lib/welcomeMessage).
+    holdWelcomeMessage(welcomeMessage({ loginLink: !wasSso, workLink: false }));
+    onComplete();
   };
 
   // Review dismissal — the next question is already on stage underneath,
@@ -621,6 +641,10 @@ export function ApplicantQuestionnaire({
     onSuccess: async (data) => {
       console.log("[ApplicantQuestionnaire] Registration successful:", data);
 
+      // A new account owns nothing on this phone yet: drop whatever an
+      // earlier, expired session left before anything is saved under it.
+      await clearLocalAccountData();
+
       // The user is about to become authenticated with a still-mostly-empty
       // profile — flag that BEFORE flipping auth state, and await it, so
       // anything that reacts to isAuthenticated (splash's cold-start
@@ -671,7 +695,7 @@ export function ApplicantQuestionnaire({
       const errorMessage = error.message.toLowerCase();
 
       if (
-        errorMessage.includes("email already in use") ||
+        errorMessage.includes("already in use") ||
         errorMessage.includes("already exists")
       ) {
         showToast(
@@ -679,7 +703,8 @@ export function ApplicantQuestionnaire({
           "error",
         );
       } else if (errorMessage.includes("password")) {
-        showToast(`Password requirements not met. ${error.message}`, "error");
+        showToast(`Choose a different password. ${error.message}`, "error");
+        onPasswordRejected();
       } else {
         showToast(`Registration failed: ${error.message}`, "error");
       }
@@ -725,12 +750,15 @@ export function ApplicantQuestionnaire({
       // yet) — this response is the only place it ever arrives. Persist
       // it, or the tabs shell falls back to guessing from URL params and
       // the next cold start has no role at all.
+      // setRoles too: it's the only side the account holds.
       await useAuthStore.getState().setRole(data.role);
+      await useAuthStore.getState().setRoles([data.role]);
       // This SSO user is authenticated with a still-mostly-empty profile —
       // flag it (awaited, durably) so splash's cold-start redirect routes
       // an interrupted signup back here instead of the dashboard. Cleared
       // in completeOnboarding.
       await markOnboardingRegistered("applicant");
+      await clearPendingSsoSession();
 
       identifyUser({
         userId: ssoSession.userId,
@@ -823,7 +851,14 @@ export function ApplicantQuestionnaire({
         return;
       }
     }
-    if (selectedFileAsset) {
+    if (
+      selectedFileAsset &&
+      selectedFileAsset.uri !== handledResumeRef.current
+    ) {
+      const fileUri = selectedFileAsset.uri;
+      handledResumeRef.current = fileUri;
+      // A different file replaces one still being read in the background.
+      resumeAbortRef.current?.abort();
       // Roll film — "The Reading" plays over the whole parse + classify wait.
       setFilm({ resumeText: null, resolved: false, rows: [] });
       const form = new FormData();
@@ -893,7 +928,12 @@ export function ApplicantQuestionnaire({
         if (resumeHarvestClosedRef.current) return;
         try {
           const status = await getExtractedResumeText(resumeController.signal);
-          if (!status.extracted_resume_text) return; // genuinely never landed
+          if (!status.extracted_resume_text) {
+            // Genuinely never landed: Continue on that step may try again.
+            if (handledResumeRef.current === fileUri)
+              handledResumeRef.current = null;
+            return;
+          }
           // Text is present now (freshly landed, or was already there from
           // before an ambiguous classify-phase failure) — (re-)classify is
           // safe to call again even if an earlier attempt secretly
@@ -909,6 +949,8 @@ export function ApplicantQuestionnaire({
           );
         } catch (lateErr) {
           if (lateErr instanceof Error && lateErr.name === "AbortError") return;
+          if (handledResumeRef.current === fileUri)
+            handledResumeRef.current = null;
           console.warn(
             "[Questionnaire] Résumé background recovery failed:",
             lateErr,
@@ -969,8 +1011,7 @@ export function ApplicantQuestionnaire({
           // backend may still finish this. Release the user into the
           // manual steps and quietly recover the result if it lands before
           // the final save — resumeFilled flipping mid-flow collapses the
-          // industry/role/skills steps (the safeIndex guard handles the
-          // list shrinking).
+          // industry/role/skills steps (stepIndex keeps their place).
           showToast(
             "Your résumé is taking a moment. Keep going and we'll fill in what we can.",
             "info",
@@ -979,6 +1020,7 @@ export function ApplicantQuestionnaire({
         } else {
           // Definitive — nothing left running for the backstop to guard.
           clearTimeout(resumeAbortTimer);
+          handledResumeRef.current = null;
           console.warn("[Questionnaire] Résumé processing failed:", err);
           // Onboarding's centerpiece — failures should page the dashboard,
           // not just toast (mirrors useResumePipeline).
@@ -995,7 +1037,8 @@ export function ApplicantQuestionnaire({
       }
     }
     setIsSubmitting(false);
-    setCurrentQuestion((q) => q + 1);
+    // Or the first step after it that the résumé didn't fill (stepIndex).
+    setStepKey(STEP_KEYS[1]);
   };
 
   // Final step: persist everything collected after registration, then show the
@@ -1012,6 +1055,10 @@ export function ApplicantQuestionnaire({
     setIsSubmitting(true);
     setFinalizing(true);
     setShowSuccess(true);
+
+    // The photo failed on its own (the server refused the file): not worth
+    // holding someone here for, the profile asks for it again.
+    let photoRefused = false;
 
     // Built once, awaited below with a timeout — but not abandoned if that
     // timeout wins. photo/location are required "gate" fields (see
@@ -1042,19 +1089,38 @@ export function ApplicantQuestionnaire({
       }
       await updateApplicantProfile(patch);
 
-      if (selectedPhotoUri) {
-        const photoForm = new FormData();
-        photoForm.append("image", {
-          uri: selectedPhotoUri,
-          name: "photo.jpg",
-          type: "image/jpeg",
-        } as any);
-        const { cdn_url } = await uploadProfileImage(photoForm);
-        if (cdn_url) await updateGeneralProfile({ photo_url: cdn_url });
-      }
+      // Before the photo, the slowest and likeliest to fail.
       const location = normalizeLocation(locationText);
       if (location) {
         await updateGeneralProfile({ location });
+      }
+      if (selectedPhotoUri) {
+        try {
+          if (uploadedPhotoRef.current?.uri !== selectedPhotoUri) {
+            const photoForm = new FormData();
+            photoForm.append("image", {
+              uri: selectedPhotoUri,
+              name: "photo.jpg",
+              type: "image/jpeg",
+            } as any);
+            const { cdn_url } = await uploadProfileImage(photoForm);
+            uploadedPhotoRef.current = cdn_url
+              ? { uri: selectedPhotoUri, url: cdn_url }
+              : null;
+          }
+          if (uploadedPhotoRef.current) {
+            await updateGeneralProfile({
+              photo_url: uploadedPhotoRef.current.url,
+            });
+          }
+        } catch (err) {
+          if (isConnectionError(err)) throw err;
+          console.warn("[Questionnaire] Photo refused:", err);
+          Sentry.captureException(err, {
+            tags: { flow: "onboarding_finalize", outcome: "photo" },
+          });
+          photoRefused = true;
+        }
       }
       await fetchFromBackend();
     })();
@@ -1073,7 +1139,7 @@ export function ApplicantQuestionnaire({
       console.warn(
         isTimeout
           ? "[Questionnaire] Finalize is taking longer than expected — letting it keep running in the background:"
-          : "[Questionnaire] Finalize failed (not a timeout) — letting it keep running in the background:",
+          : "[Questionnaire] Finalize failed (not a timeout):",
         err,
       );
       Sentry.captureException(err, {
@@ -1082,14 +1148,39 @@ export function ApplicantQuestionnaire({
           outcome: isTimeout ? "timeout" : "error",
         },
       });
-      // Deliberately not re-thrown or awaited further either way: the
-      // pipeline above is still running (a timeout here doesn't cancel it)
-      // and its own fetchFromBackend() at the end will still correct local
-      // state whenever it actually finishes, even though the user has
-      // already moved on. Attach a no-op catch so a genuine later failure
-      // doesn't surface as an unhandled promise rejection — it's already
-      // reported above.
-      pipeline.catch(() => {});
+      if (!isTimeout) {
+        // Nothing more is coming. Finishing here would say "Profile
+        // complete." and delete the draft, losing every answer, so stay on
+        // this step: the button tries again.
+        setShowSuccess(false);
+        setFinalizing(false);
+        setIsSubmitting(false);
+        resumeHarvestClosedRef.current = false;
+        showToast(
+          isConnectionError(err)
+            ? "Your answers haven't saved yet. Check your connection and try again."
+            : "Your answers haven't saved yet. Please try again.",
+          "error",
+        );
+        return;
+      }
+      // Slow, not failed: the pipeline above is still running (a timeout
+      // here doesn't cancel it) and its own fetchFromBackend() at the end
+      // will correct local state whenever it finishes, even though the user
+      // has already moved on. If it fails after all, say so.
+      pipeline.catch((lateErr) => {
+        console.warn("[Questionnaire] Late finalize failure:", lateErr);
+        showToast(
+          "Some of your answers didn't save. Check your profile in the Account tab.",
+          "error",
+        );
+      });
+    }
+    if (photoRefused) {
+      showToast(
+        "We couldn't use that photo. You can add another from the Account tab.",
+        "info",
+      );
     }
 
     // The résumé review now plays right after the parse film (see
@@ -1112,12 +1203,12 @@ export function ApplicantQuestionnaire({
         // canonical form the Google path produces.
         setLocationText(normalizeLocation(locationText));
       }
-      setCurrentQuestion((q) => q + 1);
+      setStepKey(activeQuestions[safeIndex + 1].key);
     }
   };
 
   const handleBack = () => {
-    if (currentQuestion > 0) setCurrentQuestion(currentQuestion - 1);
+    if (safeIndex > 0) setStepKey(activeQuestions[safeIndex - 1].key);
     else onBack();
   };
 
@@ -1159,15 +1250,14 @@ export function ApplicantQuestionnaire({
 
   // The steps actually shown: once the résumé is classified, drop the ones it
   // filled so the user only answers what's left.
-  const activeQuestions = useMemo(
-    () =>
-      resumeFilled
-        ? questions.filter((q) => !RESUME_FILLED_KEYS.includes(q.key))
-        : questions,
-    [resumeFilled],
+  const activeQuestions = resumeFilled
+    ? questions.filter((q) => !RESUME_FILLED_KEYS.includes(q.key))
+    : questions;
+  const safeIndex = stepIndex(
+    STEP_KEYS,
+    activeQuestions.map((q) => q.key),
+    stepKey,
   );
-  // Guard the index against the list shrinking under us (e.g. resumeFilled flips).
-  const safeIndex = Math.min(currentQuestion, activeQuestions.length - 1);
   const question = activeQuestions[safeIndex];
 
   // Onboarding funnel — one event per step the user actually SEES, named by
@@ -1182,7 +1272,7 @@ export function ApplicantQuestionnaire({
       stepName: question?.key,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [safeIndex]);
+  }, [question.key]);
   const progress = ((safeIndex + 1) / activeQuestions.length) * 100;
   const isLastQuestion = safeIndex === activeQuestions.length - 1;
   const isResumeScreen = question.type === "file";
@@ -1254,7 +1344,7 @@ export function ApplicantQuestionnaire({
           >
             <ScreenContainer variant="form" style={styles.content}>
               <Animated.View
-                key={currentQuestion}
+                key={question.key}
                 entering={FadeInDown.duration(500)}
               >
                 <Text style={styles.questionText}>{question.question}</Text>
@@ -1850,11 +1940,18 @@ export function ApplicantQuestionnaire({
               <BroadcastMoment
                 durationMs={DONE_BEAT_ANIMATION_MS}
                 icon={<UserCheck color={Colors.paper} size={38} />}
-                words={[
-                  { word: "Profile" },
-                  { word: "complete.", accent: true },
-                ]}
-                subtitle="Sponsors can find you now."
+                // Without a résumé, Home still asks for a bio, experience
+                // and education, so don't call it complete.
+                words={
+                  resumeFilled
+                    ? [{ word: "Profile" }, { word: "complete.", accent: true }]
+                    : [{ word: "You're" }, { word: "in.", accent: true }]
+                }
+                subtitle={
+                  resumeFilled
+                    ? "Sponsors can find you now."
+                    : "Your answers are saved."
+                }
               />
             </View>
           </BlurView>

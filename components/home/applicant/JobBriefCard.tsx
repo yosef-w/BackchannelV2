@@ -52,6 +52,9 @@ export interface JobBriefCardProps {
   /** Measured height of HomeView's card stage; the hero sizes to the space
    * above the decision pills. */
   stageHeight?: number | null;
+  /** They already asked for a sponsor on this role: say so instead of
+   * inviting them to ask again. */
+  asked?: boolean;
   onReport?: () => void;
   /** Opens the sponsor's full card from the way-in strip. */
   onOpenSponsor?: () => void;
@@ -113,6 +116,7 @@ function Passages({ items }: { items: JobPassage[] }) {
 function JobBriefCardImpl({
   facts,
   statusLabel = null,
+  asked = false,
   stageHeight = null,
   onReport,
   onOpenSponsor,
@@ -258,7 +262,7 @@ function JobBriefCardImpl({
                 </View>
               }
               eyebrow="No sponsor yet"
-              title="Ask, and we'll find you one"
+              title={asked ? "You asked for one" : "Ask, and we'll find you one"}
               detail={`We'll tell you when someone at ${facts.company || "this company"} signs on.`}
             />
           )}

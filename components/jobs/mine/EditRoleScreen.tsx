@@ -9,17 +9,29 @@ import { ActivityIndicator, StyleSheet, Switch, Text, TextInput, TouchableOpacit
 import { EditorScreen } from "@/components/profile/EditorScreen";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { AndroidInputFix, Colors, Fonts, Glass } from "@/constants/theme";
-import { JOB_TYPES, jobTypeValue, parsePayRange, payText } from "./yourRoles";
+import { JOB_TYPES, jobTypeValue, parseCurrency, parsePayRange, payText } from "./yourRoles";
 
 export interface RoleEdits {
   title?: string;
   location?: string;
   description?: string;
-  salary_min?: number;
-  salary_max?: number;
+  /** null clears it. */
+  salary_min?: number | null;
+  salary_max?: number | null;
+  salary_currency?: string;
   employment_type?: string;
   remote_option?: boolean;
+  work_arrangement?: string;
 }
+
+/** The pay field as it opens. */
+const payOf = (job: Job) => payText(job.salaryMin, job.salaryMax, job.salaryCurrency);
+
+/** The field shows rounded thousands, so a figure the sponsor left alone
+ * comes back rounded: that's not a change. */
+const sameAmount = (typed: number | null, stored: number | null) =>
+  (typed || null) === (stored || null) ||
+  (!!typed && !!stored && stored >= 1000 && typed === Math.round(stored / 1000) * 1000);
 
 /** The fields that changed, in the edit endpoint's shape. Pure. */
 export function roleEdits(
@@ -30,13 +42,25 @@ export function roleEdits(
   if (next.title.trim() && next.title.trim() !== job.title) out.title = next.title.trim();
   if (next.location.trim() !== (job.location || "")) out.location = next.location.trim();
   if (next.description.trim() !== (job.description || "").trim()) out.description = next.description.trim();
-  const pay = parsePayRange(next.pay);
-  if (pay) {
-    if (pay.min && pay.min !== job.salaryMin) out.salary_min = pay.min;
-    if (pay.max && pay.max !== job.salaryMax) out.salary_max = pay.max;
+  // Untouched pay is never re-read: the text is rounded, the stored pay isn't.
+  if (next.pay.trim() !== payOf(job)) {
+    const pay = next.pay.trim() ? parsePayRange(next.pay) : { min: null, max: null };
+    if (pay) {
+      if (!sameAmount(pay.min, job.salaryMin)) out.salary_min = pay.min;
+      if (!sameAmount(pay.max, job.salaryMax)) out.salary_max = pay.max;
+      // "$" alone could be any dollar, but it does rule out euros and pounds.
+      const leavesEuro = next.pay.includes("$") && /^(EUR|GBP)$/.test(job.salaryCurrency || "");
+      const currency = parseCurrency(next.pay) ?? (leavesEuro ? "USD" : null);
+      if (currency && currency !== (job.salaryCurrency || "USD")) out.salary_currency = currency;
+    }
   }
   if (next.type && next.type !== jobTypeValue(job.type)) out.employment_type = next.type;
-  if (next.remote !== !!job.isRemote) out.remote_option = next.remote;
+  if (next.remote !== !!job.isRemote) {
+    out.remote_option = next.remote;
+    // Applicants read the arrangement, so it has to agree with the switch.
+    if (next.remote) out.work_arrangement = "Remote";
+    else if (/remote/i.test(job.workArrangement || "")) out.work_arrangement = "";
+  }
   return out;
 }
 
@@ -61,14 +85,14 @@ export function EditRoleScreen({
 function EditBody({ job, isSaving, onSave }: { job: Job; isSaving: boolean; onSave: (e: RoleEdits) => void }) {
   const [title, setTitle] = useState(job.title);
   const [location, setLocation] = useState(job.location || "");
-  const [pay, setPay] = useState(payText(job.salaryMin, job.salaryMax));
+  const [pay, setPay] = useState(payOf(job));
   const [type, setType] = useState<string | null>(jobTypeValue(job.type));
   const [remote, setRemote] = useState(!!job.isRemote);
   const [description, setDescription] = useState(job.description || "");
   const [descOpen, setDescOpen] = useState(false);
   const edits = roleEdits(job, { title, location, pay, type, remote, description });
   const changed = Object.keys(edits).length > 0;
-  const payBad = pay.trim().length > 0 && !parsePayRange(pay);
+  const payBad = pay.trim().length > 0 && pay.trim() !== payOf(job) && !parsePayRange(pay);
   const canSave = changed && !!title.trim() && !payBad && !isSaving;
   const words = description.trim() ? description.trim().split(/\s+/).length : 0;
 

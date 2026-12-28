@@ -37,9 +37,10 @@ import Animated, {
   type AnimatedStyle,
 } from "react-native-reanimated";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
+import { openExternalUrl } from "@/lib/openExternalUrl";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { useQueryClient } from "@tanstack/react-query";
-import type { Conversation, ThreadMessage } from "../MessagesView";
+import type { Conversation } from "../MessagesView";
 import { JobDetailModal } from "../matches/JobDetailModal";
 import {
   fetchSponsoredJobEnrichment,
@@ -54,6 +55,7 @@ import { ReferralSigningScreen } from "./ReferralSigningScreen";
 import { ThreadContextStrip } from "./ThreadContextStrip";
 import { getConversationStarters } from "./conversationStarters";
 import { takeThreadIntent } from "./threadIntent";
+import { splitLinks, type ThreadMessage } from "./threadMessages";
 import { ThreadMenuSheet } from "./ThreadMenuSheet";
 import { threadScreenStyles as styles } from "./threadScreenStyles";
 import { Colors, Fonts, Radii } from "@/constants/theme";
@@ -83,6 +85,8 @@ interface ThreadScreenProps {
   scrollToBottom: (animated?: boolean) => void;
   messagesLoading: boolean;
   messagesError: string | null;
+  /** Reload the history after messagesError. */
+  onRetryMessages: () => void;
   initialMessageCountRef: React.MutableRefObject<number>;
   sendingMessage: boolean;
   /** Takes the composer text as a parameter (rather than reading parent
@@ -135,6 +139,7 @@ export function ThreadScreen({
   scrollToBottom,
   messagesLoading,
   messagesError,
+  onRetryMessages,
   initialMessageCountRef,
   sendingMessage,
   handleSendMessage,
@@ -248,9 +253,22 @@ export function ThreadScreen({
   const [isUnmatching, setIsUnmatching] = useState(false);
   const [isReporting, setIsReporting] = useState(false);
 
-  const openReferral = () => {
+  const openReferral = () => setShowReferralFlow(true);
+
+  // From the profile sheet: iOS can't present one native Modal while another
+  // is leaving, so let the sheet go first (same wait as ThreadStatusCard's
+  // withdraw confirm).
+  const referralTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (referralTimer.current) clearTimeout(referralTimer.current);
+    },
+    [],
+  );
+  const referFromProfile = () => {
     setShowProfileModal(false);
-    setShowReferralFlow(true);
+    if (referralTimer.current) clearTimeout(referralTimer.current);
+    referralTimer.current = setTimeout(() => setShowReferralFlow(true), 350);
   };
 
   const onSend = async () => {
@@ -404,6 +422,17 @@ const conversation = conversations.find(
   (c) => c.id === selectedConversation,
 );
 
+// The profile sheet offers "Refer them" only when it can go through: the
+// server refuses a second referral, and one for someone no longer matched,
+// after the sponsor has already signed.
+const canRefer =
+  userType === "sponsor" &&
+  !!conversation &&
+  conversation.status !== "CLOSED" &&
+  !referredSet.has(
+    `${conversation.otherParticipant?.id}:${conversation.jobContext?.jobId}`,
+  );
+
 // In-thread referral prompt eligibility (sponsor only) — after a real
 // back-and-forth (3+ messages each way), nudge the sponsor toward the
 // Refer flow instead of relying on them remembering the header button
@@ -494,7 +523,7 @@ if (!conversation) {
             fontSize: 15.5,
           }}
         >
-          Back to messages
+          {showReferralStatus ? "Back to Referrals" : "Back to messages"}
         </Text>
       </TouchableOpacity>
     </View>
@@ -511,7 +540,9 @@ return (
           // backButton is 40x40 — bump to Apple's 44pt minimum.
           hitSlop={hitSlopTo44(40, 40)}
           accessibilityRole="button"
-          accessibilityLabel="Back to messages"
+          accessibilityLabel={
+            showReferralStatus ? "Back to Referrals" : "Back to messages"
+          }
         >
           <ArrowLeft color={Colors.ink} size={20} />
         </TouchableOpacity>
@@ -682,6 +713,23 @@ return (
             >
               {messagesError}
             </Text>
+            <TouchableOpacity
+              onPress={onRetryMessages}
+              hitSlop={hitSlopTo44(80, 24)}
+              accessibilityRole="button"
+              style={{ marginTop: 16 }}
+            >
+              <Text
+                style={{
+                  color: Colors.ink,
+                  fontFamily: Fonts.sansBold,
+                  fontSize: 14,
+                  textDecorationLine: "underline",
+                }}
+              >
+                Try again
+              </Text>
+            </TouchableOpacity>
           </View>
         ) : messages.length === 0 ? (
           <View style={{ padding: 28, alignItems: "center" }}>
@@ -766,6 +814,8 @@ return (
                 !isFirstOfDay && clustersWith(prevMessage, message);
               const clusteredWithNext = clustersWith(message, nextMessage);
               const isTapped = tappedMessageId === message.id;
+              const parts = splitLinks(message.content);
+              const links = parts.filter((p) => !!p.url);
               // Always computed for the VoiceOver label: sender is otherwise
               // only alignment/color, and the time only shows after a tap.
               const timeString = new Date(message.createdAt).toLocaleTimeString(
@@ -814,6 +864,18 @@ return (
                           ? "You"
                           : conversation.otherParticipant.name.split(" ")[0]
                       }: ${message.content}, ${timeString}`}
+                      // The bubble is one element to VoiceOver, so its links
+                      // are offered as actions.
+                      accessibilityActions={links.map((p, i) => ({
+                        name: `link-${i}`,
+                        label: `Open ${p.text}`,
+                      }))}
+                      onAccessibilityAction={(event) => {
+                        const i = Number(
+                          event.nativeEvent.actionName.replace("link-", ""),
+                        );
+                        openExternalUrl(links[i]?.url);
+                      }}
                       style={[
                         styles.bubble,
                         isMyMessage ? styles.bubbleMe : styles.bubbleThem,
@@ -835,7 +897,19 @@ return (
                         // this inner Text becomes selectable.
                         selectable
                       >
-                        {message.content}
+                        {parts.map((part, i) =>
+                          part.url ? (
+                            <Text
+                              key={i}
+                              style={{ textDecorationLine: "underline" }}
+                              onPress={() => openExternalUrl(part.url)}
+                            >
+                              {part.text}
+                            </Text>
+                          ) : (
+                            part.text
+                          ),
+                        )}
                       </Text>
                     </TouchableOpacity>
                     {isTapped && (
@@ -951,9 +1025,9 @@ return (
     {/* PROFILE SHEET — opened when the user taps the participant's
         name or avatar at the top of the thread. Powered by the shared
         ProfileDetailSheet so it matches the layout we use on
-        MatchesView and JobsView. Sponsor side gets two CTAs (View
-        Full Profile + Provide Referral); applicant side gets just
-        View Full Profile. */}
+        MatchesView and JobsView. A sponsor who can still refer them gets
+        two CTAs (Refer them + View full profile); everyone else, and a
+        closed or already-referred thread, just View full profile. */}
     {conversation && (
       <ProfileDetailSheet
         visible={showProfileModal}
@@ -978,13 +1052,13 @@ return (
             : undefined
         }
         primaryCta={
-          userType === "sponsor"
+          canRefer
             ? {
                 label: "Refer them",
                 icon: (
                   <UserCheck color={Colors.paper} size={18} strokeWidth={2.5} />
                 ),
-                onPress: openReferral,
+                onPress: referFromProfile,
               }
             : {
                 label: "View full profile",
@@ -1004,7 +1078,7 @@ return (
               }
         }
         secondaryCta={
-          userType === "sponsor"
+          canRefer
             ? {
                 label: "View full profile",
                 icon: <User color={Colors.ink} size={18} strokeWidth={2.5} />,

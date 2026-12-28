@@ -29,7 +29,15 @@ import {
 } from "@/utils/checkInStageCache";
 import { CheckInSheetShell } from "./CheckInSheetShell";
 import { CheckInStack, type StackCardItem } from "./CheckInStack";
-import { daysSince, isStale, sortStaleFirst } from "./checkInSession";
+import {
+  currentStageIndex,
+  daysSince,
+  isStale,
+  latestCheckInTimes,
+  referralsForPass,
+  sortStaleFirst,
+} from "./checkInSession";
+import { useStagesAtOpen } from "./useStagesAtOpen";
 
 export interface SponsorCheckInReferral {
   referralId: string;
@@ -97,15 +105,12 @@ export function SponsorCheckInModal({
     if (visible) setSessionKey((k) => k + 1);
   }, [visible]);
 
+  const stages = useStagesAtOpen(visible, "sponsor");
   const items: StackCardItem[] = useMemo(() => {
-    const live = referrals.filter(
-      (r) => (r.status || "").toUpperCase() !== "WITHDRAWN",
-    );
-    const focused = focusReferralId
-      ? live.filter((r) => r.referralId === focusReferralId)
-      : [];
-    const active = focused.length ? focused : live;
-    return sortStaleFirst(active, checkInTimes).map((r) => {
+    if (!stages) return [];
+    const active = referralsForPass(referrals, stages, focusReferralId);
+    const times = latestCheckInTimes(checkInTimes, stages);
+    return sortStaleFirst(active, times).map((r) => {
       const d = daysSince(r.createdAt);
       const when =
         d === null
@@ -120,12 +125,19 @@ export function SponsorCheckInModal({
         heading: applicantName(r),
         subheading: `${role}${at}`,
         meta: `You referred them${when}`,
-        stale: isStale(r, checkInTimes),
+        stale: isStale(r, times),
+        currentStageIndex: currentStageIndex(
+          TIMELINE_STAGES,
+          stages[r.referralId],
+        ),
       };
     });
-  }, [referrals, checkInTimes, focusReferralId]);
+  }, [referrals, checkInTimes, focusReferralId, stages]);
 
-  const sheetState = loading
+  // Without every card's stage, "no change" would have to be a guess.
+  const canBulk = items.every((i) => i.currentStageIndex !== undefined);
+
+  const sheetState = loading || !stages
     ? ("loading" as const)
     : items.length === 0
       ? ("empty" as const)
@@ -139,7 +151,7 @@ export function SponsorCheckInModal({
       heightFraction={0.78}
       loadingText="Loading your referrals…"
       emptyTitle="No active referrals"
-      emptyText="You haven't referred anyone yet. Once you submit a referral, you can track and update its progress here."
+      emptyText="Nothing to update right now. When you refer someone, you can track and update their progress here."
     >
       <CheckInStack
         key={sessionKey}
@@ -154,15 +166,19 @@ export function SponsorCheckInModal({
         finalizeLabel={(n) =>
           n === 1 ? "Send 1 update" : `Send ${n} updates`
         }
-        // One-tap "no movement" for the whole remaining pass. stageIndex 0 =
-        // "Referred" (still in pipeline).
-        bulkAction={{
-          label: (n) =>
-            n === 1
-              ? "Mark 1 remaining as still in pipeline"
-              : `Mark ${n} remaining as still in pipeline`,
-          stageIndex: 0,
-        }}
+        // One-tap "no movement" for the whole remaining pass. Every card keeps
+        // the stage it's at.
+        bulkAction={
+          canBulk
+            ? {
+                label: (n) =>
+                  n === 1
+                    ? "Mark 1 remaining as still in pipeline"
+                    : `Mark ${n} remaining as still in pipeline`,
+                stageIndex: 0,
+              }
+            : undefined
+        }
         onFinalize={async (updates) => {
           // Backend rejects > 50 updates per call. Slice to the limit and
           // surface a toast if any changes were dropped (they'll be stale

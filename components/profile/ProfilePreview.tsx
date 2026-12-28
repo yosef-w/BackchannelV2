@@ -54,6 +54,7 @@ export interface ProfilePreviewProps {
   bio: string;
   prompts: ProfilePrompt[];
   skills: string[];
+  /** What you're looking for; empty when you haven't said. */
   desiredRole: string;
   experiences: EnrichedApplicantProfile["experiences"];
   education: EnrichedApplicantProfile["education"];
@@ -121,6 +122,19 @@ export function ProfilePreview(props: ProfilePreviewProps) {
 
 // ── Applicant: the sponsor deck's hero card ───────────────────────────────
 
+/** POSITIONS[0] as the deck reads it: "" when none is saved, null when the
+ * profile hasn't loaded (or didn't say). */
+function savedPosition(pub: PublicProfileResponse | null): string | null {
+  const raw = pub?.applicant_profile?.POSITIONS;
+  if (raw == null) return null;
+  try {
+    const list: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return Array.isArray(list) ? String(list[0] ?? "") : null;
+  } catch {
+    return null;
+  }
+}
+
 function ApplicantSide(p: ProfilePreviewProps & { pub: PublicProfileResponse | null }) {
   const facts = useMemo(() => {
     const card: ProfileDeckCard = {
@@ -129,7 +143,8 @@ function ApplicantSide(p: ProfilePreviewProps & { pub: PublicProfileResponse | n
       name: p.name,
       location: p.location,
       skills: p.skills,
-      desiredRole: p.desiredRole,
+      // The deck reads the saved position, so once it's here show that one.
+      desiredRole: savedPosition(p.pub) ?? p.desiredRole,
       bio: p.bio,
       prompts: p.prompts,
       image: p.photoUrl,

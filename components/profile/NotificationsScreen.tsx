@@ -6,7 +6,15 @@
 
 import * as Notifications from "expo-notifications";
 import React from "react";
-import { Linking, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import {
+  AppState,
+  Linking,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import {
   getCheckInNudgesEnabled,
   setCheckInNudgesEnabled,
@@ -16,6 +24,7 @@ import {
   scheduleDailyDeckReminder,
   setDeckRemindersEnabled,
 } from "@/lib/localNotifications";
+import { useShell } from "@/components/shell/ShellContext";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { EditorScreen } from "./EditorScreen";
@@ -35,6 +44,7 @@ type NotifKey =
   | "referral"
   | "waitlist"
   | "job_like"
+  | "profile_like"
   | "sponsor_request";
 
 // Deck reminders and check-in nudges are both device-local schedules, not
@@ -105,14 +115,31 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
   // the permission (or later disabled it in iOS Settings) sees every
   // switch here happily "on" with zero indication that no push will ever
   // arrive regardless. Re-checked every time this screen opens, since
-  // permission can change in system Settings while the app isn't running.
-  const [osPermissionDenied, setOsPermissionDenied] = React.useState(false);
+  // permission can change in system Settings while the app isn't running,
+  // and again on every return to the app (from Settings, or from the
+  // system's own permission dialog).
+  const { requestPushPermission } = useShell();
+  const [osPermission, setOsPermission] = React.useState<string | null>(null);
+  const osPermissionRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!visible) return;
-    Notifications.getPermissionsAsync()
-      .then(({ status }) => setOsPermissionDenied(status !== "granted"))
-      .catch(() => {});
-  }, [visible]);
+    const check = () =>
+      Notifications.getPermissionsAsync()
+        .then(({ status }) => {
+          // Just turned on: register this device now, not next launch.
+          if (status === "granted" && osPermissionRef.current === "denied") {
+            requestPushPermission();
+          }
+          osPermissionRef.current = status;
+          setOsPermission(status);
+        })
+        .catch(() => {});
+    check();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    return () => sub.remove();
+  }, [visible, requestPushPermission]);
 
   // Local-only preference — see lib/localNotifications.ts. Defaults to true
   // (its own default) until the read resolves, matching the reminders'
@@ -142,7 +169,8 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
       ? deckRemindersEnabled
       : key === "checkin_nudges"
         ? checkInNudgesEnabled
-        : notificationPreferences[key] !== false;
+        : (notificationPreferences as Partial<Record<NotifKey, boolean>>)[key] !==
+          false;
 
   // The store updates optimistically (and rolls back the key on failure),
   // so the switch stays enabled throughout — no dead time where the user
@@ -199,7 +227,23 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
       title="Notifications"
       headerRight={<SaveStatusPill status={status} />}
     >
-      {osPermissionDenied && (
+      {/* Never asked yet: iOS Settings has no Notifications row for the app
+          until it asks, so ask here instead of sending them there. */}
+      {osPermission === "undetermined" && (
+        <TouchableOpacity
+          style={styles.permissionBanner}
+          onPress={requestPushPermission}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+        >
+          <Text style={styles.permissionBannerText}>
+            Notifications aren&apos;t on yet, so none of these will reach
+            you.
+          </Text>
+          <Text style={styles.permissionBannerLink}>Turn on notifications</Text>
+        </TouchableOpacity>
+      )}
+      {osPermission === "denied" && (
         <TouchableOpacity
           style={styles.permissionBanner}
           onPress={() => Linking.openSettings()}
@@ -241,6 +285,15 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
           value={isEnabled("match")}
           onToggle={handleToggle}
         />
+        {userType === "applicant" && (
+          <Row
+            notifKey="profile_like"
+            label="Someone's Interested in You"
+            description="A sponsor liked your profile"
+            value={isEnabled("profile_like")}
+            onToggle={handleToggle}
+          />
+        )}
         {userType === "sponsor" && (
           <Row
             notifKey="job_like"
@@ -272,27 +325,29 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
         />
       </View>
 
-      {userType === "applicant" && (
-        <>
-          <Text style={styles.groupLabel}>REFERRALS</Text>
-          <View style={styles.group}>
-            <Row
-              notifKey="referral"
-              label="Referral Updates"
-              description="A sponsor formally refers you, or updates your status"
-              value={isEnabled("referral")}
-              onToggle={handleToggle}
-            />
-            <Row
-              notifKey="waitlist"
-              label="Saved Job Got Sponsored"
-              description="When someone connects back a wait-listed job to a sponsor"
-              value={isEnabled("waitlist")}
-              onToggle={handleToggle}
-            />
-          </View>
-        </>
-      )}
+      <Text style={styles.groupLabel}>REFERRALS</Text>
+      <View style={styles.group}>
+        <Row
+          notifKey="referral"
+          label="Referral Updates"
+          description={
+            userType === "sponsor"
+              ? "Someone you referred updates their status"
+              : "A sponsor formally refers you, or updates your status"
+          }
+          value={isEnabled("referral")}
+          onToggle={handleToggle}
+        />
+        {userType === "applicant" && (
+          <Row
+            notifKey="waitlist"
+            label="Saved Job Got Sponsored"
+            description="A role you waitlisted now has a sponsor"
+            value={isEnabled("waitlist")}
+            onToggle={handleToggle}
+          />
+        )}
+      </View>
     </EditorScreen>
   );
 }

@@ -5,10 +5,11 @@ import {
 } from "@/lib/api";
 import { trackResumeReuploaded } from "@/lib/analytics/mixpanel";
 import { Sentry } from "@/lib/sentry";
+import { useAuthStore } from "@/stores/useAuthStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import * as DocumentPicker from "expo-document-picker";
-import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
+import { create } from "zustand";
 
 // Matches the onboarding uploader's cap (ApplicantQuestionnaire.tsx) — this
 // screen had no size guard at all, so a résumé too large to realistically
@@ -25,65 +26,98 @@ const RESUME_MAX_SIZE_BYTES = 10 * 1024 * 1024;
 // fix/resume-parse-timeout-race) plus room for upload/CDN/DB overhead.
 const REQUEST_CEILING_MS = 130_000;
 
-/** React Query cache key for the last-known résumé upload date. */
-const RESUME_UPDATED_KEY = ["resume", "lastUpdated"] as const;
+type ResumeUploadStep = "idle" | "uploading" | "analyzing" | "done" | "error";
+
+interface ResumePipelineState {
+  step: ResumeUploadStep;
+  fieldsUpdated: string[];
+  /** When the résumé on file was uploaded. */
+  lastUpdated: string | null;
+  error: string | null;
+  elapsedSecs: number;
+}
+
+const INITIAL: ResumePipelineState = {
+  step: "idle",
+  fieldsUpdated: [],
+  lastUpdated: null,
+  error: null,
+  elapsedSecs: 0,
+};
+
+/**
+ * The upload outlives the screen that started it: the Account tab unmounts
+ * on blur and the card says "You can leave this screen", so the progress,
+ * the result and the date live here. Coming back shows where it got to
+ * instead of "Upload résumé" again.
+ */
+export const useResumePipelineStore = create<ResumePipelineState>(() => INITIAL);
+const setPipeline = useResumePipelineStore.setState;
+
+// The upload in flight. Module-level for the same reason as the store.
+let controllerInFlight: AbortController | null = null;
+let elapsedTimer: ReturnType<typeof setInterval> | null = null;
+// Identifies the "current" upload attempt. Bumped whenever a new upload
+// starts, the user cancels, or the account changes, so a request from a
+// superseded attempt that settles later (see attemptLateRecovery) can tell
+// nobody is waiting for it anymore.
+let currentAttempt = 0;
+// Bumped with the account, so a status request from the last one can't
+// put its date on this one.
+let session = 0;
+
+/** Stop the elapsed-seconds ticker. */
+function stopElapsedTimer() {
+  if (elapsedTimer) clearInterval(elapsedTimer);
+  elapsedTimer = null;
+}
+
+/** Drop the upload in flight and everything known about the last account. */
+export function resetResumePipeline() {
+  session += 1;
+  currentAttempt += 1;
+  controllerInFlight?.abort();
+  controllerInFlight = null;
+  stopElapsedTimer();
+  setPipeline(INITIAL, true);
+}
+
+// A résumé belongs to one signed-in side: signing out (any way it happens)
+// or switching sides ends it.
+useAuthStore.subscribe((now, before) => {
+  const signedOut = before.isAuthenticated && !now.isAuthenticated;
+  const switched = !!before.role && now.role !== before.role;
+  if (signedOut || switched) resetResumePipeline();
+});
 
 /**
  * The resume upload -> parse -> AI-classify -> refetch pipeline, extracted
- * verbatim from ProfileView. Owns all resume-upload state (step machine,
- * elapsed ticker, abort controller, last-updated stamp) and the mount-time
- * status fetch; ProfileView just renders what this returns.
+ * from ProfileView. ProfileView just renders what this returns.
  */
 export function useResumePipeline(userType: "applicant" | "sponsor") {
   const fetchFromBackend = useUserProfileStore(
     (state) => state.fetchFromBackend,
   );
+  const {
+    step: resumeUploadStep,
+    fieldsUpdated: resumeFieldsUpdated,
+    lastUpdated: resumeLastUpdated,
+    error: resumeUploadError,
+    elapsedSecs: resumeElapsedSecs,
+  } = useResumePipelineStore();
+  const setResumeUploadStep = (step: ResumeUploadStep) => setPipeline({ step });
 
-  // Resume upload state
-  const [resumeUploadStep, setResumeUploadStep] = useState<
-    "idle" | "uploading" | "analyzing" | "done" | "error"
-  >("idle");
-  const [resumeFieldsUpdated, setResumeFieldsUpdated] = useState<string[]>([]);
-  // The last-known upload date also lives in the React Query cache (cleared
-  // on sign-out and side switch), so a return visit to Account paints
-  // "Uploaded · Updated …" straight away instead of flashing "Not uploaded
-  // yet" while the status request below is in flight — the tab unmounts on
-  // blur, so this hook starts over on every visit.
-  const queryClient = useQueryClient();
-  const [resumeLastUpdated, setResumeLastUpdatedState] = useState<
-    string | null
-  >(() => queryClient.getQueryData<string | null>(RESUME_UPDATED_KEY) ?? null);
-  const setResumeLastUpdated = useCallback(
-    (value: string | null) => {
-      setResumeLastUpdatedState(value);
-      queryClient.setQueryData(RESUME_UPDATED_KEY, value);
+  // A result that was on screen has been seen: the next visit starts clean.
+  // One that lands while the screen is away is still waiting on return.
+  useEffect(
+    () => () => {
+      const { step } = useResumePipelineStore.getState();
+      if (step === "done" || step === "error") {
+        setPipeline({ step: "idle", error: null });
+      }
     },
-    [queryClient],
+    [],
   );
-  const [resumeUploadError, setResumeUploadError] = useState<string | null>(
-    null,
-  );
-  const [resumeElapsedSecs, setResumeElapsedSecs] = useState(0);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // Identifies the "current" upload attempt. Bumped whenever a new upload
-  // starts (or the user explicitly cancels), so a request from a
-  // now-superseded attempt that settles later — see attemptLateRecovery —
-  // can tell nobody's watching this screen for it anymore and should
-  // correct the store quietly instead of flipping the card the user is
-  // currently looking at (e.g. mid-way through a fresh retry).
-  const attemptIdRef = useRef(0);
-  // False once ProfileView unmounts (it unmounts on tab blur — see
-  // app/(tabs)/profile.tsx) so a recovery that resolves after the user has
-  // navigated away doesn't call setState on an unmounted component.
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   // Load existing resume status on mount (applicant only)
   useEffect(() => {
@@ -91,14 +125,16 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
     console.log(
       "[Resume] 🔍 Fetching existing resume status (GET /api/resume/extracted-text/)...",
     );
+    const forSession = session;
     getExtractedResumeText()
       .then((r) => {
+        if (forSession !== session) return;
         console.log(
           "[Resume] ✅ Resume status response:",
           JSON.stringify(r, null, 2),
         );
         if (r.extracted_resume_text && r.updated_at)
-          setResumeLastUpdated(r.updated_at);
+          setPipeline({ lastUpdated: r.updated_at });
         if (!r.extracted_resume_text) {
           console.log(
             "[Resume] ℹ️ No resume text on file yet — user hasn't uploaded a resume.",
@@ -115,29 +151,20 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       .catch((err) => {
         console.warn("[Resume] ⚠️ Could not fetch resume status:", err);
       });
-  }, [userType, setResumeLastUpdated]);
+  }, [userType]);
 
   // ── Resume helpers ──────────────────────────────────────────────────────────
-
-  /** Stop the elapsed-seconds ticker and clean up the ref. */
-  const stopElapsedTimer = () => {
-    if (elapsedTimerRef.current) {
-      clearInterval(elapsedTimerRef.current);
-      elapsedTimerRef.current = null;
-    }
-  };
 
   /** Cancel an in-progress resume upload/classify and return to idle. */
   const cancelResumeUpload = () => {
     // The user explicitly said stop — even if the abandoned request
     // quietly succeeds server-side later (see attemptLateRecovery), don't
     // surface it as if this cancelled attempt had worked.
-    attemptIdRef.current += 1;
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
+    currentAttempt += 1;
+    controllerInFlight?.abort();
+    controllerInFlight = null;
     stopElapsedTimer();
-    setResumeElapsedSecs(0);
-    setResumeUploadStep("idle");
+    setPipeline({ step: "idle", elapsedSecs: 0 });
   };
 
   const formatRelativeTime = (isoString: string): string => {
@@ -175,11 +202,11 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
     // this screen's UI; a late success from the old one still corrects the
     // store via its own attemptLateRecovery/finishSuccess if it had
     // already gotten far enough to register one.
-    attemptIdRef.current += 1;
-    const attemptId = attemptIdRef.current;
-    const isCurrent = () =>
-      attemptIdRef.current === attemptId && mountedRef.current;
-    abortControllerRef.current?.abort();
+    currentAttempt += 1;
+    const attemptId = currentAttempt;
+    const startedIn = session;
+    const isCurrent = () => currentAttempt === attemptId;
+    controllerInFlight?.abort();
 
     // Declared here (not inside the try below) so the catch block can
     // still reach whichever of these got set up before the failure —
@@ -187,6 +214,7 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
     // assigned would have no way to trigger a recovery from the catch.
     let controller: AbortController | null = null;
     let phaseStartedAt = 0;
+    let uploadLanded = false;
     let attemptLateRecovery: ((phaseStartedAt: number) => Promise<void>) | null =
       null;
 
@@ -209,22 +237,23 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       });
 
       if (file.size && file.size > RESUME_MAX_SIZE_BYTES) {
-        setResumeUploadStep("error");
-        setResumeUploadError(
-          "That résumé is over 10 MB — please upload a smaller file.",
-        );
+        setPipeline({
+          step: "error",
+          error: "That résumé is over 10 MB. Please upload a smaller file.",
+        });
         return;
       }
 
       // Fresh abort controller for this upload session
       controller = new AbortController();
-      abortControllerRef.current = controller;
+      controllerInFlight = controller;
       const activeController = controller;
 
       // Start elapsed-seconds ticker
-      setResumeElapsedSecs(0);
-      elapsedTimerRef.current = setInterval(() => {
-        setResumeElapsedSecs((s) => s + 1);
+      stopElapsedTimer();
+      setPipeline({ elapsedSecs: 0 });
+      elapsedTimer = setInterval(() => {
+        setPipeline((s) => ({ elapsedSecs: s.elapsedSecs + 1 }));
       }, 1000);
 
       // Wraps any promise with a hard timeout so the UI never spins forever.
@@ -251,8 +280,7 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
           ),
         ]);
 
-      setResumeUploadStep("uploading");
-      setResumeUploadError(null);
+      setPipeline({ step: "uploading", error: null });
       trackResumeReuploaded();
 
       const form = new FormData();
@@ -266,28 +294,31 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       // Shared success landing spot for both the normal (in-budget) path
       // and a late recovery. Always refreshes the store — so the cached
       // profile is never left wrong regardless of what this screen is
-      // showing — but only touches THIS screen's own step/error/fields UI
-      // if a newer attempt hasn't since superseded it and it's still
-      // mounted (see isCurrent above).
+      // showing — but only touches the step/error/fields UI if a newer
+      // attempt hasn't since superseded it (see isCurrent above).
       const finishSuccess = async (fieldsUpdated: string[]) => {
         console.log(
           "[Resume] 🔄 Refreshing profile from backend to reflect AI-updated fields...",
         );
+        // Signed out or switched sides meanwhile: this isn't their profile.
+        if (session !== startedIn) return;
         await fetchFromBackend();
         console.log("[Resume] ✅ Profile refresh complete.");
         if (!isCurrent()) {
           console.log(
-            "[Resume] ℹ️ Attempt superseded/unmounted — store corrected, but not touching the screen.",
+            "[Resume] ℹ️ Attempt superseded — store corrected, but not touching the screen.",
           );
           return;
         }
         stopElapsedTimer();
-        setResumeElapsedSecs(0);
-        abortControllerRef.current = null;
-        setResumeFieldsUpdated(fieldsUpdated);
-        setResumeUploadStep("done");
-        setResumeLastUpdated(new Date().toISOString());
-        setResumeUploadError(null);
+        controllerInFlight = null;
+        setPipeline({
+          step: "done",
+          fieldsUpdated,
+          lastUpdated: new Date().toISOString(),
+          error: null,
+          elapsedSecs: 0,
+        });
 
         const { data: stored } = useUserProfileStore.getState();
         console.log(
@@ -325,6 +356,17 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
             );
             return;
           }
+          // The upload itself failed: only new text means it landed after
+          // all. The old résumé's text is still there otherwise, and reading
+          // it again would overwrite the profile with old answers.
+          if (
+            !uploadLanded &&
+            (textBefore === undefined ||
+              status.extracted_resume_text === textBefore)
+          ) {
+            console.log("[Resume] ℹ️ Late recheck: still the previous résumé.");
+            return;
+          }
           // Text is present now (freshly landed, or was already there from
           // before an ambiguous classify-phase failure) — (re-)classify is
           // safe to call again even if an earlier attempt secretly
@@ -348,6 +390,14 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
           });
         }
       };
+
+      // What's on file now, to tell the old résumé from the new one if this
+      // upload's outcome is unclear. undefined = couldn't tell.
+      const textBefore = await getExtractedResumeText().then(
+        (r) => r.extracted_resume_text ?? null,
+        () => undefined,
+      );
+      if (!isCurrent()) return;
 
       phaseStartedAt = Date.now();
       console.log("[Resume] 📤 Uploading to POST /api/upload-and-parse/ ...");
@@ -386,7 +436,8 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
         throw err;
       }
 
-      if (isCurrent()) setResumeUploadStep("analyzing");
+      uploadLanded = true;
+      if (isCurrent()) setPipeline({ step: "analyzing" });
       phaseStartedAt = Date.now();
       console.log("[Resume] 🤖 Calling POST /api/resume/classify/ ...");
       const classifyResult = await withTimeout(
@@ -406,17 +457,21 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       ];
       await finishSuccess(allUpdated);
     } catch (err) {
-      stopElapsedTimer();
-      setResumeElapsedSecs(0);
+      if (isCurrent()) {
+        stopElapsedTimer();
+        setPipeline({ elapsedSecs: 0 });
+      }
       const errName = err instanceof Error ? err.name : "";
       const errMessage = err instanceof Error ? err.message : "";
 
       // User pressed Cancel (or a newer attempt superseded this one) —
       // abort silently, return to idle.
-      if (errName === "AbortError") {
+      if (errName === "AbortError" || !isCurrent()) {
         console.log("[Resume] ℹ️ Upload cancelled/superseded.");
-        abortControllerRef.current = null;
-        if (isCurrent()) setResumeUploadStep("idle");
+        if (isCurrent()) {
+          controllerInFlight = null;
+          setPipeline({ step: "idle" });
+        }
         return;
       }
 
@@ -429,10 +484,10 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       // applicant onboarding centerpiece and has the most moving parts —
       // failures here should page the dashboard, not just show a toast.
       Sentry.captureException(err, { tags: { flow: "resume_upload" } });
-      if (isCurrent()) {
-        setResumeUploadStep("error");
-        setResumeUploadError(errMessage || "Upload failed. Please try again.");
-      }
+      setPipeline({
+        step: "error",
+        error: errMessage || "Upload failed. Please try again.",
+      });
 
       const isDefinitive =
         (err as { resumeDefinitiveFailure?: boolean } | null)
@@ -443,7 +498,7 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
         // whether it's still relevant by the time it resolves.
         void attemptLateRecovery(phaseStartedAt);
       } else {
-        abortControllerRef.current = null;
+        controllerInFlight = null;
       }
     }
   };

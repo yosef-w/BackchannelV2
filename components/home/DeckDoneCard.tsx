@@ -125,8 +125,14 @@ export function DeckDoneCard({
             You&apos;re all <Text style={styles.titleAccent}>caught up.</Text>
           </Text>
           <Text style={styles.sub}>
-            You&apos;ve reviewed all {deckSize} of today&apos;s {noun}. A fresh
-            set arrives tomorrow.
+            {deckSize === 1
+              ? `That was today's only ${isSponsor ? "candidate" : "role"}.`
+              : `You've reviewed all ${deckSize} of today's ${noun}.`}{" "}
+            {/* Sponsors get new people whenever they come back, so only the
+                applicant's daily deck promises tomorrow. */}
+            {isSponsor
+              ? "Check back for new people."
+              : "A fresh set arrives tomorrow."}
           </Text>
         </>
       ) : heldCount > 0 ? (

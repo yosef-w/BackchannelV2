@@ -10,6 +10,7 @@ import {
   getLocalCheckInTimes,
 } from "@/utils/checkInStageCache";
 import { useEffect, useRef, useState } from "react";
+import { stageInfo } from "../referrals/referralRows";
 import type { CheckInReferral } from "../checkin/ApplicantCheckInModal";
 import type { SponsorCheckInReferral } from "../checkin/SponsorCheckInModal";
 import type { UserType } from "./ShellContext";
@@ -76,6 +77,9 @@ const normalizeReferralRow = (r: Record<string, unknown>) => ({
   createdAt: String(
     pickField(r, ["CREATED_AT", "created_at", "createdAt"]) || "",
   ),
+  // Latest stage from either side or another phone, so reminders stop once
+  // the referral has ended (lib/checkInNudges).
+  checkInStage: pickField(r, ["CHECKIN_STAGE", "checkin_stage"]),
 });
 
 // Stale = created 7+ days ago (same threshold as MatchesView's nudge banner)
@@ -165,11 +169,13 @@ export function useCheckInReferrals(
     });
   }, [referrals, checkInTimes, userType]);
 
-  const activeReferralCount = referrals.filter(
-    (r) => (r.status || "").toUpperCase() === "REFERRED",
-  ).length;
+  // Finished ones aren't in the sheet, so counting them badged an icon that
+  // opened on nothing.
+  const isLive = (r: (typeof referrals)[number]) =>
+    (r.status || "").toUpperCase() === "REFERRED" && !stageInfo(r).closed;
+  const activeReferralCount = referrals.filter(isLive).length;
   const staleReferralCount = referrals.filter((r) => {
-    if ((r.status || "").toUpperCase() !== "REFERRED") return false;
+    if (!isLive(r)) return false;
     const created = Date.parse(r.createdAt || "");
     if (isNaN(created) || created > Date.now() - STALE_MS) return false;
     const lastCheckIn = Date.parse(checkInTimes[r.referralId] || "");

@@ -19,6 +19,7 @@
 //     anonymous junk drafts can't be created in the first place.
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { SsoSession } from "@/stores/useOnboardingStore";
 
 /** Same-email drafts older than this are stale, not "interrupted". */
 export const DRAFT_MAX_AGE_MS = 48 * 60 * 60 * 1000;
@@ -142,6 +143,38 @@ export async function getPendingOnboardingRole(): Promise<
   try {
     const value = await AsyncStorage.getItem(PENDING_ROLE_KEY);
     return value === "applicant" || value === "sponsor" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// ── Pending Apple/Google sign-up ────────────────────────────────────────
+// An Apple/Google sign-up is signed in before it has a role. The identity
+// it carries (useOnboardingStore.ssoSession) is in memory only, so quitting
+// before the role was attached left a signed-in account with no way back to
+// the role picker. Kept here until the role is attached or the session ends.
+
+const PENDING_SSO_KEY = "@bc/pendingSsoSignup";
+
+export async function savePendingSsoSession(
+  session: SsoSession,
+): Promise<void> {
+  await AsyncStorage.setItem(PENDING_SSO_KEY, JSON.stringify(session)).catch(
+    () => {},
+  );
+}
+
+export async function clearPendingSsoSession(): Promise<void> {
+  await AsyncStorage.removeItem(PENDING_SSO_KEY).catch(() => {});
+}
+
+export async function getPendingSsoSession(): Promise<SsoSession | null> {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_SSO_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Partial<SsoSession>) : null;
+    return parsed && typeof parsed.userId === "string" && parsed.userId
+      ? (parsed as SsoSession)
+      : null;
   } catch {
     return null;
   }

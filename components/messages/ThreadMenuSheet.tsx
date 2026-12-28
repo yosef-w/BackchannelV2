@@ -1,3 +1,4 @@
+import { REFERRALS_TAB_ENABLED } from "@/constants/config";
 import { SheetOverlay } from "@/components/ui/SheetOverlay";
 import { Check } from "@/components/ui/icons";
 import React, { useEffect, useState } from "react";
@@ -81,8 +82,9 @@ export function ThreadMenuSheet({
             <Text style={styles.unmatchSheetTitle}>{participantName}</Text>
             <Text style={styles.unmatchSheetSubtitle}>
               Unmatching or reporting permanently ends your match and closes
-              this conversation. It moves to Past Connections as read-only
-              and can&apos;t be undone.
+              this conversation. You can still read it with your{" "}
+              {REFERRALS_TAB_ENABLED ? "closed referrals" : "past connections"}.
+              This can&apos;t be undone.
             </Text>
 
             <TouchableOpacity

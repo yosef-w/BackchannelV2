@@ -108,6 +108,13 @@ describe("buildJobFacts", () => {
     expect(f.fitLine).toBeNull();
   });
 
+  it("doesn't pass the description off as requirements, or print it twice", () => {
+    const description = "We build feeds. You will own the ranking service.";
+    const f = buildJobFacts(job({ description, coreResponsibilities: `${description}\n` }), null, []);
+    expect(f.needs).toEqual([]);
+    expect(f.fullRead.map((p) => p.label)).toEqual(["About the role"]);
+  });
+
   it("falls back to the relevance score when no skills overlap", () => {
     const f = buildJobFacts(job({ relevanceScore: 0.82 }), null, []);
     expect(f.fitLine).toBe("82% match for you");

@@ -1,7 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
 import { create } from "zustand";
+import { DUAL_SIDES_PREVIEW } from "@/constants/config";
 import { Sentry } from "@/lib/sentry";
+import type { Role } from "@/lib/sides";
 import type { RawEducationRow, RawExperienceRow } from "@/lib/auth-api";
 
 // NOTE: Profile cache is stored in AsyncStorage (not SecureStore) because
@@ -506,7 +508,10 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
 
   updateProfessionalExperiences: async (experiences) => {
     const newData = { ...get().data };
-    newData.professional.experiences = experiences;
+    // A new object, never a write into the old one: that also changed the
+    // snapshot a running sync compares against (so an entry typed during a
+    // save was marked saved) and the shared empty defaults.
+    newData.professional = { ...newData.professional, experiences };
     // Nested under `professional` — authApi.updateProfile syncs experiences
     // as part of the same rolePayload group, so mark the parent dirty.
     const dirtyFields = withDirty(get().dirtyFields, "professional");
@@ -524,7 +529,7 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
 
   updateEducationEntries: async (entries) => {
     const newData = { ...get().data };
-    newData.education.entries = entries;
+    newData.education = { ...newData.education, entries }; // copy, as above
     const dirtyFields = withDirty(get().dirtyFields, "education");
     set({ data: newData, needsSync: true, dirtyFields });
     persistDirtyFields(dirtyFields);
@@ -788,6 +793,7 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
       professional: {
         title:
           profileData.jobTitle ||
+          profileData.profileData?.jobTitle ||
           profileData.profileData?.seekingPosition ||
           "",
         company: profileData.company || profileData.profileData?.company || "",
@@ -855,76 +861,89 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
     // server-side instead of being silently dropped by a truthy guard.
     const fieldsToSync = new Set(dirtyFields);
     const dataSnapshot = get().data;
+    const session = dataSession;
 
     set({ isSyncing: true });
 
-    try {
-      const { authApi } = await import("../lib/auth-api");
-      await authApi.updateProfile(dataSnapshot, fieldsToSync);
+    const run = async () => {
+      try {
+        const { authApi } = await import("../lib/auth-api");
+        await authApi.updateProfile(dataSnapshot, fieldsToSync);
+        if (session !== dataSession) return; // signed out meanwhile
 
-      // Only clear a field's dirty flag if it still holds the exact value
-      // we just sent — if the user edited it again while this request was
-      // in flight, markDirty already re-added it (or it was never removed),
-      // and it'll go out on the next sync with the newer value instead of
-      // being lost.
-      const current = get().data;
-      const remainingDirty = new Set(
-        [...get().dirtyFields].filter(
-          (field) =>
-            !fieldsToSync.has(field) ||
-            JSON.stringify(current[field as keyof AutofillData]) !==
-              JSON.stringify(dataSnapshot[field as keyof AutofillData]),
-        ),
-      );
-      set({
-        lastSyncedAt: new Date(),
-        syncError: null,
-        dirtyFields: remainingDirty,
-        needsSync: remainingDirty.size > 0,
-        syncFailureCount: 0,
-      });
-      persistDirtyFields(remainingDirty);
-      persistSyncFailureCount(0);
-    } catch (error) {
-      console.warn("Failed to sync profile to backend:", error);
-      const errorMessage = error instanceof Error ? error.message : "";
-
-      if (
-        errorMessage.includes("network") ||
-        errorMessage.includes("offline")
-      ) {
-        // A connectivity gap isn't evidence of a stuck/broken sync — leave
-        // syncFailureCount untouched so an extended period offline can't by
-        // itself trip the abandon-local-edits threshold below and risk
-        // discarding a real pending edit the moment the network returns.
-        set({ syncError: "offline", needsSync: true });
-      } else {
-        // A non-network failure (e.g. the backend rejecting the payload)
-        // means retrying won't help on its own — count it, so a run of
-        // these eventually trips fetchFromBackend's abandon-stuck-dirty-
-        // fields safety net instead of masking real backend data forever.
-        const syncFailureCount = get().syncFailureCount + 1;
-        set({ syncError: errorMessage || "Sync failed", syncFailureCount });
-        persistSyncFailureCount(syncFailureCount);
-        // Data-loss adjacent (the blank-name incident came from this exact
-        // path) — report which field GROUPS failed, never their values.
-        try {
-          Sentry.captureException(error, {
-            tags: { flow: "profile_sync" },
-            extra: {
-              dirty_fields: [...fieldsToSync],
-              consecutive_failures: syncFailureCount,
-            },
-          });
-        } catch {
-          // Observability never blocks the sync path.
+        // Only clear a field's dirty flag if it still holds the exact value
+        // we just sent — if the user edited it again while this request was
+        // in flight, markDirty already re-added it (or it was never removed),
+        // and it'll go out on the next sync with the newer value instead of
+        // being lost.
+        const current = get().data;
+        const remainingDirty = new Set(
+          [...get().dirtyFields].filter(
+            (field) =>
+              !fieldsToSync.has(field) ||
+              JSON.stringify(current[field as keyof AutofillData]) !==
+                JSON.stringify(dataSnapshot[field as keyof AutofillData]),
+          ),
+        );
+        set({
+          lastSyncedAt: new Date(),
+          syncError: null,
+          dirtyFields: remainingDirty,
+          needsSync: remainingDirty.size > 0,
+          syncFailureCount: 0,
+        });
+        persistDirtyFields(remainingDirty);
+        persistSyncFailureCount(0);
+        // Edited while the request was out: its own debounce may have fired
+        // into the isSyncing guard and been dropped, so send it now.
+        if (remainingDirty.size > 0) queueSync();
+      } catch (error) {
+        if (session !== dataSession) return;
+        console.warn("Failed to sync profile to backend:", error);
+        const errorMessage = error instanceof Error ? error.message : "";
+        // Anything newly edited during the failed request still gets its try.
+        if ([...get().dirtyFields].some((field) => !fieldsToSync.has(field))) {
+          queueSync();
         }
+
+        if (isConnectionError(error)) {
+          // A connectivity gap isn't evidence of a stuck/broken sync — leave
+          // syncFailureCount untouched so an extended period offline can't by
+          // itself trip the abandon-local-edits threshold below and risk
+          // discarding a real pending edit the moment the network returns.
+          set({ syncError: "offline", needsSync: true });
+        } else {
+          // A non-network failure (e.g. the backend rejecting the payload)
+          // means retrying won't help on its own — count it, so a run of
+          // these eventually trips fetchFromBackend's abandon-stuck-dirty-
+          // fields safety net instead of masking real backend data forever.
+          const syncFailureCount = get().syncFailureCount + 1;
+          set({ syncError: errorMessage || "Sync failed", syncFailureCount });
+          persistSyncFailureCount(syncFailureCount);
+          // Data-loss adjacent (the blank-name incident came from this exact
+          // path) — report which field GROUPS failed, never their values.
+          try {
+            Sentry.captureException(error, {
+              tags: { flow: "profile_sync" },
+              extra: {
+                dirty_fields: [...fieldsToSync],
+                consecutive_failures: syncFailureCount,
+              },
+            });
+          } catch {
+            // Observability never blocks the sync path.
+          }
+        }
+        // dirtyFields is left untouched on failure — nothing was confirmed
+        // synced, so the next debounced/flushed attempt retries all of it.
+      } finally {
+        if (session === dataSession) set({ isSyncing: false });
       }
-      // dirtyFields is left untouched on failure — nothing was confirmed
-      // synced, so the next debounced/flushed attempt retries all of it.
-    } finally {
-      set({ isSyncing: false });
-    }
+    };
+    const current = run();
+    inFlightSync = current;
+    await current;
+    if (inFlightSync === current) inFlightSync = null;
   },
 
   flushSyncNow: async () => {
@@ -932,25 +951,45 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
       clearTimeout(syncTimeout);
       syncTimeout = null;
     }
+    // Let a running sync finish first, so the caller learns how its own
+    // edit went (saved, or syncError) instead of "still saving".
+    if (inFlightSync) await inFlightSync;
     if (get().dirtyFields.size > 0) {
       await get().syncToBackend();
     }
   },
 
   fetchFromBackend: async () => {
+    const session = dataSession;
     try {
       const { authApi } = await import("../lib/auth-api");
       const { useOnboardingStore } = await import("./useOnboardingStore");
+      const { useAuthStore } = await import("./useAuthStore");
+      const roleAtStart = useAuthStore.getState().role;
       const profile = await authApi.getProfile();
+      // Signed out (or switched side) while this was loading: it belongs to
+      // the previous session, and must not fill the next one's profile.
+      if (session !== dataSession) return;
 
       // Which side this fetch is for. An account that holds both sides
       // (docs/DUAL_SIDES.md) reads the ACTIVE one from the auth store —
       // the response then carries both role sub-objects and IS_SPONSOR
       // can't choose between them. Everyone else: the backend flag.
       // Dynamic imports for the same cycle reason as authApi above.
-      const { useAuthStore } = await import("./useAuthStore");
-      const { parseRoles, roleToUserType } = await import("../lib/sides");
-      const backendRole = profile.IS_SPONSOR ? "Sponsor" : "Applicant";
+      const { isRole, parseRoles, roleToUserType } = await import(
+        "../lib/sides"
+      );
+      // Null when the server says no role has been picked yet: an Apple or
+      // Google sign-up is signed in before it has one. IS_SPONSOR is false
+      // for those too, and reading that as "Applicant" gave every Google
+      // sponsor a job-search side they don't have.
+      const backendRole: Role | null = isRole(profile.ROLE_TYPE)
+        ? profile.ROLE_TYPE
+        : profile.ROLE_TYPE === null && !profile.IS_SPONSOR
+          ? null
+          : profile.IS_SPONSOR
+            ? "Sponsor"
+            : "Applicant";
       // The sides the server says the account holds. A backend that
       // predates dual sides sends no list, and then the locally-known
       // sides stand (a development preview keeps its second side there).
@@ -961,17 +1000,39 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
       }
       if (serverRoles.length > 0) {
         await useAuthStore.getState().setRoles(serverRoles);
+      } else if (
+        !Array.isArray(profile.ROLES) &&
+        !DUAL_SIDES_PREVIEW &&
+        isRole(profile.ROLE_TYPE) &&
+        useAuthStore.getState().roles.some((r) => r !== profile.ROLE_TYPE)
+      ) {
+        // A server without dual sides holds exactly one role per account.
+        // Drops the extra side earlier versions stored on some phones.
+        await useAuthStore.getState().setRoles([profile.ROLE_TYPE]);
+      } else if (
+        backendRole === null &&
+        roleAtStart &&
+        useAuthStore.getState().role === roleAtStart
+      ) {
+        // Same clean-up for an account that never picked a role: the stored
+        // one was a guess. app/_layout sends them to the role picker.
+        await useAuthStore.getState().clearRole();
       }
       // Self-heal a missing auth role from the backend flag. SSO accounts
       // created before setRole existed (and any future path that lands
       // here role-less) otherwise stay role-less forever, and the tabs
       // shell keeps guessing from URL params.
-      if (!useAuthStore.getState().role) {
+      if (!useAuthStore.getState().role && backendRole) {
         await useAuthStore.getState().setRole(backendRole);
       }
       const activeRole = useAuthStore.getState().role ?? backendRole;
-      const userType = roleToUserType(activeRole);
-      useOnboardingStore.getState().setUserType(userType);
+      // No role yet: keep whatever side they've picked on the way through
+      // sign-up.
+      const userType = activeRole
+        ? roleToUserType(activeRole)
+        : (useOnboardingStore.getState().userType ?? "applicant");
+      if (activeRole) useOnboardingStore.getState().setUserType(userType);
+      if (session !== dataSession) return;
       set({ userId: profile.USER_ID ?? null });
 
       // Preserve all locally-stored data so fields not returned by the backend
@@ -1173,10 +1234,17 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
           parseVariant(profile.applicant_profile?.WORK_PREFERENCES).length > 0
             ? parseVariant(profile.applicant_profile?.WORK_PREFERENCES)
             : existing.workPreferences || [],
-        desiredRoles:
-          parseVariant(profile.applicant_profile?.DESIRED_ROLES).length > 0
-            ? parseVariant(profile.applicant_profile?.DESIRED_ROLES)
-            : existing.desiredRoles || [],
+        desiredRoles: (() => {
+          const desired = parseVariant<string>(
+            profile.applicant_profile?.DESIRED_ROLES,
+          );
+          if (desired.length > 0) return desired;
+          // Sign-up stores the answer in POSITIONS only.
+          const positions = parseVariant<string>(
+            profile.applicant_profile?.POSITIONS,
+          );
+          return positions.length > 0 ? positions : existing.desiredRoles || [];
+        })(),
         // resumeUrl is not returned by GET /api/profile/ — preserve local value
         resumeUrl: existing.resumeUrl,
         certifications:
@@ -1369,17 +1437,14 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
   },
 
   clearData: async () => {
-    try {
-      await Promise.all([
-        AsyncStorage.removeItem(STORAGE_KEY),
-        AsyncStorage.removeItem(PENDING_WORK_EMAIL_KEY),
-        AsyncStorage.removeItem(DIRTY_FIELDS_KEY),
-        AsyncStorage.removeItem(SYNC_FAILURE_COUNT_KEY),
-      ]);
-    } catch (error) {
-      console.warn("Failed to clear autofill data:", error);
+    // State first, storage after: a caller that doesn't wait (the tabs
+    // shell's teardown) must not reset a profile loaded in between.
+    dataSession += 1;
+    inFlightSync = null;
+    if (syncTimeout) {
+      clearTimeout(syncTimeout);
+      syncTimeout = null;
     }
-
     set({
       data: defaultData,
       isLoaded: false,
@@ -1393,6 +1458,16 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
       pendingWorkEmail: null,
       userId: null,
     });
+    try {
+      await Promise.all([
+        AsyncStorage.removeItem(STORAGE_KEY),
+        AsyncStorage.removeItem(PENDING_WORK_EMAIL_KEY),
+        AsyncStorage.removeItem(DIRTY_FIELDS_KEY),
+        AsyncStorage.removeItem(SYNC_FAILURE_COUNT_KEY),
+      ]);
+    } catch (error) {
+      console.warn("Failed to clear autofill data:", error);
+    }
   },
 }));
 
@@ -1417,6 +1492,21 @@ let notificationPrefsQueue: Promise<void> = Promise.resolve();
  * Waits 2 seconds after last edit before syncing to backend
  */
 let syncTimeout: ReturnType<typeof setTimeout> | null = null;
+
+/** The running syncToBackend, if any — see flushSyncNow. */
+let inFlightSync: Promise<void> | null = null;
+
+/** Bumped by clearData. A request that started under an older number
+ * belongs to a session that has ended, and its result is dropped. */
+let dataSession = 0;
+
+/** Never reached the server (offline, dropped, timed out), as opposed to the
+ * server refusing the edit. */
+const isConnectionError = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error.name === "NetworkError" ||
+    error.name === "AbortError" ||
+    /network|offline/i.test(error.message));
 
 const queueSync = () => {
   if (syncTimeout) {

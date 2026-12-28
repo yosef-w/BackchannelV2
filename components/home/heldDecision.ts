@@ -40,6 +40,22 @@ export function takeHeldDecision(kind: HeldDecision["kind"]): HeldDecision | nul
   return d;
 }
 
+/**
+ * The person has since passed on (or reported) this card, so what they held
+ * for it must never go out. `itemId` is a job id for applicants, an applicant
+ * user id for sponsors.
+ */
+export function dropHeldDecisionFor(itemId: string, jobId?: string | null): void {
+  if (!held) return;
+  const same =
+    held.kind === "interest"
+      ? held.jobId === itemId
+      : held.applicantUserId === itemId &&
+        (jobId === undefined || held.jobId === jobId);
+  if (same) held = null;
+}
+
+/** Signing out: the next account must never send this one's decision. */
 export function clearHeldDecision(): void {
   held = null;
 }

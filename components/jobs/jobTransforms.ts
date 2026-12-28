@@ -1,5 +1,9 @@
 import type { BrowseJobResponse, Job } from "@/types/jobs";
-import { formatSalary, parseEmploymentType } from "@/types/jobs";
+import {
+  formatSalary,
+  parseEmploymentType,
+  workArrangementLabel,
+} from "@/types/jobs";
 import type { MyJobRow } from "@/lib/api";
 
 // Pure transforms and constants shared across the Jobs screen. No React, no
@@ -101,6 +105,8 @@ export function formatExperienceLevel(raw: string | null | undefined): string {
   if (s === "0-2") return "Entry Level (0–2 yrs)";
   if (s === "2-5") return "Mid-Level (2–5 yrs)";
   if (s === "5+") return "Senior (5+ yrs)";
+  if (s === "5-10") return "Senior (5–10 yrs)";
+  if (s === "10+") return "10+ yrs";
   return s;
 }
 
@@ -155,7 +161,9 @@ export function transformBrowseResponse(
       skills: parseSkillsField(job.SKILLS),
       highlights: [],
       experienceLevel: formatExperienceLevel(job.EXPERIENCE_LEVEL),
-      workArrangement: job.IS_REMOTE ? "Remote" : "On-site",
+      // Browse rows only carry the remote flag; not remote could be hybrid
+      // or on-site, so it says nothing.
+      workArrangement: job.IS_REMOTE ? "Remote" : "",
       isRemote: job.IS_REMOTE,
       url: "",
       applicants: 0,
@@ -193,11 +201,19 @@ export function transformMyJobRow(j: MyJobRow): Job {
     postedAt: j.CREATED_AT ? new Date(j.CREATED_AT).toLocaleDateString() : "",
     description: cleanJobText(j.DESCRIPTION),
     summary: cleanJobText(j.DESCRIPTION).substring(0, 150),
-    skills: parseSkillsField(cleanJobText(j.REQUIREMENTS)),
+    // The role's own skills list. Never the requirements prose: split on
+    // commas, "5+ years backend experience" counted as a missing skill.
+    skills: Array.isArray(j.KEY_SKILLS)
+      ? j.KEY_SKILLS.map((s) => String(s).trim()).filter(Boolean)
+      : parseSkillsField(j.KEY_SKILLS),
     requirements: cleanJobText(j.REQUIREMENTS),
     highlights: [],
     experienceLevel: formatExperienceLevel(j.EXPERIENCE_LEVEL),
-    workArrangement: j.REMOTE_OPTION ? "Remote" : "On-site",
+    workArrangement: workArrangementLabel(
+      j.WORK_ARRANGEMENT,
+      j.REMOTE_OPTION,
+      j.LOCATION,
+    ),
     isRemote: j.REMOTE_OPTION,
     url: "",
     applicants: j.LIKES_COUNT ?? 0,

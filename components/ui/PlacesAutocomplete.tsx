@@ -94,8 +94,12 @@ type DetailsResponse = {
 const newSessionToken = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 
+/** What a parent that saves on the spot hands back: false (or a rejection)
+ * means it didn't save. */
+type SaveResult = void | boolean | Promise<void | boolean>;
+
 interface PlacesAutocompleteProps {
-  onSelect: (address: ParsedAddress) => void;
+  onSelect: (address: ParsedAddress) => SaveResult;
   /**
    * Fires on every keystroke with the raw typed text. Lets the parent
    * treat what the user typed as a value in its own right — previously
@@ -105,6 +109,13 @@ interface PlacesAutocompleteProps {
    * no explanation of why.
    */
   onChangeText?: (text: string) => void;
+  /**
+   * Fires when the user leaves the field with text they typed but didn't
+   * pick from the list, so a typed city can be saved instead of silently
+   * dropped. Leaving it empty restores the last value (and still fires,
+   * with "", so the parent can say why).
+   */
+  onCommitText?: (text: string) => SaveResult;
   onSwitchToManual?: () => void;
   onError?: (message: string) => void;
   /**
@@ -136,6 +147,7 @@ interface PlacesAutocompleteProps {
 export function PlacesAutocomplete({
   onSelect,
   onChangeText,
+  onCommitText,
   onSwitchToManual,
   onError,
   onSuggestionsExpand,
@@ -160,6 +172,26 @@ export function PlacesAutocomplete({
   const sessionTokenRef = useRef<string>(newSessionToken());
   const requestIdRef = useRef(0);
   const justSelectedRef = useRef(false);
+  // What the field last held for real: the saved value, a picked city or
+  // committed text. `selectingRef` covers a tap on a suggestion, which drops
+  // the keyboard (a blur) before its city is known.
+  const committedRef = useRef(initialValue);
+  const selectingRef = useRef(false);
+  // Set when the parent says a save didn't go through: leaving the field
+  // again repeats it, even though the text hasn't changed since.
+  const retryRef = useRef<(() => void) | null>(null);
+  const report = (send: () => SaveResult) => {
+    retryRef.current = null;
+    const attempt = () => report(send);
+    Promise.resolve(send()).then(
+      (saved) => {
+        if (saved === false) retryRef.current = attempt;
+      },
+      () => {
+        retryRef.current = attempt;
+      },
+    );
+  };
   // Editing an existing value (e.g. Edit Profile prefilling the user's saved
   // city) sets `query` to a non-empty `initialValue` on mount. Without this
   // guard that non-empty value alone would trigger the suggestions fetch
@@ -260,7 +292,44 @@ export function PlacesAutocomplete({
     return () => clearTimeout(handle);
   }, [query, regionCodesKey, mode]);
 
+  /** Put text in the field without fetching suggestions for it. */
+  const setQuietly = (text: string) => {
+    if (text !== query) justSelectedRef.current = true;
+    setQuery(text);
+    requestIdRef.current += 1; // drop any fetch still in flight
+    setSuggestions([]);
+    setLoading(false);
+  };
+
+  const handleBlur = () => {
+    if (!onCommitText || selectingRef.current) return;
+    const text = query.trim();
+    if (text === committedRef.current.trim()) {
+      retryRef.current?.();
+      return;
+    }
+    if (text) committedRef.current = text;
+    setQuietly(committedRef.current);
+    report(() => onCommitText(text));
+  };
+
+  // The city's details couldn't be read, but its name was on the row they
+  // tapped: that's enough to save it.
+  const failSelection = (suggestion: Suggestion, message: string) => {
+    if (onCommitText && mode === "city") {
+      const text = [suggestion.mainText, suggestion.secondaryText]
+        .filter(Boolean)
+        .join(", ");
+      committedRef.current = text;
+      setQuietly(text);
+      report(() => onCommitText(text));
+      return;
+    }
+    onError?.(message);
+  };
+
   const handleSelect = async (suggestion: Suggestion) => {
+    selectingRef.current = true;
     Keyboard.dismiss();
     setResolving(true);
     try {
@@ -276,7 +345,10 @@ export function PlacesAutocomplete({
       if (!res.ok) {
         const text = await res.text().catch(() => "");
         console.warn("Places details failed:", res.status, text);
-        onError?.("Couldn't fetch that address. Please try another or enter manually.");
+        failSelection(
+          suggestion,
+          "Couldn't fetch that address. Please try another or enter manually.",
+        );
         return;
       }
 
@@ -284,7 +356,8 @@ export function PlacesAutocomplete({
       const parsed = parseAddressComponents(data.addressComponents);
       // Cities have no street — validate on the field that matters per mode.
       if (mode === "city" ? !parsed.city : !parsed.street) {
-        onError?.(
+        failSelection(
+          suggestion,
           mode === "city"
             ? "Couldn't read that city. Please try another or enter manually."
             : "Couldn't read that address. Please try another or enter manually.",
@@ -295,15 +368,21 @@ export function PlacesAutocomplete({
       // Reflect the selection in the input visually, but suppress the next
       // autocomplete fetch (we don't want a fresh suggestions list popping up
       // right as the parent swaps this component out for the saved display).
+      const picked = `${suggestion.mainText}, ${suggestion.secondaryText}`;
       justSelectedRef.current = true;
-      setQuery(`${suggestion.mainText}, ${suggestion.secondaryText}`);
+      committedRef.current = picked;
+      setQuery(picked);
       setSuggestions([]);
-      onSelect(parsed);
+      report(() => onSelect(parsed));
     } catch (err) {
       console.warn("Places details error:", err);
-      onError?.("Network error fetching address. Please try again.");
+      failSelection(
+        suggestion,
+        "Network error fetching address. Please try again.",
+      );
     } finally {
       setResolving(false);
+      selectingRef.current = false;
       // Selection ends the session per Google's billing model — rotate.
       sessionTokenRef.current = newSessionToken();
     }
@@ -325,6 +404,7 @@ export function PlacesAutocomplete({
             setQuery(text);
             onChangeText?.(text);
           }}
+          onBlur={handleBlur}
           placeholder={placeholder}
           placeholderTextColor={Colors.muted}
           autoFocus={autoFocus}

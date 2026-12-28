@@ -2,17 +2,18 @@
 // the wording and the order are tested in one place (docs/MY_ROLES_TAB.md).
 //
 // A sponsor opens My Roles to answer three questions: is anyone waiting on
-// me, is anything about to close, and is there another role here I'd
-// vouch for? Each card is one sentence that answers the first two for its
-// role, with at most one button. The roles that need you come first.
+// me, has anyone asked, and is there another role here I'd vouch for? Each
+// card is one sentence that answers the first two for its role, with at most
+// one button. The roles that need you come first.
+//
+// Nothing here mentions a closing date: the server stores EXPIRES_AT but
+// never closes a role on it, so any date shown would be a false promise.
 
 import type { Job } from "@/types/jobs";
 
 const DAY_MS = 86_400_000;
-/** A role closing within this many days says so. */
-export const CLOSING_SOON_DAYS = 7;
 
-export type RoleState = "waiting" | "closing" | "new" | "quiet" | "answered";
+export type RoleState = "waiting" | "new" | "quiet" | "answered";
 
 /** ISO → epoch ms; zone-less timestamps are read as UTC. 0 if unreadable. */
 export function isoMs(iso?: string | null): number {
@@ -23,17 +24,9 @@ export function isoMs(iso?: string | null): number {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
-export function daysUntil(iso: string | null | undefined, now: number): number | null {
-  const ms = isoMs(iso);
-  if (!ms) return null;
-  return Math.ceil((ms - now) / DAY_MS);
-}
-
 export function roleState(job: Job, now: number): RoleState {
   const pending = job.pendingApplicants ?? 0;
   if (pending > 0) return "waiting";
-  const left = daysUntil(job.expiresAt, now);
-  if (left !== null && left >= 0 && left <= CLOSING_SOON_DAYS) return "closing";
   const created = isoMs(job.createdAt);
   const total = job.applicants ?? 0;
   if (total > 0) return "answered";
@@ -43,14 +36,13 @@ export function roleState(job: Job, now: number): RoleState {
 
 const RANK: Record<RoleState, number> = {
   waiting: 0,
-  closing: 1,
-  new: 2,
-  quiet: 3,
-  answered: 4,
+  new: 1,
+  quiet: 2,
+  answered: 3,
 };
 
 /** Roles that need you first; within a group, more people waiting first,
- * then the soonest to close, then the newest. Stable otherwise. */
+ * then the newest. Stable otherwise. */
 export function orderRoles(jobs: Job[], now: number): Job[] {
   return jobs
     .map((job, i) => ({ job, i, state: roleState(job, now) }))
@@ -61,23 +53,10 @@ export function orderRoles(jobs: Job[], now: number): Job[] {
         const d = (b.job.pendingApplicants ?? 0) - (a.job.pendingApplicants ?? 0);
         if (d) return d;
       }
-      if (a.state === "closing") {
-        const d = isoMs(a.job.expiresAt) - isoMs(b.job.expiresAt);
-        if (d) return d;
-      }
       const d = isoMs(b.job.createdAt) - isoMs(a.job.createdAt);
       return d || a.i - b.i;
     })
     .map((x) => x.job);
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-export function shortDate(iso: string | null | undefined): string {
-  const ms = isoMs(iso);
-  if (!ms) return "";
-  const d = new Date(ms);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 }
 
 export function postedAgo(iso: string | null | undefined, now: number): string {
@@ -104,7 +83,7 @@ export interface RoleLine {
   text: string;
   /** "Review" on a waiting role; null when there's nothing to do. */
   action: "review" | null;
-  tone: "ink" | "go" | "warn" | "muted";
+  tone: "ink" | "go" | "muted";
 }
 
 /**
@@ -133,15 +112,6 @@ export function roleLine(job: Job, now: number, names: string[] = []): RoleLine 
       }
       return { state, text, action: "review", tone: "ink" };
     }
-    case "closing": {
-      const asked = total === 1 ? "1 asked so far" : `${total} asked so far`;
-      return {
-        state,
-        text: `Closes ${shortDate(job.expiresAt)} · ${total ? asked : "no one yet"}`,
-        action: null,
-        tone: "warn",
-      };
-    }
     case "new":
       return {
         state,
@@ -162,9 +132,7 @@ export function roleLine(job: Job, now: number, names: string[] = []): RoleLine 
     default:
       return {
         state,
-        text: job.expiresAt
-          ? `No one yet · open until ${shortDate(job.expiresAt)}`
-          : "No one yet",
+        text: "No one has asked yet",
         action: null,
         tone: "muted",
       };
@@ -201,30 +169,91 @@ export const STOP_REASONS: { value: string; label: string }[] = [
 
 // ── Edit details ────────────────────────────────────────────────────────
 
-/** "$140k–$170k", "$120,000 - $150,000", "150k" → whole dollars. Null when
- * there's no number to read. A lone figure is the minimum. */
+/** Pay units as schema.org spells them → how many make a year. */
+export const UNIT_TO_YEAR: Record<string, number> = {
+  HOUR: 2080,
+  DAY: 260,
+  WEEK: 52,
+  MONTH: 12,
+  YEAR: 1,
+};
+
+const UNIT_IN_TEXT: [RegExp, number][] = [
+  [/(\/|\bper\b|\ban?\b)\s*(hour|hr|h)\b|\bhourly\b/i, UNIT_TO_YEAR.HOUR],
+  [/(\/|\bper\b|\ba\b)\s*day\b|\bdaily\b/i, UNIT_TO_YEAR.DAY],
+  [/(\/|\bper\b|\ba\b)\s*(week|wk)\b|\bweekly\b/i, UNIT_TO_YEAR.WEEK],
+  [/(\/|\bper\b|\ba\b)\s*(month|mo)\b|\bmonthly\b/i, UNIT_TO_YEAR.MONTH],
+];
+
+/** "$140k–$170k", "$120,000 - $150,000", "150k", "$45/hr" → whole amounts a
+ * year. Null when there's no number to read. A lone figure is the minimum,
+ * unless it says "up to". */
 export function parsePayRange(text: string): { min: number | null; max: number | null } | null {
+  const perYear = UNIT_IN_TEXT.find(([re]) => re.test(text))?.[1];
   const nums = (text.match(/\d[\d,.]*\s*[kK]?/g) || [])
     .map((raw) => {
       const k = /k/i.test(raw);
       const n = Number(raw.replace(/[^\d.]/g, ""));
       if (!Number.isFinite(n) || n <= 0) return null;
+      if (perYear) return Math.round((k ? n * 1000 : n) * perYear);
       return Math.round(k || n < 1000 ? n * 1000 : n);
     })
     .filter((n): n is number => n !== null);
   if (!nums.length) return null;
   const [a, b] = nums;
-  if (b === undefined) return { min: a, max: null };
+  if (b === undefined) {
+    return /\b(up to|max|maximum|under)\b/i.test(text) ? { min: null, max: a } : { min: a, max: null };
+  }
   return { min: Math.min(a, b), max: Math.max(a, b) };
 }
 
-/** Whole dollars → "$140k–$170k" for the pay field. */
-export function payText(min: number | null | undefined, max: number | null | undefined): string {
-  const k = (n: number) => `$${Math.round(n / 1000)}k`;
-  if (min && max) return `${k(min)}–${k(max)}`;
-  if (min) return `${k(min)}+`;
-  if (max) return `Up to ${k(max)}`;
+const CURRENCY_CODES =
+  /(?:^|[^a-z])(USD|EUR|GBP|CAD|AUD|NZD|CHF|SEK|NOK|DKK|PLN|INR|SGD|HKD|JPY|BRL|MXN|ILS|AED|ZAR)(?![a-z])/i;
+
+/** The currency a pay text names, or null when it doesn't ("$" could be
+ * any of several dollars, so it doesn't count as naming one). */
+export function parseCurrency(text: string): string | null {
+  const code = text.match(CURRENCY_CODES)?.[1];
+  if (code) return code.toUpperCase();
+  if (text.includes("\u20AC")) return "EUR";
+  if (text.includes("\u00A3")) return "GBP";
+  return null;
+}
+
+const currencyPrefix = (currency?: string | null) =>
+  !currency || currency.toUpperCase() === "USD" ? "$" : `${currency.toUpperCase()} `;
+
+function payRange(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  write: (n: number) => string,
+): string {
+  if (min && max) return min === max ? write(min) : `${write(min)}–${write(max)}`;
+  if (min) return `${write(min)}+`;
+  if (max) return `Up to ${write(max)}`;
   return "";
+}
+
+/** Whole amounts → "$140k–$170k" for the pay field. */
+export function payText(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  currency?: string | null,
+): string {
+  const p = currencyPrefix(currency);
+  // Older link listings stored an hourly rate as if it were a yearly one.
+  if ((max || min || 1000) < 1000) return `${payRange(min, max, (n) => `${p}${n}`)}/hr`;
+  return payRange(min, max, (n) => `${p}${Math.round(n / 1000)}k`);
+}
+
+/** The same with nothing rounded: "$152,500–$187,400". */
+export function fullPayText(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  currency?: string | null,
+): string {
+  const p = currencyPrefix(currency);
+  return payRange(min, max, (n) => `${p}${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`);
 }
 
 export const JOB_TYPES: { label: string; value: string }[] = [

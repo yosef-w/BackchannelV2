@@ -106,13 +106,13 @@ export function JobPreviewCard({ fields, pending }: JobPreviewCardProps) {
           icon={<DollarSign size={10} color={Colors.body} />}
           text={fields.salary}
           pending={pending.salary}
-          placeholder="Competitive"
+          placeholder="Pay"
         />
         <PreviewTag
           icon={<Briefcase size={10} color={Colors.body} />}
           text={fields.type}
           pending={pending.type}
-          placeholder="Full-time"
+          placeholder="Job type"
         />
       </View>
     </View>

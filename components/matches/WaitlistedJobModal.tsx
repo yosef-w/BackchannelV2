@@ -25,32 +25,26 @@ interface WaitlistedJobModalProps {
   /** The waitlisted job whose detail is being viewed, or null when closed. */
   job: WaitlistedJob | null;
   onClose: () => void;
-  isNudging: boolean;
-  onNudge: (job: WaitlistedJob) => void;
+  isConnecting: boolean;
+  /** A sponsor picked the role up: show interest in their posting. */
+  onConnect: (job: WaitlistedJob) => void;
 }
-
-/** Re-sending a nudge before the request has gone quiet is just noise. */
-const NUDGE_COOLDOWN_MS = 5 * 24 * 60 * 60 * 1000;
 
 /**
  * Waitlisted-job detail sheet (applicant view) — Gallery layout. The
  * vertical timeline carries the status ("where am I in the wait?"), and
  * the insider seat renders as a soft dashed card until a sponsor picks
- * the role up. Nudge lives in the action bar once the request has gone
- * quiet for 5+ days.
+ * the role up, when the action bar becomes Connect. There's no "Nudge":
+ * the server ignores a repeat request (nobody is notified again).
  */
 export function WaitlistedJobModal({
   job,
   onClose,
-  isNudging,
-  onNudge,
+  isConnecting,
+  onConnect,
 }: WaitlistedJobModalProps) {
   const sizing = useModalSizing();
   const sponsored = !!job?.is_now_sponsored;
-  const canNudge =
-    !!job &&
-    !sponsored &&
-    Date.now() - new Date(job.waitlisted_at).getTime() >= NUDGE_COOLDOWN_MS;
 
   return (
     <View
@@ -76,10 +70,11 @@ export function WaitlistedJobModal({
               contentContainerStyle={{ paddingBottom: 16 }}
             >
               <PosterHero
+                logoUrl={job.organization_logo ?? undefined}
                 logoName={job.organization}
                 title={job.title}
                 company={job.organization}
-                location={job.location}
+                location={job.location ?? undefined}
                 remote={job.is_remote}
                 onClose={onClose}
               />
@@ -98,7 +93,7 @@ export function WaitlistedJobModal({
                   },
                   {
                     label: "Match",
-                    sub: sponsored ? "Up next" : "After a sponsor joins",
+                    sub: sponsored ? "Once you both connect" : "After a sponsor joins",
                     state: sponsored ? "active" : "todo",
                   },
                 ]}
@@ -109,8 +104,8 @@ export function WaitlistedJobModal({
               {sponsored ? (
                 <EmptySeatCard
                   filled
-                  title="Someone picked this up!"
-                  body="A sponsor has taken on this role. Head back to today's roles to connect with them directly."
+                  title="Someone picked this up"
+                  body="A sponsor has taken on this role. Connect and they'll see you're interested."
                 />
               ) : (
                 <EmptySeatCard
@@ -126,19 +121,10 @@ export function WaitlistedJobModal({
 
             {sponsored ? (
               <BarFooter
-                button={{ label: "Back to today's roles", onPress: onClose }}
-              />
-            ) : canNudge ? (
-              <BarFooter
-                context={{
-                  title: "No sponsor yet",
-                  sub: `Waitlisted ${getRelativeTime(job.waitlisted_at)}`,
-                  waiting: true,
-                }}
                 button={{
-                  label: "Nudge",
-                  onPress: () => onNudge(job),
-                  loading: isNudging,
+                  label: "Connect",
+                  onPress: () => onConnect(job),
+                  loading: isConnecting,
                   spinnerOnLoading: true,
                 }}
               />

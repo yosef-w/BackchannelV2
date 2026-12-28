@@ -24,6 +24,9 @@ interface JobsState {
     // rendered in the picker sheet. Hydrated from getMyJobs(); freshly
     // sponsored jobs default to 0.
     likesCount?: number;
+    /** The server's last count. It still includes people the sponsor passed
+     * on, so likesCount can be lower once we know better (setWaitingCount). */
+    serverLikes?: number;
   }>;
   activeSponsoredJobId: string | null;
 
@@ -34,6 +37,9 @@ interface JobsState {
   // Navigation state
   currentIndex: number;
   progress: number;
+  /** Cards in the sponsor's current deck (HomeView writes it; applicants'
+   * deck is `jobs`). The unfinished-deck reminder counts from this. */
+  sponsorDeckLength: number;
 
   // Session recap counters — power the end-of-deck "Today's recap" card so
   // the deck-complete screen isn't a dead end. Live here (not HomeView local
@@ -62,10 +68,16 @@ interface JobsState {
   setMyJobs: (jobs: Job[]) => void;
   setMyJobsLoading: (loading: boolean) => void;
   removeMyJob: (jobId: string) => void;
+  /** How many people are really still waiting on a role, once its deck has
+   * loaded. Holds until the server reports a different number. */
+  setWaitingCount: (jobId: string, count: number) => void;
+  /** Someone who asked for this role was decided on. */
+  decrementWaiting: (jobId: string) => void;
 
   // Navigation actions
   setCurrentIndex: (index: number) => void;
   setProgress: (progress: number) => void;
+  setSponsorDeckLength: (length: number) => void;
   resetNavigation: () => void;
   incrementSessionLikes: () => void;
   incrementSessionMatches: () => void;
@@ -89,6 +101,7 @@ export const useJobsStore = create<JobsState>((set, get) => ({
   isMyJobsLoading: false,
   currentIndex: 0,
   progress: 1,
+  sponsorDeckLength: 0,
   sessionLikes: 0,
   sessionMatches: 0,
 
@@ -102,7 +115,9 @@ export const useJobsStore = create<JobsState>((set, get) => ({
 
   setLoading: (isLoading) => set({ isLoading }),
 
-  setError: (error) => set({ error, isLoading: false }),
+  // Clearing an error isn't the end of a load: callers clear it right after
+  // setLoading(true), and that must keep showing as loading.
+  setError: (error) => set(error ? { error, isLoading: false } : { error }),
 
   // Sponsored jobs actions
   // Dedupe by jobId — HomeView's bootstrap and JobsView's initMyJobs both
@@ -134,15 +149,22 @@ export const useJobsStore = create<JobsState>((set, get) => ({
           // Preserve the previous likesCount if the new payload doesn't
           // supply one (e.g., the sponsor-new flow that doesn't know the
           // count yet).
+          // The same server number as last time keeps what we've since
+          // learned about who is still waiting (setWaitingCount).
           likesCount:
-            job.likesCount !== undefined
+            job.likesCount !== undefined &&
+            job.likesCount !== updated[idx].serverLikes
               ? job.likesCount
               : updated[idx].likesCount,
+          serverLikes: job.likesCount ?? updated[idx].serverLikes,
         };
         return { sponsoredJobs: updated };
       }
       return {
-        sponsoredJobs: [...state.sponsoredJobs, job],
+        sponsoredJobs: [
+          ...state.sponsoredJobs,
+          { ...job, serverLikes: job.likesCount },
+        ],
         activeSponsoredJobId: state.activeSponsoredJobId || job.jobId,
       };
     }),
@@ -154,15 +176,50 @@ export const useJobsStore = create<JobsState>((set, get) => ({
   setMyJobsLoading: (isMyJobsLoading) => set({ isMyJobsLoading }),
 
   removeMyJob: (jobId) =>
+    set((state) => {
+      const sponsoredJobs = state.sponsoredJobs.filter(
+        (sj) => sj.jobId !== jobId,
+      );
+      return {
+        myJobs: state.myJobs.filter((j) => j.id !== jobId),
+        sponsoredJobs,
+        // Home can't stay on a role that's gone: move to the one with the
+        // most people waiting, or none.
+        activeSponsoredJobId:
+          state.activeSponsoredJobId === jobId
+            ? (sponsoredJobs.reduce<(typeof sponsoredJobs)[number] | null>(
+                (best, sj) =>
+                  !best || (sj.likesCount ?? 0) > (best.likesCount ?? 0)
+                    ? sj
+                    : best,
+                null,
+              )?.jobId ?? null)
+            : state.activeSponsoredJobId,
+      };
+    }),
+
+  setWaitingCount: (jobId, count) =>
     set((state) => ({
-      myJobs: state.myJobs.filter((j) => j.id !== jobId),
-      sponsoredJobs: state.sponsoredJobs.filter((sj) => sj.jobId !== jobId),
+      sponsoredJobs: state.sponsoredJobs.map((sj) =>
+        sj.jobId === jobId ? { ...sj, likesCount: count } : sj,
+      ),
+    })),
+
+  decrementWaiting: (jobId) =>
+    set((state) => ({
+      sponsoredJobs: state.sponsoredJobs.map((sj) =>
+        sj.jobId === jobId
+          ? { ...sj, likesCount: Math.max(0, (sj.likesCount ?? 0) - 1) }
+          : sj,
+      ),
     })),
 
   // Navigation actions
   setCurrentIndex: (currentIndex) => set({ currentIndex }),
 
   setProgress: (progress) => set({ progress }),
+
+  setSponsorDeckLength: (sponsorDeckLength) => set({ sponsorDeckLength }),
 
   resetNavigation: () =>
     set({ currentIndex: 0, progress: 1, sessionLikes: 0, sessionMatches: 0 }),
@@ -184,6 +241,7 @@ export const useJobsStore = create<JobsState>((set, get) => ({
       isMyJobsLoading: false,
       currentIndex: 0,
       progress: 1,
+      sponsorDeckLength: 0,
       sessionLikes: 0,
       sessionMatches: 0,
     }),

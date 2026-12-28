@@ -5,11 +5,13 @@ import {
     parseHighlights,
     parseLocations,
     parseSkills,
+    transformJobApiResponse,
+    workArrangementLabel,
+    type JobApiResponse,
 } from "../jobs";
 
 // parseLocations / parseSkills / parseHighlights share one implementation:
-// JSON.parse after swapping single quotes for double (the backend emits
-// Python-style list strings like "['a', 'b']").
+// JSON first, then Python-style list strings like "['a', 'b']".
 describe("JSON-ish array parsers", () => {
   it("parses double-quoted JSON arrays", () => {
     expect(parseLocations('["NYC", "Remote"]')).toEqual(["NYC", "Remote"]);
@@ -24,6 +26,12 @@ describe("JSON-ish array parsers", () => {
     ]);
   });
 
+  it("keeps lists whose items have an apostrophe", () => {
+    expect(parseLocations('["Coeur d\'Alene, ID"]')).toEqual(["Coeur d'Alene, ID"]);
+    expect(parseSkills('["Master\'s degree", "SQL"]')).toEqual(["Master's degree", "SQL"]);
+    expect(parseHighlights(`["Children's care", '401k']`)).toEqual(["Children's care", "401k"]);
+  });
+
   it("returns [] for malformed input or non-arrays", () => {
     expect(parseLocations("not json")).toEqual([]);
     expect(parseSkills('{"a": 1}')).toEqual([]);
@@ -32,9 +40,14 @@ describe("JSON-ish array parsers", () => {
 });
 
 describe("parseEmploymentType", () => {
-  it("defaults to Full-time for null/empty", () => {
-    expect(parseEmploymentType(null)).toBe("Full-time");
-    expect(parseEmploymentType("")).toBe("Full-time");
+  it("claims nothing when the posting gives no type", () => {
+    expect(parseEmploymentType(null)).toBe("");
+    expect(parseEmploymentType("")).toBe("");
+    expect(parseEmploymentType("[]")).toBe("");
+  });
+
+  it("takes the first of a comma list", () => {
+    expect(parseEmploymentType("FULL_TIME, CONTRACTOR")).toBe("Full-Time");
   });
 
   it("converts SNAKE_CASE array strings to Title-case", () => {
@@ -54,6 +67,34 @@ describe("parseEmploymentType", () => {
   });
 });
 
+describe("workArrangementLabel", () => {
+  it("says what the posting says", () => {
+    expect(workArrangementLabel("Hybrid", true, "Austin, TX")).toBe("Hybrid");
+    expect(workArrangementLabel("Remote Solely", true, "")).toBe("Remote");
+    expect(workArrangementLabel("On-site", false, "Austin, TX")).toBe("On-site");
+  });
+
+  it("only trusts the remote flag alone when no place is named", () => {
+    expect(workArrangementLabel("", true, "")).toBe("Remote");
+    expect(workArrangementLabel(null, true, "New York, NY")).toBe("");
+    expect(workArrangementLabel(null, false, "New York, NY")).toBe("");
+  });
+});
+
+describe("transformJobApiResponse", () => {
+  it("leaves out a salary and place the posting doesn't give", () => {
+    const job = transformJobApiResponse({
+      ID: 1,
+      LOCATIONS_DERIVED: "[]",
+      AI_KEY_SKILLS: "[]",
+      AI_JOB_HIGHLIGHTS: "[]",
+      EMPLOYMENT_TYPE: null,
+      REMOTE_DERIVED: true,
+    } as unknown as JobApiResponse);
+    expect(job).toMatchObject({ salary: "", location: "", type: "", workArrangement: "Remote" });
+  });
+});
+
 describe("formatSalary", () => {
   it("formats a full range in thousands", () => {
     expect(formatSalary(90000, 120000, "USD")).toBe("$90k - $120k");
@@ -62,6 +103,10 @@ describe("formatSalary", () => {
   it("formats min-only as a floor and max-only as a ceiling", () => {
     expect(formatSalary(150000, null, "USD")).toBe("$150k+");
     expect(formatSalary(null, 80000, "USD")).toBe("Up to $80k");
+  });
+
+  it("keeps an hourly rate whole", () => {
+    expect(formatSalary(45, 60, "USD")).toBe("$45 - $60");
   });
 
   it("falls back when neither bound is present", () => {

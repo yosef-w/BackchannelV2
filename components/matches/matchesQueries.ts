@@ -10,12 +10,17 @@ import {
     getCheckInHistory,
     getWaitlistedJobs,
     listReferrals,
+    type MyJobRow,
 } from "@/lib/api";
 import {
     getLocalCheckInStages,
     getLocalCheckInTimes,
 } from "@/utils/checkInStageCache";
-import { getSponsorRequestOutcomes } from "@/utils/sponsorRequestCache";
+import { settleWaitlist } from "./settleWaitlist";
+import {
+    getAcceptedSponsorRequests,
+    getSponsorRequestOutcomes,
+} from "@/utils/sponsorRequestCache";
 
 // React Query keys for every list on the Matches screen. Caching these is
 // what makes the tab render instantly on re-entry instead of re-spinning
@@ -52,6 +57,8 @@ export const matchesScreenKeys = {
 export function parseSkillsField(raw: string | null | undefined): string[] {
   if (!raw) return [];
   const trimmed = raw.trim();
+  // A JSON null column cast to text.
+  if (trimmed === "null") return [];
   if (trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed);
@@ -306,6 +313,8 @@ export interface InterestedApplicant {
   likedAt: string;
   name: string;
   image: string;
+  /** The first role they said they're looking for (POSITIONS). Not
+   * ROLE_TYPE, which is the account type and always reads "Applicant". */
   roleType: string;
   location: string;
   industry: string;
@@ -453,7 +462,8 @@ export const matchesQuery = (userType: string) => ({
             match.ORGANIZATION_LOGO ||
             undefined,
           status: "connected",
-          date: matchedAt ? new Date(matchedAt).toLocaleDateString() : "",
+          // ISO, never a locale string: rows sort on this and format it.
+          date: matchedAt || "",
           appliedRole:
             match.job?.title || match.TITLE || match.JOB_TITLE || "",
           experience: "", // Not provided by API
@@ -507,7 +517,7 @@ export const matchesQuery = (userType: string) => ({
           match.ORGANIZATION_LOGO ||
           undefined,
         status: "connected",
-        date: matchedAt ? new Date(matchedAt).toLocaleDateString() : "",
+        date: matchedAt || "",
         appliedRole: match.TITLE || "",
         experience: "",
         skills,
@@ -601,6 +611,21 @@ export const likedJobsQuery = (userType: string) => ({
 });
 
 /**
+ * A sponsor's own postings, keyed by the ATS listing each one came from
+ * (a sponsor request names the listing, not the posting). An active
+ * posting wins over a closed one for the same listing.
+ */
+export function ownPostingsByListing(jobs: MyJobRow[]): Map<string, MyJobRow> {
+  const map = new Map<string, MyJobRow>();
+  for (const job of jobs) {
+    const listing = job.REFERENCE_JOB_ID ? String(job.REFERENCE_JOB_ID) : "";
+    if (!listing) continue;
+    if (!map.has(listing) || job.IS_ACTIVE) map.set(listing, job);
+  }
+  return map;
+}
+
+/**
  * Sponsor-requests (sponsor view) — applicants asking employees at the
  * sponsor's company to sponsor a job. Source of truth is
  * `matching.sponsor_requests` via GET /api/jobs/sponsor-requests/ (PR #57),
@@ -612,9 +637,23 @@ export const sponsorRequestsQuery = (userType: string) => ({
   enabled: userType === "sponsor",
   queryFn: async (): Promise<SponsorRequest[]> => {
     try {
-      const response = await getSponsorRequests({ limit: 50 });
+      const [response, accepted, ownPostings] = await Promise.all([
+        getSponsorRequests({ limit: 50 }),
+        getAcceptedSponsorRequests(),
+        // Best-effort: if it fails, show every request.
+        getMyJobs()
+          .then((res) => ownPostingsByListing(res.jobs || []))
+          .catch(() => new Map<string, MyJobRow>()),
+      ]);
       return (response.requests || [])
         .filter((r) => !!r.APPLICANT_USER_ID && !!r.JOB_ID)
+        .filter((r) => !accepted.has(r.REQUEST_ID))
+        // A listing they closed can't be sponsored again. One they already
+        // sponsor stays: everyone who asked for it still needs an answer.
+        .filter((r) => ownPostings.get(String(r.JOB_ID))?.IS_ACTIVE !== false)
+        // No JOB_COMPANY = the listing expired. It can't be sponsored
+        // anymore (404), so asking for it would be a dead end.
+        .filter((r) => !!r.JOB_COMPANY)
         .map((r) => {
           const name =
             [r.FIRST_NAME, r.LAST_NAME].filter(Boolean).join(" ").trim() ||
@@ -693,7 +732,7 @@ export const interestedApplicantsQuery = (userType: string) => ({
                 ? `${a.FIRST_NAME} ${a.LAST_NAME}`
                 : a.FIRST_NAME || "Applicant",
             image: a.PHOTO_URL || "",
-            roleType: a.ROLE_TYPE || "",
+            roleType: parseSkillsField(a.POSITIONS)[0] || "",
             location: a.LOCATION || "",
             industry: a.INDUSTRY || "",
             skills: parseSkillsField(a.SKILLS),
@@ -724,11 +763,18 @@ export const waitlistedJobsQuery = (userType: string) => ({
   queryKey: matchesScreenKeys.waitlistedJobs(userType),
   enabled: userType === "applicant",
   queryFn: async (): Promise<WaitlistedJob[]> => {
-    const [response, outcomes] = await Promise.all([
+    const [response, outcomes, likedIds] = await Promise.all([
       getWaitlistedJobs(),
       getSponsorRequestOutcomes(),
+      // Best-effort: without it, an answered role just shows again.
+      getLikedJobs()
+        .then(
+          (liked) =>
+            new Set((Array.isArray(liked) ? liked : []).map((l) => l.JOB_ID)),
+        )
+        .catch(() => new Set<string>()),
     ]);
-    return response.jobs.map((j) => ({
+    return settleWaitlist(response.jobs, likedIds).map((j) => ({
       ...j,
       outcomeMessage: outcomes[j.job_id]?.message,
     }));

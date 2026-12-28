@@ -44,6 +44,8 @@ export interface ShellContextValue {
   consumePendingJob: () => void;
   pendingMessageConversationId: string | null;
   consumePendingConversation: () => void;
+  /** A conversation's messages were just read: clear its notifications. */
+  onConversationRead: (conversationId: string) => void;
 }
 
 export const ShellContext = createContext<ShellContextValue | null>(null);

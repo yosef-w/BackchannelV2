@@ -44,8 +44,17 @@ import {
   LogoHeader,
 } from "@/components/brand/LogoHeader";
 import { useAuthStore } from "@/stores/useAuthStore";
-import { useOnboardingStore } from "@/stores/useOnboardingStore";
-import { clearOnboardingRegistered } from "@/utils/onboardingDraft";
+import {
+  useOnboardingStore,
+  type SsoSession,
+} from "@/stores/useOnboardingStore";
+import {
+  clearOnboardingRegistered,
+  clearPendingSsoSession,
+  savePendingSsoSession,
+} from "@/utils/onboardingDraft";
+import { passwordProblem } from "@/utils/passwordProblem";
+import { clearDataOfOtherAccount } from "@/lib/sessionTeardown";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
@@ -64,6 +73,9 @@ interface AuthScreenProps {
   userType?: "applicant" | "sponsor";
   /** Whether to start on the sign-in (true) or sign-up (false) tab. Defaults to true. */
   initialIsLogin?: boolean;
+  /** Open sign-up on the email form instead of the method picker: the user
+   * was sent back to change something they typed there. */
+  initialSignUpForm?: boolean;
   /**
    * When this screen is reached WITHOUT a role already chosen (the splash
    * screen's direct "Sign in" link), we don't know if a "sign up" tap means
@@ -118,6 +130,7 @@ export function AuthScreen({
   onBack,
   userType: propUserType,
   initialIsLogin = true,
+  initialSignUpForm = false,
   onRequestSignUp,
 }: AuthScreenProps) {
   const setAuthTokens = useAuthStore((state) => state.setAuthTokens);
@@ -134,6 +147,9 @@ export function AuthScreen({
     (state) => state.updateSponsorData,
   );
   const setSsoSession = useOnboardingStore((state) => state.setSsoSession);
+  const setPickedPhotoUri = useOnboardingStore(
+    (state) => state.setPickedPhotoUri,
+  );
   // Pre-populate sign-up fields from the onboarding store so they survive
   // navigation back from the questionnaire step.
   const savedApplicantData = useOnboardingStore((state) => state.applicantData);
@@ -188,7 +204,7 @@ export function AuthScreen({
   // tap, so the screen opens directly on the form — exactly the pre-SSO
   // behavior.
   const [view, setView] = useState<"picker" | "form">(
-    showSso ? "picker" : "form",
+    showSso && !initialSignUpForm ? "picker" : "form",
   );
 
   const handleScreenBack = () => {
@@ -227,6 +243,15 @@ export function AuthScreen({
       return authApi.login(email, password);
     },
     onSuccess: async (data) => {
+      // A previous session on this phone may have expired without a
+      // sign-out; its profile must not carry over to someone else.
+      await clearDataOfOtherAccount({
+        userId: String(data.user_id),
+        email: data.email,
+      });
+      // An Apple/Google sign-up left unfinished isn't this account's.
+      setSsoSession(null);
+      await clearPendingSsoSession();
       // Store real tokens + role from backend (PR #19)
       await setAuthTokens(data.access_token, data.refresh_token, data.role);
       // A dual-sides account: both sides known from the first screen,
@@ -292,6 +317,27 @@ export function AuthScreen({
     identity: SsoIdentity,
     provider: "apple" | "google",
   ) => {
+    // Same check as the password login above.
+    await clearDataOfOtherAccount({
+      userId: String(response.user_id),
+      email: response.email,
+    });
+    // Set before the tokens: the profile fetch they trigger must already
+    // see a sign-up in progress. Saved too, so quitting before a role is
+    // picked can be resumed (lib/resumeRolelessSignup).
+    const session: SsoSession | null = response.needs_onboarding
+      ? {
+          provider,
+          userId: String(response.user_id),
+          email: identity.email ?? response.email,
+          givenName: identity.givenName,
+          familyName: identity.familyName,
+        }
+      : null;
+    setSsoSession(session);
+    setPickedPhotoUri(null);
+    if (session) await savePendingSsoSession(session);
+    else await clearPendingSsoSession();
     // role is null for a brand-new/role-less account — omit it so
     // setAuthTokens leaves the stored role untouched (already null there).
     await setAuthTokens(
@@ -313,20 +359,13 @@ export function AuthScreen({
     seedSessionEmail(response.email);
 
     if (response.needs_onboarding) {
-      // Authenticated but no role/profile yet. Stash the identity so the
+      // Authenticated but no role/profile yet. The identity is stashed above so the
       // questionnaire calls authApi.completeSsoOnboarding() instead of
       // createProfile() and skips the password field — then let this
       // screen's normal "proceed" routing take over: onboarding.tsx's auth
       // step goes to the questionnaire (role already known there);
       // sign-in.tsx's onComplete goes to /choose-role (role NOT known
       // there) — both are exactly "this user still needs a role."
-      setSsoSession({
-        provider,
-        userId: String(response.user_id),
-        email: identity.email ?? response.email,
-        givenName: identity.givenName,
-        familyName: identity.familyName,
-      });
       const prefill = {
         firstName: identity.givenName ?? "",
         lastName: identity.familyName ?? "",
@@ -411,8 +450,9 @@ export function AuthScreen({
         showToast("Please enter a valid email address.", "error");
         return;
       }
-      if (!password || password.length < 8) {
-        showToast("Password must be at least 8 characters.", "error");
+      const problem = passwordProblem(password, { firstName, lastName, email });
+      if (problem) {
+        showToast(problem, "error");
         return;
       }
 
@@ -422,6 +462,16 @@ export function AuthScreen({
         email: email.trim(),
         password,
       };
+
+      // A photo picked during an abandoned sign-up belongs to that email
+      // only, like the saved answers do.
+      const { applicantData, sponsorData } = useOnboardingStore.getState();
+      const known = [applicantData.email, sponsorData.email].map((e) =>
+        e?.trim().toLowerCase(),
+      );
+      if (!known.includes(authData.email.toLowerCase())) {
+        setPickedPhotoUri(null);
+      }
 
       // Save to the correct store slice — default to applicant if userType is
       // somehow still null (belt-and-suspenders after the onboarding.tsx useEffect fix).

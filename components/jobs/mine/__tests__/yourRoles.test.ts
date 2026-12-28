@@ -38,11 +38,8 @@ const role = (over: Partial<Job> = {}): Job =>
   }) as unknown as Job;
 
 describe("roleState", () => {
-  it("someone waiting beats everything, even a role about to close", () => {
-    expect(roleState(role({ pendingApplicants: 2, expiresAt: iso(2) }), NOW)).toBe("waiting");
-  });
-  it("closing within a week, nobody waiting", () => {
-    expect(roleState(role({ expiresAt: iso(5), applicants: 3 }), NOW)).toBe("closing");
+  it("someone waiting beats everything", () => {
+    expect(roleState(role({ pendingApplicants: 2, createdAt: iso(0), applicants: 4 }), NOW)).toBe("waiting");
   });
   it("answered when everyone who asked has been handled", () => {
     expect(roleState(role({ applicants: 4 }), NOW)).toBe("answered");
@@ -50,9 +47,6 @@ describe("roleState", () => {
   it("new for the first two days, quiet after", () => {
     expect(roleState(role({ createdAt: iso(-1) }), NOW)).toBe("new");
     expect(roleState(role({ createdAt: iso(-3) }), NOW)).toBe("quiet");
-  });
-  it("an already-expired date isn't 'closing'", () => {
-    expect(roleState(role({ expiresAt: iso(-1) }), NOW)).toBe("quiet");
   });
 });
 
@@ -62,21 +56,19 @@ describe("orderRoles", () => {
       role({ id: "answered", applicants: 5 }),
       role({ id: "quiet" }),
       role({ id: "one-waiting", pendingApplicants: 1 }),
-      role({ id: "closing", expiresAt: iso(3) }),
       role({ id: "three-waiting", pendingApplicants: 3 }),
       role({ id: "new", createdAt: iso(0) }),
     ];
     expect(orderRoles(jobs, NOW).map((j) => j.id)).toEqual([
       "three-waiting",
       "one-waiting",
-      "closing",
       "new",
       "quiet",
       "answered",
     ]);
   });
-  it("sooner close first among closing roles", () => {
-    const jobs = [role({ id: "b", expiresAt: iso(6) }), role({ id: "a", expiresAt: iso(2) })];
+  it("newest first within a group", () => {
+    const jobs = [role({ id: "b", createdAt: iso(-9) }), role({ id: "a", createdAt: iso(-4) })];
     expect(orderRoles(jobs, NOW).map((j) => j.id)).toEqual(["a", "b"]);
   });
 });
@@ -93,16 +85,18 @@ describe("roleLine", () => {
     expect(roleLine(role({ applicants: 2 }), NOW).action).toBeNull();
     expect(roleLine(role(), NOW).action).toBeNull();
   });
-  it("closing says when and how many asked", () => {
-    expect(roleLine(role({ expiresAt: "2026-12-17T12:00:00Z", applicants: 4 }), NOW).text).toBe(
-      "Closes Dec 17 · 4 asked so far",
-    );
-    expect(roleLine(role({ expiresAt: "2026-12-17T12:00:00Z" }), NOW).text).toBe("Closes Dec 17 · no one yet");
+  it("never mentions a closing date: the server doesn't close roles on it", () => {
+    for (const expiresAt of [iso(-15), iso(3), iso(40)]) {
+      for (const applicants of [0, 4]) {
+        const { text } = roleLine(role({ expiresAt, applicants }), NOW);
+        expect(text).not.toMatch(/close|until|Dec|Jan/i);
+      }
+    }
   });
   it("answered, new and quiet read as sentences", () => {
     expect(roleLine(role({ applicants: 4 }), NOW).text).toBe("4 asked · you've answered everyone");
     expect(roleLine(role({ createdAt: iso(0) }), NOW).text).toBe("Live. We'll tell you when someone asks.");
-    expect(roleLine(role({ expiresAt: "2027-01-20T12:00:00Z" }), NOW).text).toBe("No one yet · open until Jan 20");
+    expect(roleLine(role(), NOW).text).toBe("No one has asked yet");
   });
 });
 
@@ -135,12 +129,17 @@ describe("pay and type", () => {
     expect(parsePayRange("150")).toEqual({ min: 150000, max: null });
     expect(parsePayRange("170k-140k")).toEqual({ min: 140000, max: 170000 });
     expect(parsePayRange("competitive")).toBeNull();
+    expect(parsePayRange("Up to $170k")).toEqual({ min: null, max: 170000 });
+    expect(parsePayRange("$45 - $60/hr")).toEqual({ min: 93600, max: 124800 });
+    expect(parsePayRange("$5,000 a month")).toEqual({ min: 60000, max: null });
   });
   it("writes pay back compactly", () => {
     expect(payText(140000, 170000)).toBe("$140k–$170k");
     expect(payText(140000, null)).toBe("$140k+");
     expect(payText(null, 90000)).toBe("Up to $90k");
     expect(payText(null, null)).toBe("");
+    expect(payText(60000, 80000, "EUR")).toBe("EUR 60k–EUR 80k");
+    expect(payText(45, 60)).toBe("$45–$60/hr");
   });
   it("maps any spelling of a type to its chip", () => {
     expect(jobTypeValue("FULL_TIME")).toBe("FULL_TIME");
@@ -179,7 +178,30 @@ describe("roleEdits", () => {
       salary_min: 150000,
       employment_type: "CONTRACTOR",
       remote_option: true,
+      work_arrangement: "Remote",
     });
+  });
+  it("leaves pay alone when only something else changed", () => {
+    const exact = { ...job, salaryMin: 152500, salaryMax: 187400 } as Job;
+    expect(roleEdits(exact, { ...same, pay: "$153k–$187k", title: "New" })).toEqual({ title: "New" });
+    // Raising the bottom doesn't round the top.
+    expect(roleEdits(exact, { ...same, pay: "$160k–$187k" })).toEqual({ salary_min: 160000 });
+    const topOnly = { ...job, salaryMin: null, salaryMax: 170000 } as Job;
+    expect(roleEdits(topOnly, { ...same, pay: "Up to $170k" })).toEqual({});
+  });
+  it("clears pay, and an end that was taken off", () => {
+    expect(roleEdits(job, { ...same, pay: "" })).toEqual({ salary_min: null, salary_max: null });
+    expect(roleEdits(job, { ...same, pay: "$140k+" })).toEqual({ salary_max: null });
+  });
+  it("changes the currency only when one is named", () => {
+    expect(roleEdits(job, { ...same, pay: "€140k–€170k" })).toEqual({ salary_currency: "EUR" });
+    const euros = { ...job, salaryCurrency: "EUR" } as Job;
+    expect(roleEdits(euros, { ...same, pay: "$140k–$170k" })).toEqual({ salary_currency: "USD" });
+  });
+  it("turning remote off takes back a remote arrangement, not a hybrid one", () => {
+    const remote = { ...job, isRemote: true, workArrangement: "Remote" } as Job;
+    expect(roleEdits(remote, same)).toEqual({ remote_option: false, work_arrangement: "" });
+    expect(roleEdits({ ...remote, workArrangement: "Hybrid" } as Job, same)).toEqual({ remote_option: false });
   });
   it("never blanks the title", () => {
     expect(roleEdits(job, { ...same, title: "  " })).toEqual({});

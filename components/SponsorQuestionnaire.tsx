@@ -12,7 +12,13 @@ import {
   updateGeneralProfile,
   uploadProfileImage,
 } from "@/lib/api";
+import { clearLocalAccountData } from "@/lib/sessionTeardown";
 import { isValidEmail } from "@/lib/validation";
+import {
+  amendWelcomeMessage,
+  holdWelcomeMessage,
+  welcomeMessage,
+} from "@/lib/welcomeMessage";
 import { BroadcastMoment } from "@/components/cinema/BroadcastMoment";
 import { Colors, Fonts, Type } from "@/constants/theme";
 import type { BrowseJobResponse } from "@/types/jobs";
@@ -23,9 +29,11 @@ import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import {
   clearOnboardingDraft,
+  clearPendingSsoSession,
   loadOnboardingDraft,
   saveOnboardingDraft,
 } from "@/utils/onboardingDraft";
+import { buildDraftBio } from "@/utils/sponsorDraftBio";
 import { HOME_INTRO_PENDING_KEY } from "@/components/ui/HomeIntro";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useMutation } from "@tanstack/react-query";
@@ -83,27 +91,14 @@ interface SponsorQuestionnaireProps {
    * flow with nothing but a toast.
    */
   onEmailAlreadyRegistered: () => void;
+  /** The server refused the password: back to the form that has the field. */
+  onPasswordRejected: () => void;
 }
-
-// Upper bound on how long we'll block onboarding applying the photo + bio
-// after registration before proceeding anyway. Uploads must never trap a new
-// user on the success spinner, so we race them against this timeout.
-const PROCESS_TIMEOUT_MS = 25000;
 
 // AsyncStorage key for the in-progress sponsor questionnaire, so a killed app
 // mid-signup doesn't lose their answers. Stores typed content + step only —
 // never the password (security) and never the picked photo URI (temp path).
 const SPONSOR_DRAFT_KEY = "onboarding_draft_sponsor_v1";
-
-/** Resolve when `promise` settles, or reject once `ms` elapses. */
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error("timeout")), ms),
-    ),
-  ]);
-}
 
 const questions = [
   {
@@ -174,6 +169,7 @@ export function SponsorQuestionnaire({
   onComplete,
   onBack,
   onEmailAlreadyRegistered,
+  onPasswordRejected,
 }: SponsorQuestionnaireProps) {
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>({});
@@ -193,6 +189,8 @@ export function SponsorQuestionnaire({
     "pick",
   );
   const [roleOptions, setRoleOptions] = useState<BrowseJobResponse[]>([]);
+  // Every open role at the company; roleOptions is only the first page.
+  const [roleTotal, setRoleTotal] = useState(0);
   const [selectedRole, setSelectedRole] = useState<BrowseJobResponse | null>(
     null,
   );
@@ -209,8 +207,19 @@ export function SponsorQuestionnaire({
   // isn't bare). The photo URI is uploaded after registration (the upload
   // endpoint needs auth); the bio is pre-drafted client-side from the
   // company/title/tenure answers so the sponsor edits instead of starts blank.
-  const [selectedPhotoUri, setSelectedPhotoUri] = useState<string | null>(null);
+  const storedPhotoUri = useOnboardingStore((state) => state.pickedPhotoUri);
+  const storePhotoUri = useOnboardingStore((state) => state.setPickedPhotoUri);
+  const [selectedPhotoUri, setPhotoUri] = useState<string | null>(
+    storedPhotoUri,
+  );
+  const setSelectedPhotoUri = (uri: string) => {
+    setPhotoUri(uri);
+    storePhotoUri(uri);
+  };
   const [bioText, setBioText] = useState("");
+  // The draft we wrote last. While the field still holds it, the sponsor
+  // hasn't made it theirs and it follows changes to the earlier answers.
+  const [draftedBio, setDraftedBio] = useState("");
 
   const scrollViewRef = useRef<ScrollView>(null);
 
@@ -235,12 +244,6 @@ export function SponsorQuestionnaire({
   // an abandoned signup's draft no longer leaks into the next signup on
   // this device.
   const hydratedRef = useRef(false);
-  // finishOnboarding() can run much later than afterAccountReady() — after
-  // the cold-start role-picker interaction — by which point
-  // clearOnboardingData() has already wiped ssoSession from the store and
-  // this component has re-rendered with it null. A ref survives that gap;
-  // a plain closure over the hook value would not.
-  const wasSsoRef = useRef(false);
 
   useEffect(() => {
     (async () => {
@@ -249,6 +252,7 @@ export function SponsorQuestionnaire({
           answers?: typeof answers;
           selectedInsights?: typeof selectedInsights;
           bioText?: string;
+          draftedBio?: string;
           currentQuestion?: number;
         }>(SPONSOR_DRAFT_KEY, sponsorData.email);
         if (d) {
@@ -256,6 +260,7 @@ export function SponsorQuestionnaire({
           if (Array.isArray(d.selectedInsights))
             setSelectedInsights(d.selectedInsights);
           if (typeof d.bioText === "string") setBioText(d.bioText);
+          if (typeof d.draftedBio === "string") setDraftedBio(d.draftedBio);
           if (typeof d.currentQuestion === "number")
             setCurrentQuestion(d.currentQuestion);
         }
@@ -275,16 +280,26 @@ export function SponsorQuestionnaire({
       answers,
       selectedInsights,
       bioText,
+      draftedBio,
       currentQuestion,
     });
-  }, [answers, selectedInsights, bioText, currentQuestion, sponsorData.email]);
+  }, [
+    answers,
+    selectedInsights,
+    bioText,
+    draftedBio,
+    currentQuestion,
+    sponsorData.email,
+  ]);
+
+  // Optional, and the keyboard's own suggestion adds a trailing space the
+  // server rejects.
+  const workEmail = (answers[7] || "").trim();
 
   // Shared by createProfileMutation and completeSsoOnboardingMutation below
   // — everything downstream of "the account now has a role + profile row"
   // is identical regardless of which endpoint created it.
   const afterAccountReady = async (userId: string) => {
-    wasSsoRef.current = !!ssoSession;
-
     // Identify the new sponsor for the rest of their session and stamp
     // basic profile attributes onto Mixpanel's People record. The work
     // email is collected here but `work_email_verified` is currently a
@@ -319,9 +334,13 @@ export function SponsorQuestionnaire({
         pastReferrals: answers[4],
         referralBonus: answers[5],
         insights: selectedInsights,
-        workEmail: answers[7],
+        workEmail,
       },
     });
+
+    // Before the role picker below, not after it: quitting there used to
+    // lose the photo and bio and never send the work-email link.
+    saveProfileExtras();
 
     // Clear onboarding data + the saved draft (stop autosaving first).
     clearOnboardingData();
@@ -339,6 +358,7 @@ export function SponsorQuestionnaire({
       const jobs = response.jobs || [];
       if (jobs.length > 0) {
         setRoleOptions(jobs);
+        setRoleTotal(Math.max(response.total_count ?? 0, jobs.length));
         setRolePickerStep("pick");
         setShowRolePicker(true);
         setIsSubmitting(false);
@@ -371,13 +391,16 @@ export function SponsorQuestionnaire({
           pastReferrals: answers[4],
           referralBonus: answers[5],
           insights: selectedInsights,
-          workEmail: answers[7],
+          workEmail,
         },
       });
     },
     onSuccess: async (data) => {
       console.log("[SponsorQuestionnaire] Registration successful:", data);
 
+      // A new account owns nothing on this phone yet: drop whatever an
+      // earlier, expired session left before anything is saved under it.
+      await clearLocalAccountData();
       // Save auth tokens
       await setAuthTokens(data.access_token, data.refresh_token, "Sponsor");
 
@@ -392,7 +415,7 @@ export function SponsorQuestionnaire({
       const errorMessage = error.message.toLowerCase();
 
       if (
-        errorMessage.includes("email already in use") ||
+        errorMessage.includes("already in use") ||
         errorMessage.includes("already exists")
       ) {
         showToast(
@@ -404,7 +427,8 @@ export function SponsorQuestionnaire({
         // nothing but a toast and no way forward.
         onEmailAlreadyRegistered();
       } else if (errorMessage.includes("password")) {
-        showToast(`Password requirements not met. ${error.message}`, "error");
+        showToast(`Choose a different password. ${error.message}`, "error");
+        onPasswordRejected();
       } else {
         showToast(`Registration failed: ${error.message}`, "error");
       }
@@ -443,7 +467,7 @@ export function SponsorQuestionnaire({
         referral_experience: answers[4] === "Frequently",
         financial_reward: answers[5] === "Yes" ? "yes" : "no",
         insights: selectedInsights,
-        work_email: answers[7],
+        work_email: workEmail,
       }, ssoSession?.userId ?? "");
     },
     onSuccess: async (data) => {
@@ -453,7 +477,10 @@ export function SponsorQuestionnaire({
       // guessed from the `?mode=sponsor` param, which is lost the moment
       // another tab is opened (and on every cold start): SSO sponsors
       // ended up in the applicant app.
+      // setRoles too: it's the only side the account holds.
       await useAuthStore.getState().setRole(data.role);
+      await useAuthStore.getState().setRoles([data.role]);
+      await clearPendingSsoSession();
       await afterAccountReady(ssoSession.userId);
     },
     onError: (error: Error) => {
@@ -481,97 +508,81 @@ export function SponsorQuestionnaire({
     }
   };
 
-  // The success animation + best-effort photo/bio save + work-email
-  // verification send + delayed navigation. Previously ran unconditionally
-  // right after registration; now called either immediately (no open roles
-  // to offer) or after the role-picker overlay finishes/is skipped.
-  const finishOnboarding = () => {
-    setShowSuccess(true);
+  // Photo, bio and the work-email link, in the background: nothing waits on
+  // them, and awaiting a slow upload used to hold new sponsors on the
+  // success screen.
+  const saveProfileExtras = () => {
+    const loginLink = !ssoSession;
+    holdWelcomeMessage(welcomeMessage({ loginLink, workLink: !!workEmail }));
 
-    // Apply the photo + bio captured during onboarding so the sponsor's
-    // applicant-facing card isn't bare. Photo upload needs auth, so it runs
-    // here after registration. Best-effort, IN THE BACKGROUND — nothing
-    // downstream reads its result, and awaiting it before the navigation
-    // timer used to hold new sponsors on the non-dismissible success screen
-    // for up to 25s on a slow upload. If it fails, they can re-add both in
-    // their profile.
-    (async () => {
-      try {
-        await withTimeout(
-          (async () => {
-            // Each save also mirrors into the profile store. The store's
-            // only fetch this session ran at registration — BEFORE these
-            // values existed — and nothing refetches until the next app
-            // launch, so without the mirror the profile view showed no
-            // photo/bio all session. Worse: with the store's summary left
-            // empty, editing ANY professional field later made the
-            // autosave sync push bio:"" over the bio saved here,
-            // silently erasing it server-side.
-            if (selectedPhotoUri) {
-              const photoForm = new FormData();
-              photoForm.append("image", {
-                uri: selectedPhotoUri,
-                name: "photo.jpg",
-                type: "image/jpeg",
-                // RN FormData file descriptor — the web-typed lib.dom
-                // signature doesn't know this shape; cast required.
-              } as any);
-              const { cdn_url } = await uploadProfileImage(photoForm);
-              if (cdn_url) {
-                await updateGeneralProfile({ photo_url: cdn_url });
-                await useUserProfileStore
-                  .getState()
-                  .updatePersonal({ profileImage: cdn_url });
-              }
-            }
-            if (bioText.trim()) {
-              await updateGeneralProfile({ bio: bioText.trim() });
-              await useUserProfileStore
-                .getState()
-                .updateProfessional({ summary: bioText.trim() });
-            }
-          })(),
-          PROCESS_TIMEOUT_MS,
+    // The backend emails a link to the address they gave (PR #42). Sponsors
+    // can't connect until they open it. A failure isn't blocking (Home
+    // offers to send it again), but then we mustn't say it was sent.
+    if (workEmail) {
+      authApi.sendWorkEmailVerification(workEmail).catch((err) => {
+        console.warn(
+          "[SponsorQuestionnaire] Failed to send work-email verification:",
+          err,
         );
-      } catch (err) {
-        console.warn("[SponsorQuestionnaire] Photo/bio save failed:", err);
-      }
-    })();
-
-    // Fire-and-forget the work-email verification send (PR #42). The
-    // backend hands out a JWT scoped to `purpose: "work_email_verification"`
-    // and emails it to the work email the sponsor just provided. Sponsors
-    // are gated out of the swipe deck in HomeView until they click it.
-    // Failures here aren't blocking — they can re-trigger via Profile.
-    if (answers[7]) {
-      authApi
-        .sendWorkEmailVerification(String(answers[7]))
-        .catch((err) =>
-          console.warn(
-            "[SponsorQuestionnaire] Failed to send work-email verification:",
-            err,
-          ),
-        );
+        amendWelcomeMessage(welcomeMessage({ loginLink, workLink: false }));
+      });
     }
 
+    // Each save also mirrors into the profile store: its only fetch this
+    // session may have run before these values existed.
+    const bio = bioText.trim();
+    const saveBio = async () => {
+      if (!bio) return;
+      await updateGeneralProfile({ bio });
+      await useUserProfileStore.getState().updateProfessional({ summary: bio });
+    };
+    const savePhoto = async () => {
+      if (!selectedPhotoUri) return;
+      const photoForm = new FormData();
+      photoForm.append("image", {
+        uri: selectedPhotoUri,
+        name: "photo.jpg",
+        type: "image/jpeg",
+        // RN FormData file descriptor — the web-typed lib.dom
+        // signature doesn't know this shape; cast required.
+      } as any);
+      const { cdn_url } = await uploadProfileImage(photoForm);
+      if (!cdn_url) return;
+      await updateGeneralProfile({ photo_url: cdn_url });
+      await useUserProfileStore
+        .getState()
+        .updatePersonal({ profileImage: cdn_url });
+    };
+    Promise.allSettled([saveBio(), savePhoto()]).then(([bioSaved, photoSaved]) => {
+      const lost = [
+        photoSaved.status === "rejected" ? "photo" : "",
+        bioSaved.status === "rejected" ? "bio" : "",
+      ].filter(Boolean);
+      if (lost.length > 0) {
+        console.warn("[SponsorQuestionnaire] Photo/bio save failed:", lost);
+        showToast(
+          `We couldn't save your ${lost.join(" and ")}. Add ${lost.length > 1 ? "them" : "it"} from the Account tab.`,
+          "error",
+        );
+      }
+      // An Apple/Google sign-up was signed in long before this: nothing
+      // else loads the profile it just created. The photo and bio go out
+      // first: a fetch keeps the local copy of anything still unsent, which
+      // left a returning Apple user's name blank.
+      const profileStore = useUserProfileStore.getState();
+      profileStore.flushSyncNow().finally(profileStore.fetchFromBackend);
+    });
+  };
+
+  // The success animation, then Home. Called either right after registration
+  // (no open roles to offer) or after the role picker finishes or is skipped.
+  const finishOnboarding = () => {
+    setShowSuccess(true);
     // Navigate after a fixed, predictable 2.2s celebratory beat — the
     // success screen is a moment, not a loading state.
     setTimeout(() => {
       setIsSubmitting(false);
       onComplete();
-      // Delay toast until after the navigation transition finishes. For a
-      // password signup, two emails are in flight: the login-email
-      // verification (PR #38) and the work-email one we just kicked off
-      // (PR #42). An SSO signup only ever triggers the work-email one — the
-      // provider already verified the login email.
-      setTimeout(() => {
-        showToast(
-          wasSsoRef.current
-            ? "Welcome! We sent a work email verification link. Check your inbox and spam folder."
-            : "Welcome! We sent two verification emails (login and work). Check your inbox and spam folder.",
-          "success",
-        );
-      }, 500);
     }, 2200);
   };
 
@@ -618,31 +629,16 @@ export function SponsorQuestionnaire({
     }
   };
 
-  // Compose a first-draft bio from what the sponsor already told us, so the
-  // bio step starts populated instead of blank (the "no-resume" analog of the
-  // applicant's resume autofill). Fully editable afterwards.
-  const buildDraftBio = () => {
-    const company = (answers[0] || "").trim();
-    const title = (answers[1] || "").trim();
-    const tenure = (answers[2] || "").trim();
-    const openToRefer = (answers[3] || "").toLowerCase();
-    const parts: string[] = [];
-    if (title && company) parts.push(`${title} at ${company}.`);
-    else if (company) parts.push(`Works at ${company}.`);
-    else if (title) parts.push(`${title}.`);
-    if (tenure) parts.push(`${tenure} at the company.`);
-    if (openToRefer.includes("yes") || openToRefer.includes("absolut"))
-      parts.push("Open to referring qualified candidates.");
-    else if (openToRefer.includes("case"))
-      parts.push("Open to referrals on a case-by-case basis.");
-    return parts.join(" ");
-  };
-
-  // Pre-fill the bio the first time the sponsor lands on the bio step (only if
-  // they haven't typed anything), so they see an editable draft, not a blank box.
+  // Pre-fill the bio when the sponsor lands on the bio step, unless they've
+  // written their own, so they see an editable draft, not a blank box.
   useEffect(() => {
-    if (question.type === "bio" && !bioText.trim()) {
-      setBioText(buildDraftBio());
+    if (
+      question.type === "bio" &&
+      (!bioText.trim() || bioText === draftedBio)
+    ) {
+      const draft = buildDraftBio(answers);
+      setBioText(draft);
+      setDraftedBio(draft);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentQuestion]);
@@ -1014,12 +1010,15 @@ export function SponsorQuestionnaire({
                         <Briefcase color={Colors.ink} size={22} />
                       </View>
                       <Text style={styles.rolePickerTitle}>
-                        We found {roleOptions.length} open role
-                        {roleOptions.length === 1 ? "" : "s"} at {answers[0]}
+                        We found {roleTotal} open role
+                        {roleTotal === 1 ? "" : "s"} at {answers[0]}
                       </Text>
                       <Text style={styles.rolePickerSub}>
                         Sponsor one now and start with matched applicants
                         instead of an empty screen.
+                        {roleTotal > roleOptions.length
+                          ? " You can see the rest in My Roles."
+                          : ""}
                       </Text>
                     </ScreenContainer>
                   </View>

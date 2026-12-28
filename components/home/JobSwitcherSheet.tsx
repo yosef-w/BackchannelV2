@@ -70,8 +70,8 @@ export function JobSwitcherSheet({
             Switch <Text style={styles.titleEm}>roles.</Text>
           </Text>
           <Text style={styles.subtitle}>
-            Pick which sponsored role to review applicants for. We&apos;ll
-            match them with that role when you swipe right.
+            Pick which role to review applicants for. When you connect,
+            it&apos;s for that role.
           </Text>
 
           <SheetScrollView style={{ marginTop: 8 }}>

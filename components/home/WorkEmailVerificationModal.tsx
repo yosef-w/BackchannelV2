@@ -235,7 +235,7 @@ export function WorkEmailVerificationModal({
         ) : (
           <>
             <Text style={styles.emailVerifSubtitle}>
-              To start discovering candidates, verify the link we sent to{" "}
+              To connect with candidates, open the link we sent to{" "}
               <Text style={styles.emailVerifAddress}>
                 {displayedEmail || "your work address"}
               </Text>
@@ -272,7 +272,14 @@ export function WorkEmailVerificationModal({
 
         <TouchableOpacity
           style={styles.emailVerifPrimaryBtn}
-          onPress={() => Linking.openURL("message:")}
+          onPress={() => {
+            Linking.openURL("message:").catch(() => {
+              setEmailVerifStatus({
+                text: "Couldn't open Mail. Open your email app to find the link.",
+                tone: "info",
+              });
+            });
+          }}
           activeOpacity={0.8}
         >
           <Text style={styles.emailVerifPrimaryBtnText}>Open mail</Text>
@@ -285,7 +292,14 @@ export function WorkEmailVerificationModal({
             setEmailVerifyLoading(true);
             setEmailVerifStatus(null);
             try {
+              // fetchFromBackend keeps the cached profile when it can't
+              // reach the server, so a new sync time is the only proof the
+              // answer is real.
+              const before = useUserProfileStore.getState().lastSyncedAt;
               await fetchFromBackend();
+              if (useUserProfileStore.getState().lastSyncedAt === before) {
+                throw new Error("Profile not refreshed");
+              }
               const isNowVerified =
                 useUserProfileStore.getState().workEmailVerified;
               trackWorkEmailVerifyChecked({ verified: isNowVerified });
@@ -294,7 +308,7 @@ export function WorkEmailVerificationModal({
                 // beat, not a silent close — brief verified state, then
                 // the gate lifts.
                 setShowVerifiedBeat(true);
-                setTimeout(onClose, 1400);
+                setTimeout(resetAndClose, 1400);
               } else {
                 setEmailVerifStatus({
                   text: "Still pending. Click the link in your inbox to finish.",
@@ -303,7 +317,7 @@ export function WorkEmailVerificationModal({
               }
             } catch {
               setEmailVerifStatus({
-                text: "Could not check status. Please try again.",
+                text: "Couldn't check. Look at your connection and try again.",
                 tone: "error",
               });
             } finally {

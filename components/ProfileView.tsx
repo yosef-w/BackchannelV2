@@ -28,6 +28,7 @@ import { PremiumSheet } from "@/components/premium/PremiumSheet";
 import {
     ActivityIndicator,
     Alert,
+    Linking,
     ScrollView,
     StyleSheet,
     Switch,
@@ -83,6 +84,13 @@ import { cancelCheckInNudges } from "@/lib/checkInNudges";
 import { logBreadcrumb, Sentry } from "@/lib/sentry";
 import { validateProfileField } from "@/lib/validation";
 import { checkProfileCompleteness } from "@/utils/profileCompletion";
+import {
+  filledEntries,
+  isBlankEntry,
+  keepBlankDrafts,
+  normalizeCertification,
+  normalizeLanguage,
+} from "@/utils/profileEntries";
 import {
   APPLICANT_PROMPT_CATEGORIES,
   APPLICANT_PROMPT_EXAMPLES,
@@ -170,12 +178,24 @@ interface ProfileInsight {
   answer: string;
 }
 
+const NO_STEPS: StepKey[] = [];
+
 // "Not now" on the Profile tab's Up next step: lasts the session across tab
 // switches (the tab unmounts on blur) and resets on the next launch.
-let snoozedStepsThisSession: StepKey[] = [];
-function rememberStepSnoozes(steps: StepKey[]) {
-  snoozedStepsThisSession = steps;
+// Kept with the account it was said on, so the next one starts fresh.
+let snoozedThisSession: { uid: string | null; steps: StepKey[] } = {
+  uid: null,
+  steps: [],
+};
+function rememberSnoozes(next: typeof snoozedThisSession) {
+  snoozedThisSession = next;
 }
+
+/** Until the photo sheet has finished closing. iOS won't present the camera
+ * or library over a sheet that's still on its way out. */
+const SHEET_CLOSE_MS = 450;
+const sheetClosed = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, SHEET_CLOSE_MS));
 
 export function ProfileView({ userType }: ProfileViewProps) {
   const router = useRouter();
@@ -251,6 +271,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
   const updateEducationEntries = useUserProfileStore(
     (state) => state.updateEducationEntries,
   );
+  const fetchProfile = useUserProfileStore((state) => state.fetchFromBackend);
   const flushProfileSync = useUserProfileStore((state) => state.flushSyncNow);
 
   // "Two Faces": EDIT is the management hub, PREVIEW renders the live
@@ -258,9 +279,14 @@ export function ProfileView({ userType }: ProfileViewProps) {
   // Full-card preview (EditorScreen) — replaced the old Edit/Preview tabs.
   const [previewOpen, setPreviewOpen] = useState(false);
   // "Not now" on the Up next step lasts the session (profile/profileSteps).
-  const [snoozedSteps, setSnoozedSteps] = useState<StepKey[]>(
-    () => snoozedStepsThisSession,
-  );
+  const [snoozed, setSnoozed] = useState(() => snoozedThisSession);
+  const snoozedSteps =
+    snoozed.uid === profileStoreUserId ? snoozed.steps : NO_STEPS;
+  const snoozeSteps = (steps: StepKey[]) => {
+    const next = { uid: profileStoreUserId, steps };
+    rememberSnoozes(next);
+    setSnoozed(next);
+  };
   const [pinnedStep, setPinnedStep] = useState<StepKey | null>(null);
   // When this account last confirmed its card is still true; undefined
   // while loading so the freshness check never flashes.
@@ -273,6 +299,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
   const confirmedAt =
     confirmed && confirmed.uid === profileStoreUserId ? confirmed.at : undefined;
   const [mountedAt] = useState(() => Date.now());
+  // A bio the server refused, so the Up next card can offer it back to
+  // reword instead of starting them over.
+  const [refusedBio, setRefusedBio] = useState<string | null>(null);
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [showEditInsights, setShowEditInsights] = useState(false);
   const [showEditResume, setShowEditResume] = useState(false);
@@ -447,14 +476,20 @@ export function ProfileView({ userType }: ProfileViewProps) {
     setBio(userProfileData.professional.summary);
     setSummary(userProfileData.professional.summary);
     setYearsExperience(userProfileData.professional.yearsExperience);
-    setProfessionalExperiences(userProfileData.professional.experiences || []);
+    // A row just added and still empty isn't in the store (it isn't saved
+    // until something is typed), so it has to survive the mirroring.
+    setProfessionalExperiences((local) =>
+      keepBlankDrafts(local, userProfileData.professional.experiences || []),
+    );
 
     setDegree(userProfileData.education.degree);
     setMajor(userProfileData.education.major);
     setUniversity(userProfileData.education.university);
     setGraduationYear(userProfileData.education.graduationYear);
     setGpa(userProfileData.education.gpa);
-    setEducationEntries(userProfileData.education.entries || []);
+    setEducationEntries((local) =>
+      keepBlankDrafts(local, userProfileData.education.entries || []),
+    );
 
     setWorkAuthorization(userProfileData.preferences.workAuthorization);
     setWillingToRelocate(userProfileData.preferences.willingToRelocate);
@@ -475,8 +510,15 @@ export function ProfileView({ userType }: ProfileViewProps) {
           : [],
     );
 
-    setCertifications(userProfileData.certifications || []);
-    setLanguages(userProfileData.languages || []);
+    // The résumé reader saves these two as plain strings.
+    const savedCertifications = (userProfileData.certifications || []).map(
+      normalizeCertification,
+    );
+    const savedLanguages = (userProfileData.languages || []).map(
+      normalizeLanguage,
+    );
+    setCertifications((local) => keepBlankDrafts(local, savedCertifications));
+    setLanguages((local) => keepBlankDrafts(local, savedLanguages));
     setAchievements(userProfileData.achievements);
   }, [userProfileData, pendingWorkEmail]);
 
@@ -542,17 +584,26 @@ export function ProfileView({ userType }: ProfileViewProps) {
     // still surface regardless, since THOSE going unreported silently was
     // the actual bug.
     successMessage: string | null = "Saved.",
-  ) => {
+    // False = the server refused it (already toasted), so a caller with its
+    // own "Saved" indicator can say so too.
+  ): Promise<boolean> => {
     await flushProfileSync();
-    const { dirtyFields, syncError } = useUserProfileStore.getState();
+    const { dirtyFields, syncError, isSyncing } =
+      useUserProfileStore.getState();
     if (!dirtyFields.has(group)) {
       if (successMessage) showToast(successMessage, "success");
-    } else if (syncError && syncError !== "offline") {
+    } else if (!isSyncing && syncError && syncError !== "offline") {
       // A real failure always surfaces regardless of successMessage —
       // silently losing this was the actual bug this whole mechanism
       // exists to fix, whether the caller wanted a chatty success toast or
       // not.
-      showToast("Failed to save. Please try again.", "error");
+      showToast(
+        /inappropriate/i.test(syncError)
+          ? "That has language we can't allow. Please reword it."
+          : "Couldn't save. Please try again.",
+        "error",
+      );
+      return false;
     } else if (successMessage) {
       // Still dirty but no hard failure: either genuinely offline (will
       // sync once connectivity returns) or another sync was already in
@@ -568,6 +619,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       // been a silent, successful operation.
       showToast("Saved. Finishing up in the background…", "info");
     }
+    return true;
   };
 
   // `valueOverride` lets autosave-on-blur screens (e.g. EditProfileScreen)
@@ -601,6 +653,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
     // records which SyncableField group it landed in so we can flush that
     // sync now and report its real outcome below instead of guessing.
     let touchedGroup: SyncableField | null = null;
+    const bioBefore = bio;
     try {
       switch (field) {
         case "firstName":
@@ -718,13 +771,24 @@ export function ProfileView({ userType }: ProfileViewProps) {
       }
       setEditingField(null);
       setTempValue("");
-      if (touchedGroup) {
-        await reportSyncOutcome(touchedGroup, "Profile updated.");
-      }
     } catch (error) {
       console.warn("Failed to save field:", error);
-      showToast("Failed to save changes. Please try again.", "error");
+      showToast("Couldn't save. Please try again.", "error");
+      throw error;
     }
+    if (!touchedGroup) return;
+    if (await reportSyncOutcome(touchedGroup, "Profile updated.")) return;
+    const { syncError } = useUserProfileStore.getState();
+    if (touchedGroup === "professional" && /inappropriate/i.test(syncError || "")) {
+      // The server will never take this bio (it's the only field screened),
+      // and leaving it queued would fail every later edit with it and show
+      // it on the card as if it were saved. The editor keeps their text.
+      setRefusedBio(valueOverride ?? null);
+      await updateProfessional({ summary: bioBefore });
+    }
+    // Thrown for the same reason as the validation failure above: the
+    // caller's "Saved" indicator only knows what it's told.
+    throw new Error(syncError || "Save failed");
   };
 
   // Location is a single "City, State" string, matching onboarding
@@ -749,60 +813,42 @@ export function ProfileView({ userType }: ProfileViewProps) {
       // rejection to flip the SaveStatusPill to "error" instead of "saved".
       throw new Error("City can't be left empty.");
     }
-    setCity(cityPart || "");
+    // LOCATION is the column every reader uses (matching, public profiles,
+    // our own fetch) and nothing retries it, so it goes first and the screen
+    // only changes once the server has it. Writing the store before this
+    // meant a dropped request still said "Saved", then the next fetch put the
+    // old city back.
+    try {
+      await updateGeneralProfile({
+        location: trimmed,
+        city: cityPart,
+        state: statePart || "",
+      });
+    } catch (error) {
+      console.warn("Failed to save location:", error);
+      if (!(error instanceof Error && error.name === "NetworkError")) {
+        try {
+          Sentry.captureException(error, {
+            tags: { flow: "profile_location_sync" },
+          });
+        } catch {
+          // Observability never blocks the save path.
+        }
+      }
+      showToast("Couldn't save your location. Please try again.", "error");
+      throw error;
+    }
+
+    setCity(cityPart);
     setState(statePart || "");
     setLocation(trimmed);
-    // Write the store's address too — the profile UI re-seeds city/state/
-    // location from the store on every data change, so patching only the
-    // backend left the store stale and the display flipped back to the
-    // old city moments later (and the autosave sync then pushed that
-    // stale city/state on the next unrelated "personal" edit).
+    // The store's address too: the profile UI re-seeds city/state/location
+    // from the store on every data change.
     const currentAddress = useUserProfileStore.getState().data.personal.address;
     await updatePersonal({
-      address: {
-        ...currentAddress,
-        city: cityPart || "",
-        state: statePart || "",
-      },
+      address: { ...currentAddress, city: cityPart, state: statePart || "" },
     });
-
-    // LOCATION is a separate canonical column every reader uses (matching,
-    // public profiles, our own fetch) that the store's own sync doesn't
-    // cover — see AutofillData's `personal.address` vs. this flat column —
-    // so it's patched directly here instead of through the store, and has
-    // no debounce/retry of its own. Deliberately does NOT revert the local
-    // city/state/location state if this fails: the edit is real, and the
-    // store write above may well still succeed — reverting on a transient
-    // blip is exactly the false-negative/revert bug this audit fixed
-    // everywhere else.
-    let locationError: unknown = null;
-    try {
-      await updateGeneralProfile({ location: trimmed });
-    } catch (error) {
-      locationError = error;
-      console.warn("Failed to save location:", error);
-      try {
-        Sentry.captureException(error, {
-          tags: { flow: "profile_location_sync" },
-        });
-      } catch {
-        // Observability never blocks the save path.
-      }
-    }
-
-    await flushProfileSync();
-    const { dirtyFields, syncError } = useUserProfileStore.getState();
-    const addressSynced = !dirtyFields.has("personal");
-    const addressFailed =
-      dirtyFields.has("personal") && !!syncError && syncError !== "offline";
-
-    if (!locationError && addressSynced) {
-      showToast("Profile updated.", "success");
-    } else if (locationError && addressFailed) {
-      showToast("Failed to save changes. Please try again.", "error");
-    } else {
-      showToast("Saved. Finishing up in the background…", "info");
-    }
+    showToast("Profile updated.", "success");
   };
 
   const handleAddTag = async (
@@ -912,6 +958,35 @@ export function ProfileView({ userType }: ProfileViewProps) {
     await reportSyncOutcome("insights", "Saved.");
   };
 
+  /** Empty rows live on screen only. One an older version of the app did
+   * save is in the store, and still needs deleting there. */
+  const wasNeverSaved = (entry: object): boolean => {
+    const { data } = useUserProfileStore.getState();
+    const savedRows: object[] = [
+      ...data.professional.experiences,
+      ...data.education.entries,
+      ...data.certifications,
+      ...data.languages,
+    ];
+    return (
+      isBlankEntry(entry) &&
+      !savedRows.some((saved) => JSON.stringify(saved) === JSON.stringify(entry))
+    );
+  };
+
+  /** Leaving the résumé editor drops rows that were added but never filled. */
+  const closeResumeEditor = () => {
+    setProfessionalExperiences(filledEntries);
+    setEducationEntries(filledEntries);
+    setCertifications(filledEntries);
+    setLanguages(filledEntries);
+    setExpandedExperience(null);
+    setExpandedEducation(null);
+    setExpandedCertification(null);
+    setExpandedLanguage(null);
+    setShowEditResume(false);
+  };
+
   // Handlers for Professional Experiences
   const handleAddExperience = async () => {
     try {
@@ -924,11 +999,10 @@ export function ProfileView({ userType }: ProfileViewProps) {
         current: false,
         description: "",
       };
-      const updated = [...professionalExperiences, newExperience];
-      setProfessionalExperiences(updated);
+      // On screen only: an empty row isn't saved until something is typed.
+      setProfessionalExperiences([...professionalExperiences, newExperience]);
       setExpandedExperience(newExperience.id);
       setEditingExperience(newExperience.id);
-      await updateProfessionalExperiences(updated);
     } catch (error) {
       console.warn("Failed to add experience:", error);
       showToast("Failed to add experience. Please try again.", "error");
@@ -951,13 +1025,15 @@ export function ProfileView({ userType }: ProfileViewProps) {
       exp.id === id ? { ...exp, ...updates } : exp,
     );
     setProfessionalExperiences(updated);
-    await updateProfessionalExperiences(updated);
+    await updateProfessionalExperiences(filledEntries(updated));
   };
 
   const handleDeleteExperience = async (id: string) => {
     const updated = professionalExperiences.filter((exp) => exp.id !== id);
     setProfessionalExperiences(updated);
-    await updateProfessionalExperiences(updated);
+    const removed = professionalExperiences.find((exp) => exp.id === id);
+    if (removed && wasNeverSaved(removed)) return;
+    await updateProfessionalExperiences(filledEntries(updated));
     await reportSyncOutcome("professional", "Experience removed.");
   };
 
@@ -972,11 +1048,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
         graduationYear: "",
         gpa: "",
       };
-      const updated = [...educationEntries, newEducation];
-      setEducationEntries(updated);
+      setEducationEntries([...educationEntries, newEducation]);
       setExpandedEducation(newEducation.id);
       setEditingEducation(newEducation.id);
-      await updateEducationEntries(updated);
     } catch (error) {
       console.warn("Failed to add education:", error);
       showToast("Failed to add education. Please try again.", "error");
@@ -992,13 +1066,15 @@ export function ProfileView({ userType }: ProfileViewProps) {
       edu.id === id ? { ...edu, ...updates } : edu,
     );
     setEducationEntries(updated);
-    await updateEducationEntries(updated);
+    await updateEducationEntries(filledEntries(updated));
   };
 
   const handleDeleteEducation = async (id: string) => {
     const updated = educationEntries.filter((edu) => edu.id !== id);
     setEducationEntries(updated);
-    await updateEducationEntries(updated);
+    const removed = educationEntries.find((edu) => edu.id === id);
+    if (removed && wasNeverSaved(removed)) return;
+    await updateEducationEntries(filledEntries(updated));
     await reportSyncOutcome("education", "Education removed.");
   };
 
@@ -1009,7 +1085,6 @@ export function ProfileView({ userType }: ProfileViewProps) {
     const newCert = { name: "", organization: "", year: "" };
     const updated = [...certifications, newCert];
     setCertifications(updated);
-    updateCertifications(updated);
     setExpandedCertification(updated.length - 1);
   };
 
@@ -1021,16 +1096,20 @@ export function ProfileView({ userType }: ProfileViewProps) {
       i === index ? { ...cert, ...updates } : cert,
     );
     setCertifications(updated);
-    updateCertifications(updated);
+    updateCertifications(filledEntries(updated));
   };
 
   const handleDeleteCertification = async (index: number) => {
     const updated = certifications.filter((_, i) => i !== index);
     setCertifications(updated);
-    await updateCertifications(updated);
-    if (expandedCertification === index) {
-      setExpandedCertification(null);
+    // Open cards are tracked by position, and the rest just moved up.
+    if (expandedCertification !== null && expandedCertification >= index) {
+      setExpandedCertification(
+        expandedCertification === index ? null : expandedCertification - 1,
+      );
     }
+    if (wasNeverSaved(certifications[index])) return;
+    await updateCertifications(filledEntries(updated));
     // Matches handleDeleteExperience/handleDeleteEducation's pattern — a
     // deletion had no feedback path at all before this, success or
     // failure, unlike its sibling entry types.
@@ -1042,7 +1121,6 @@ export function ProfileView({ userType }: ProfileViewProps) {
     const newLang = { language: "", proficiency: "" };
     const updated = [...languages, newLang];
     setLanguages(updated);
-    updateLanguages(updated);
     setExpandedLanguage(updated.length - 1);
   };
 
@@ -1054,16 +1132,19 @@ export function ProfileView({ userType }: ProfileViewProps) {
       i === index ? { ...lang, ...updates } : lang,
     );
     setLanguages(updated);
-    updateLanguages(updated);
+    updateLanguages(filledEntries(updated));
   };
 
   const handleDeleteLanguage = async (index: number) => {
     const updated = languages.filter((_, i) => i !== index);
     setLanguages(updated);
-    await updateLanguages(updated);
-    if (expandedLanguage === index) {
-      setExpandedLanguage(null);
+    if (expandedLanguage !== null && expandedLanguage >= index) {
+      setExpandedLanguage(
+        expandedLanguage === index ? null : expandedLanguage - 1,
+      );
     }
+    if (wasNeverSaved(languages[index])) return;
+    await updateLanguages(filledEntries(updated));
     // See handleDeleteCertification above — same gap, same fix.
     await reportSyncOutcome("languages", "Language removed.");
   };
@@ -1412,28 +1493,29 @@ export function ProfileView({ userType }: ProfileViewProps) {
   };
 
   // Image picker functions
-  const requestPermissions = async (type: "camera" | "gallery") => {
-    if (type === "camera") {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert(
-          "Allow access",
-          "Camera permission is needed to take photos.",
-        );
-        return false;
-      }
-    } else {
-      const { status } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert(
-          "Allow access",
-          "Gallery permission is needed to select photos.",
-        );
-        return false;
-      }
-    }
-    return true;
+  // Only the camera needs permission. The photo library runs outside the app
+  // and hands over just the photo that's picked, so asking for the whole
+  // library only gave people a way to say no and get stuck.
+  const requestCamera = async () => {
+    const { status, canAskAgain } =
+      await ImagePicker.requestCameraPermissionsAsync();
+    if (status === "granted") return true;
+    Alert.alert(
+      "Allow camera access",
+      "Turn on Camera for BackChannel in Settings to take a photo, or choose one from your library.",
+      canAskAgain
+        ? undefined
+        : [
+            { text: "Not now", style: "cancel" },
+            {
+              text: "Open Settings",
+              onPress: () => {
+                Linking.openSettings().catch(() => {});
+              },
+            },
+          ],
+    );
+    return false;
   };
 
   // Single entry point for opening the photo picker (used by both the avatar
@@ -1468,12 +1550,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
     // error so the existing "sheet reopens if I cancel" behavior holds.
     setShowImagePickerModal(false);
     try {
-      const hasPermission = await requestPermissions("gallery");
-      if (!hasPermission) {
-        if (!opts?.inline) setShowImagePickerModal(true);
-        return;
-      }
-
+      if (!opts?.inline) await sheetClosed();
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
@@ -1507,7 +1584,8 @@ export function ProfileView({ userType }: ProfileViewProps) {
     // See pickImage above — same close-before-present fix.
     setShowImagePickerModal(false);
     try {
-      const hasPermission = await requestPermissions("camera");
+      if (!opts?.inline) await sheetClosed();
+      const hasPermission = await requestCamera();
       if (!hasPermission) {
         if (!opts?.inline) setShowImagePickerModal(true);
         return;
@@ -1625,6 +1703,23 @@ export function ProfileView({ userType }: ProfileViewProps) {
     }
   };
 
+
+  // The invite link carries the account's id, which arrives with the first
+  // profile fetch. Without it the share sheet has nothing to share and the
+  // tap did nothing, so fetch once more, and say so if that fails too.
+  const handleInvite = async () => {
+    const readId = () => useUserProfileStore.getState().userId;
+    if (!readId()) await fetchProfile();
+    const id = readId();
+    if (!id) {
+      showToast(
+        "Couldn't make your invite link. Check your connection and try again.",
+        "error",
+      );
+      return;
+    }
+    await shareInvite(userType, id, "settings");
+  };
 
   const handleLogout = () => {
     setShowLogoutModal(true);
@@ -2268,14 +2363,12 @@ export function ProfileView({ userType }: ProfileViewProps) {
   /** Bring a step to the top (tapping a gap on the card). */
   const pinStep = (step: StepKey) => {
     const next = snoozedSteps.filter((k) => k !== step);
-    rememberStepSnoozes(next);
-    setSnoozedSteps(next);
+    snoozeSteps(next);
     setPinnedStep(step);
   };
   const notNowStep = (step: StepKey) => {
     const next = [...snoozedSteps.filter((k) => k !== step), step];
-    rememberStepSnoozes(next);
-    setSnoozedSteps(next);
+    snoozeSteps(next);
     if (pinnedStep === step) setPinnedStep(null);
   };
   /** A part of the card was tapped: finish it here if it's a gap, else edit. */
@@ -2614,7 +2707,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
           role={userType}
           copy={nextStepCopy}
           remaining={frontStep ? stepQueue.length : 1}
-          bioDraft={bioDraft}
+          bioDraft={refusedBio ?? bioDraft}
           promptExample={promptExample}
           resume={{
             step: resumeUploadStep,
@@ -2694,7 +2787,15 @@ export function ProfileView({ userType }: ProfileViewProps) {
       {userType === "applicant" && (
         <ProfileSection
           title="Education"
-          meta={educationEntries.some((e) => e.university?.trim()) ? null : "Missing"}
+          // A school with no degree or year still counts as missing on the
+          // card's progress, so say which it is.
+          meta={
+            !missingKeys.includes("entries")
+              ? null
+              : educationEntries.some((e) => e.university?.trim())
+                ? "Add degree and year"
+                : "Missing"
+          }
           metaMissing={missingKeys.includes("entries")}
           onEdit={() => {
             trackProfileEditOpened({ section: "resume" });
@@ -2809,7 +2910,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         pressedScale={0.985}
         style={styles.inviteCard}
         onPress={() => {
-          shareInvite(userType, profileStoreUserId, "settings").catch(() => {});
+          handleInvite().catch(() => {});
         }}
         accessibilityRole="button"
       >
@@ -2864,7 +2965,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
             tile={false}
             icon={<Lock color={Colors.ink} size={18} strokeWidth={1.9} />}
             label="Privacy & security"
-            value="Sign-in, blocked people, delete account"
+            value="Sign-in, email, delete account"
             onPress={() => setShowPrivacySecurity(true)}
           />
           <SoftRow
@@ -2962,7 +3063,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
           bio={bio}
           prompts={profileInsights}
           skills={expertise}
-          desiredRole={desiredRoles[0] || role || ""}
+          desiredRole={desiredRoles[0] || ""}
           experiences={professionalExperiences}
           education={educationEntries}
           certifications={certifications}
@@ -3047,7 +3148,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       {/* EDIT RESUME SCREEN */}
       <ResumeScreen
         visible={showEditResume}
-        onClose={() => setShowEditResume(false)}
+        onClose={closeResumeEditor}
         uploadSection={resumeUploadSection}
         professionalMissingCount={professionalMissingCount}
         missingFieldLabels={

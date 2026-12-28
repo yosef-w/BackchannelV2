@@ -339,6 +339,13 @@ describe("buildApplicantFacts", () => {
     expect(f.location).toBe("Dallas, TX");
   });
 
+  it("reads when they asked from LIKED_JOB_AT, the pack's UTC field", () => {
+    const at = (LIKED_JOB_AT: string) =>
+      buildApplicantFacts({ ...CARD, LIKED_AT: undefined, LIKED_JOB_AT } as typeof CARD, null, NOW).likedAt;
+    expect(at("2026-08-18T09:00:00.123")).toBe("2026-08-18T09:00:00.123Z");
+    expect(at("NaT")).toBeNull();
+  });
+
   it("zero targetComp bounds mean no comp", () => {
     const f = buildApplicantFacts(CARD, { ...ENRICHED, targetComp: { min: 0, max: 0, currency: "USD" } }, NOW);
     expect(f.targetComp).toBeNull();
@@ -368,6 +375,19 @@ describe("buildRoleContext / roleSubline", () => {
     expect(role.remote).toBe(true);
     expect(role.skills).toEqual(["Figma"]);
     expect(roleSubline(role)).toBe("Snowflake · $160–190K · Remote");
+  });
+
+  it("reads remote and hybrid from the stated arrangement, unknown as null", () => {
+    const at = (workArrangement: string) => buildRoleContext({ ...job, workArrangement } as Job, null)!;
+    expect(at("").remote).toBeNull();
+    expect(roleSubline(at(""))).toBe("Snowflake · $160–190K");
+    expect(at("On-site").remote).toBe(false);
+    expect(roleSubline(at("Hybrid"))).toBe("Snowflake · $160–190K · Hybrid");
+    expect(buildFitSummary(facts({ workStyle: "Hybrid" }), at("Hybrid")).rows[0]).toMatchObject({
+      key: "workStyle",
+      roleValue: "Hybrid",
+      status: "match",
+    });
   });
 
   it("prefers job.logo, then a real image", () => {

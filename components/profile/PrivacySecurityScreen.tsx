@@ -43,6 +43,13 @@ import {
 } from "@/constants/config";
 
 
+/** The server's or ApiClient's own sentence when it wrote one, else ours:
+ * "API Error: 500" means nothing to the person reading it. */
+function errorText(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message.trim() : "";
+  return !msg || /^API Error/i.test(msg) ? fallback : msg;
+}
+
 type Step = "main" | "password" | "delete" | "email";
 
 interface Props {
@@ -106,8 +113,7 @@ export function PrivacySecurityScreen({
       setSetupLinkSent(true);
     } catch (err) {
       showToast(
-        (err instanceof Error && err.message) ||
-          "Couldn't send the setup link. Please try again.",
+        errorText(err, "Couldn't send the setup link. Please try again."),
         "error",
       );
     } finally {
@@ -209,7 +215,7 @@ export function PrivacySecurityScreen({
       setDeleteError(
         wrongPassword
           ? "That password is incorrect. Please try again."
-          : msg || "Couldn't delete your account. Please try again.",
+          : errorText(err, "Couldn't delete your account. Please try again."),
       );
       setDeleting(false);
     }
@@ -243,8 +249,7 @@ export function PrivacySecurityScreen({
         tags: { flow: "account_delete_sso", provider },
       });
       setSsoDeleteError(
-        (err instanceof Error && err.message) ||
-          "Couldn't delete your account. Please try again.",
+        errorText(err, "Couldn't delete your account. Please try again."),
       );
       setSsoDeleteProvider(null);
     }
@@ -284,8 +289,7 @@ export function PrivacySecurityScreen({
       showToast("Password changed successfully.", "success");
     } catch (err) {
       setPasswordError(
-        (err instanceof Error && err.message) ||
-          "Failed to change password. Please try again.",
+        errorText(err, "Failed to change password. Please try again."),
       );
     } finally {
       setUpdating(false);
@@ -314,7 +318,10 @@ export function PrivacySecurityScreen({
       setEmailError(
         msg.toLowerCase().includes("password")
           ? "That password is incorrect. Please try again."
-          : msg || "Couldn't request the email change. Please try again.",
+          : errorText(
+              err,
+              "Couldn't request the email change. Please try again.",
+            ),
       );
     } finally {
       setChangingEmail(false);
