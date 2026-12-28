@@ -2,6 +2,7 @@ import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useRef } from "react";
 import { SplashScreen } from "../components/SplashScreen";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { resumeRolelessSignup } from "@/lib/resumeRolelessSignup";
 import { getPendingOnboardingRole } from "@/utils/onboardingDraft";
 
 // One auto-route decision per app LAUNCH (module-level so it survives
@@ -63,6 +64,10 @@ export default function SplashRoute() {
         // remaining questions. Route them back to finish instead — see
         // markOnboardingRegistered for where this flag is set/cleared.
         const pendingRole = await getPendingOnboardingRole();
+        // An Apple/Google sign-up closed before picking a role: signed in,
+        // but there is no side to open Home on.
+        const needsRole =
+          !pendingRole && (await resumeRolelessSignup({ profileLoaded: false }));
         if (redirectingRef.current) return;
         redirectingRef.current = true;
         if (pendingRole) {
@@ -70,6 +75,8 @@ export default function SplashRoute() {
             pathname: "/onboarding",
             params: { mode: pendingRole, resume: "1" },
           });
+        } else if (needsRole) {
+          router.replace("/choose-role");
         } else {
           // dismissAll() first — guarded, because on a genuine cold start
           // nothing is pushed above splash yet and an unguarded call logs

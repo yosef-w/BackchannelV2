@@ -27,7 +27,15 @@ import {
 } from "@/utils/checkInStageCache";
 import { CheckInSheetShell } from "./CheckInSheetShell";
 import { CheckInStack, type StackCardItem } from "./CheckInStack";
-import { daysSince, isStale, sortStaleFirst } from "./checkInSession";
+import {
+  currentStageIndex,
+  daysSince,
+  isStale,
+  latestCheckInTimes,
+  referralsForPass,
+  sortStaleFirst,
+} from "./checkInSession";
+import { useStagesAtOpen } from "./useStagesAtOpen";
 
 export interface CheckInReferral {
   referralId: string;
@@ -112,15 +120,12 @@ export function ApplicantCheckInModal({
     if (visible) setSessionKey((k) => k + 1);
   }, [visible]);
 
+  const stages = useStagesAtOpen(visible, "applicant");
   const items: StackCardItem[] = useMemo(() => {
-    const live = referrals.filter(
-      (r) => (r.status || "").toUpperCase() !== "WITHDRAWN",
-    );
-    const focused = focusReferralId
-      ? live.filter((r) => r.referralId === focusReferralId)
-      : [];
-    const active = focused.length ? focused : live;
-    return sortStaleFirst(active, checkInTimes).map((r) => {
+    if (!stages) return [];
+    const active = referralsForPass(referrals, stages, focusReferralId);
+    const times = latestCheckInTimes(checkInTimes, stages);
+    return sortStaleFirst(active, times).map((r) => {
       const d = daysSince(r.createdAt);
       const when =
         d === null
@@ -133,12 +138,19 @@ export function ApplicantCheckInModal({
         heading: r.jobCompany || "Company",
         subheading: r.jobTitle || "Referred role",
         meta: `via ${sponsorName(r)}${when}`,
-        stale: isStale(r, checkInTimes),
+        stale: isStale(r, times),
+        currentStageIndex: currentStageIndex(
+          TIMELINE_STAGES,
+          stages[r.referralId],
+        ),
       };
     });
-  }, [referrals, checkInTimes, focusReferralId]);
+  }, [referrals, checkInTimes, focusReferralId, stages]);
 
-  const sheetState = loading
+  // Without every card's stage, "no change" would have to be a guess.
+  const canBulk = items.every((i) => i.currentStageIndex !== undefined);
+
+  const sheetState = loading || !stages
     ? ("loading" as const)
     : items.length === 0
       ? ("empty" as const)
@@ -167,15 +179,18 @@ export function ApplicantCheckInModal({
             : `${n} updates sent. Your sponsors will be notified.`
         }
         // The most common answer by far — lets a 10-referral pass finish in
-        // one tap from the overview. stageIndex 0 = "Referred" (still
-        // waiting to hear back).
-        bulkAction={{
-          label: (n) =>
-            n === 1
-              ? "Mark 1 remaining as still waiting"
-              : `Mark ${n} remaining as still waiting`,
-          stageIndex: 0,
-        }}
+        // one tap from the overview. Every card keeps the stage it's at.
+        bulkAction={
+          canBulk
+            ? {
+                label: (n) =>
+                  n === 1
+                    ? "Mark 1 remaining as still waiting"
+                    : `Mark ${n} remaining as still waiting`,
+                stageIndex: 0,
+              }
+            : undefined
+        }
         onSubmitCard={async (item, selection) => {
           const stage: ApplicantCheckInStage = selection.terminal
             ? TERMINAL_STAGE

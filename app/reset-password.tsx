@@ -38,6 +38,7 @@ import {
     trackResetPasswordSucceeded,
 } from "@/lib/analytics/mixpanel";
 import { authApi } from "@/lib/auth-api";
+import { clearPerUserDeviceState } from "@/lib/sessionTeardown";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { AndroidInputFix, Colors, Fonts, Type } from "@/constants/theme";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
@@ -105,10 +106,11 @@ export default function ResetPasswordRoute() {
     // — including this phone's if the link was opened while signed in
     // (stack: tabs underneath us). Drop the dead session now instead of
     // letting the next launch discover it with a flash of stale data and
-    // a 401 kick-out. The tabs shell's expiry watcher then tears down the
-    // per-user caches on its own timer.
+    // a 401 kick-out. The per-user data is cleared here too: the tabs
+    // shell's watcher only runs if the shell is underneath.
     if (useAuthStore.getState().isAuthenticated) {
       await useAuthStore.getState().clearAuth();
+      await clearPerUserDeviceState();
     }
     // Straight to sign-in, not the splash screen — a user who just reset
     // their password shouldn't have to walk role-selection + onboarding
@@ -217,7 +219,10 @@ export default function ResetPasswordRoute() {
               </Text>
               <TouchableOpacity
                 style={styles.primaryButton}
-                onPress={handleGoToSignIn}
+                // Nothing was reset, so a signed-in session stays.
+                onPress={() =>
+                  router.canGoBack() ? router.back() : router.replace("/splash")
+                }
                 activeOpacity={0.8}
               >
                 <Text style={styles.primaryButtonText}>Back to app</Text>

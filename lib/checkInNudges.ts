@@ -41,7 +41,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // Must match PipelineStageTimeline.tsx's OFF_TRACK_VALUES and the terminal
 // check used at MatchesView.tsx's staleReferrals filter — submitting one of
 // these is the opt-out ("no longer in this job flow") that stops nudges.
-const TERMINAL_STAGES = ["Didn't move forward", "No Longer Active"];
+// Hired is an ending too: nobody needs a reminder to chase a job they got.
+const TERMINAL_STAGES = ["Didn't move forward", "No Longer Active", "Hired"];
 
 /** Delay before firing a past-due checkpoint discovered at recompute time
  * (first fetch after the mark, reinstall — cases where nothing was ever
@@ -134,6 +135,8 @@ interface NudgeableReferral {
   status: string;
   createdAt: string;
   jobCompany?: string | null;
+  /** Latest stage from the server, from either side. Beats the local one. */
+  checkInStage?: string | null;
 }
 
 /**
@@ -200,7 +203,10 @@ export function planCheckInNudge(
 
   for (const r of referrals) {
     if ((r.status || "").toUpperCase() !== "REFERRED") continue;
-    if (TERMINAL_STAGES.includes(checkInStages[r.referralId])) continue;
+    // Either copy can be the newer one: an ending reported here a moment ago,
+    // or on another phone.
+    const stages = [r.checkInStage, checkInStages[r.referralId]];
+    if (stages.some((s) => !!s && TERMINAL_STAGES.includes(s))) continue;
 
     const createdAtMs = Date.parse(r.createdAt || "");
     if (isNaN(createdAtMs)) continue;

@@ -5,9 +5,10 @@
 // number of rows the person finds when they open it — never "3" on the
 // tab and two things inside.
 //
-// Conversations come from the inbox's own live cache once the tab has been
-// opened this session (kept current by its sockets, cleared the instant a
-// thread is read), and from a light poll before that.
+// Conversations come from the inbox's own cache while that tab is on screen
+// (its sockets keep it current, and a thread clears the instant it's read).
+// Off screen those sockets are closed and the cache stands still, so then
+// it's whichever is newer: that cache or this hook's light poll.
 
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -26,14 +27,47 @@ import {
   type ThreadLike,
 } from "./referralRows";
 
-/** MessagesView's live list cache, if it exists for any user id. */
-function readInboxList(client: QueryClient): ThreadLike[] | null {
-  const entries = client.getQueriesData<ThreadLike[]>({
-    queryKey: ["conversations", "list"],
-  });
-  const live = entries.find(([, data]) => Array.isArray(data));
-  return live ? (live[1] as ThreadLike[]) : null;
+export interface InboxSnapshot {
+  rows: ThreadLike[];
+  updatedAt: number;
+  /** The Referrals tab is mounted, so its sockets are feeding the cache. */
+  live: boolean;
 }
+
+/** MessagesView's list cache, if it exists for any user id. */
+export function readInbox(client: QueryClient): InboxSnapshot | null {
+  const query = client
+    .getQueryCache()
+    .findAll({ queryKey: ["conversations", "list"] })
+    .find((q) => Array.isArray(q.state.data));
+  return query
+    ? {
+        rows: query.state.data as ThreadLike[],
+        updatedAt: query.state.dataUpdatedAt,
+        live: query.getObserversCount() > 0,
+      }
+    : null;
+}
+
+/** Which copy of the conversations the badge counts. */
+export function pickConversations(
+  inbox: InboxSnapshot | null,
+  polled: ThreadLike[] | undefined,
+  polledAt: number,
+): ThreadLike[] {
+  if (inbox && (inbox.live || !polled || inbox.updatedAt >= polledAt)) {
+    return inbox.rows;
+  }
+  return polled ?? [];
+}
+
+const sameSnapshot = (a: InboxSnapshot | null, b: InboxSnapshot | null) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.rows === b.rows &&
+    a.updatedAt === b.updatedAt &&
+    a.live === b.live);
 
 export function useReferralsActionCount(
   role: ReferralRole,
@@ -42,7 +76,7 @@ export function useReferralsActionCount(
   const client = useQueryClient();
   const applicant = role === "applicant";
 
-  const { data: polled = [] } = useQuery({
+  const { data: polled, dataUpdatedAt: polledAt } = useQuery({
     queryKey: ["conversations", "referralsBadge", role] as const,
     enabled,
     staleTime: 30_000,
@@ -59,8 +93,8 @@ export function useReferralsActionCount(
     },
   });
 
-  const [fromInbox, setFromInbox] = useState<ThreadLike[] | null>(() =>
-    readInboxList(client),
+  const [inbox, setInbox] = useState<InboxSnapshot | null>(() =>
+    readInbox(client),
   );
   useEffect(() => {
     let alive = true;
@@ -68,11 +102,20 @@ export function useReferralsActionCount(
       const key = event?.query?.queryKey;
       if (!Array.isArray(key) || key[0] !== "conversations" || key[1] !== "list")
         return;
-      if (event.type !== "updated" && event.type !== "added" && event.type !== "removed")
+      if (
+        event.type !== "updated" &&
+        event.type !== "added" &&
+        event.type !== "removed" &&
+        // The tab opening or closing changes whether the cache is live.
+        event.type !== "observerAdded" &&
+        event.type !== "observerRemoved"
+      )
         return;
       // Can fire inside another component's render — defer the setState.
       queueMicrotask(() => {
-        if (alive) setFromInbox(readInboxList(client));
+        if (!alive) return;
+        const next = readInbox(client);
+        setInbox((prev) => (sameSnapshot(prev, next) ? prev : next));
       });
     });
     return () => {
@@ -102,7 +145,10 @@ export function useReferralsActionCount(
     enabled: enabled && !applicant,
   });
 
-  const conversations = fromInbox ?? polled;
+  const conversations = useMemo(
+    () => pickConversations(inbox, polled, polledAt),
+    [inbox, polled, polledAt],
+  );
   return useMemo(() => {
     if (!enabled) return 0;
     return buildReferralRows({

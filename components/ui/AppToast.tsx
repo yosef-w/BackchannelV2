@@ -2,6 +2,7 @@ import { CheckCircle, Info, XCircle } from "@/components/ui/icons";
 import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -10,7 +11,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Layout } from "@/lib/responsive";
 import { useScreenReader } from "@/lib/useScreenReader";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
+import { FullWindowOverlay } from "react-native-screens";
 import Animated, {
   FadeInDown,
   FadeOutUp,
@@ -157,7 +163,7 @@ export function AppToast() {
 
   if (!shouldRender) return null;
 
-  return (
+  const card = (
     // Outer wrapper spans the full width and centers its child — this is
     // what actually lets the capped inner card center on a wide screen.
     // (A single view can't combine absolute `left`/`right` insets with a
@@ -168,7 +174,12 @@ export function AppToast() {
     // once both edges are already pinned. Centering an absolutely
     // positioned box requires a separate positioning parent.)
     <View
-      style={[styles.wrapper, { top: insets.top + 12 }]}
+      style={[
+        styles.wrapper,
+        Platform.OS === "ios"
+          ? styles.wrapperInOverlay
+          : { top: insets.top + 12 },
+      ]}
       pointerEvents="box-none"
     >
       <GestureDetector gesture={pan}>
@@ -217,6 +228,29 @@ export function AppToast() {
       </GestureDetector>
     </View>
   );
+
+  if (Platform.OS !== "ios") return card;
+
+  // Sheets and editors are native Modals, which iOS draws above the whole
+  // React root, so a toast fired from one was hidden behind it. The overlay
+  // attaches to the window itself. Keyed by seq so each new toast attaches
+  // again, above any sheet that opened since the last one. It lets touches
+  // through everywhere except the card, and must not trap VoiceOver.
+  return (
+    <FullWindowOverlay
+      key={seq}
+      unstable_accessibilityContainerViewIsModal={false}
+    >
+      {/* Outside the app's root view, so gestures need their own. Sized to
+          the card, never the screen, so it can't swallow touches. */}
+      <GestureHandlerRootView
+        style={[styles.overlayRoot, { top: insets.top + 12 }]}
+        pointerEvents="box-none"
+      >
+        {card}
+      </GestureHandlerRootView>
+    </FullWindowOverlay>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -230,6 +264,14 @@ const styles = StyleSheet.create({
     zIndex: 9999,
     alignItems: "center",
     paddingHorizontal: 16,
+  },
+  // iOS: the overlay root holds the position; the wrapper just fills it.
+  wrapperInOverlay: { position: "relative" },
+  overlayRoot: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    flex: 0,
   },
   container: {
     // Width-capped: was left/right:16 with no cap, so a ~1000pt banner with

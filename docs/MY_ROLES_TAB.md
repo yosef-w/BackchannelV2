@@ -32,7 +32,6 @@ The new tab is one page, with your roles first, and every action takes one sheet
 | State | When | Sentence |
 |---|---|---|
 | waiting | someone's pending | "Maya and 2 more want your referral" + Review |
-| closing | expires in 0–7 days | "Closes Dec 17 · 4 asked so far" |
 | new | posted < 2 days ago, nobody yet | "Live. We'll tell you when someone asks." |
 | quiet | older, nobody yet | "No one yet · open until Jan 20" |
 | answered | people asked, all handled | "4 asked · you've answered everyone" |
@@ -94,6 +93,8 @@ The success button reads "See it in your roles".
 ## Not built (needs server work)
 
 - **Pass / decline** on someone who asked: no endpoint, so no button.
+- **Closing dates** are not shown (2026-12-28): the server stores EXPIRES_AT
+  but never closes a role on it (BACKEND_CHANGES_NEEDED §AH 11).
 - **Keep it open / extend** a closing role: no endpoint. Cards still show the
   date.
 - **Add or edit a take on an existing role**: insights aren't returned by

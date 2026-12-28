@@ -116,6 +116,8 @@ describe("formatExperienceLevel", () => {
     expect(formatExperienceLevel("0-2")).toBe("Entry Level (0–2 yrs)");
     expect(formatExperienceLevel("2-5")).toBe("Mid-Level (2–5 yrs)");
     expect(formatExperienceLevel("5+")).toBe("Senior (5+ yrs)");
+    expect(formatExperienceLevel("5-10")).toBe("Senior (5–10 yrs)");
+    expect(formatExperienceLevel("10+")).toBe("10+ yrs");
   });
 
   it("passes through already-human-readable values", () => {
@@ -132,7 +134,7 @@ describe("formatExperienceLevel", () => {
   });
 
   it("passes through unknown numeric ranges unchanged", () => {
-    expect(formatExperienceLevel("10+")).toBe("10+");
+    expect(formatExperienceLevel("7-9")).toBe("7-9");
   });
 });
 
@@ -210,7 +212,9 @@ const myJobRow: MyJobRow = {
   SALARY_CURRENCY: "USD",
   CREATED_AT: "2026-05-20T00:00:00Z",
   DESCRIPTION: "<b>Design</b> the future",
-  REQUIREMENTS: "Figma, Prototyping",
+  REQUIREMENTS: "5+ years in product design, strong portfolio",
+  KEY_SKILLS: '["Figma", "Prototyping"]',
+  WORK_ARRANGEMENT: "On-site",
   EXPERIENCE_LEVEL: "2-5",
   REMOTE_OPTION: false,
   LIKES_COUNT: 4,
@@ -229,6 +233,17 @@ describe("transformMyJobRow", () => {
     expect(job.description).toBe("Design the future");
     expect(job.skills).toEqual(["Figma", "Prototyping"]);
     expect(job.isSponsored).toBe(true);
+  });
+
+  it("doesn't read requirement sentences as skills", () => {
+    const row = { ...myJobRow, KEY_SKILLS: null } as unknown as MyJobRow;
+    expect(transformMyJobRow(row).skills).toEqual([]);
+  });
+
+  it("says hybrid when it is, and nothing when it isn't known", () => {
+    const row = (over: object) => transformMyJobRow({ ...myJobRow, ...over } as unknown as MyJobRow);
+    expect(row({ WORK_ARRANGEMENT: "Hybrid", REMOTE_OPTION: true }).workArrangement).toBe("Hybrid");
+    expect(row({ WORK_ARRANGEMENT: "" }).workArrangement).toBe("");
   });
 
   it("defaults pendingApplicants to 0 when the column is absent", () => {

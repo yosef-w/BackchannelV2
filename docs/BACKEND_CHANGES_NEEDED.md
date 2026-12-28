@@ -1,6 +1,6 @@
 # Backend Changes Needed
 
-**Last updated:** 2026-12-16. Every item rechecked: the backend's `main` is unchanged since `78c0630` (2026-12-08, the dual-sides series), so every code item below is still open. Live checks against prod were rerun on 2026-12-16 where noted. Anything shipped, answered or no longer relevant has been removed; what already shipped is recorded in git and the backend's `docs/KNOWN_ISSUES.md`.
+**Last updated:** 2026-12-28 (§AH added; the rest as of 2026-12-16). Every item rechecked: the backend's `main` is unchanged since `78c0630` (2026-12-08, the dual-sides series), so every code item below is still open. Live checks against prod were rerun on 2026-12-16 where noted. Anything shipped, answered or no longer relevant has been removed; what already shipped is recorded in git and the backend's `docs/KNOWN_ISSUES.md`.
 
 **App status:** version 1.0.4 (build 36) was submitted to App Review on 2026-12-16. Reviewers use the production server, so **please don't change prod behavior (especially `DUAL_SIDES_ENABLED`) until Apple approves.**
 
@@ -10,6 +10,7 @@
 
 | # | What | Type | When |
 |---|---|---|---|
+| §AH | Bugs found in the 2026-12-28 full walkthrough | Code | Items 1 to 6 before launch, rest soon after |
 | §AF | Dual sides: three fixes, then test on dev, then turn on | Code + ops | Before `DUAL_SIDES_ENABLED` goes on in prod |
 | §AG | Listings only for the sponsor's own company | Code | Before dual sides goes on in prod; ideally now |
 | §OPS | Production settings and DNS: email, links, feed flags | Ops, no code | Before launch |
@@ -21,6 +22,51 @@
 | §V | Security leftovers (low), plus the Django security bump (PR #217) | Small code / config | Soon after launch |
 | §L | Drop unused personal-data columns | Migration | Soon after launch |
 | Later | Lifecycle emails, referral tracking, Premium social proof, sponsor-card fields | Code | Post-launch |
+
+---
+
+## §AH — Bugs from the full walkthrough 🔴 New, 2026-12-28
+
+Every flow was exercised against a local copy of `main` (`78c0630`). Unless marked otherwise, each item was reproduced with live requests. The app now works around the ones it can, and those workarounds stay correct after the server is fixed.
+
+**Before launch**
+
+1. **Sign-up fails when two people share the part before the @.**
+   - *Scenario:* jane.doe@gmail.com exists, then jane.doe@yahoo.com signs up and gets 400 `Username already in use`. The app has no username field.
+   - *Where:* `services/auth.py` `_validate_registration`.
+   - *Fix:* make the username unique on the server, as SSO does with `_synth_username`. The app now adds a random suffix, but older builds don't.
+2. **`GET /api/likes/jobs/` returns 500 for some applicants.**
+   - *Scenario:* an applicant likes one role with a salary and one without. Every later call fails with `Out of range float values are not JSON compliant: nan`.
+   - *Where:* `services/matching.py` `get_liked_jobs`.
+   - *Fix:* pass the rows through `sanitize_for_json`.
+3. **Threads over 100 messages never return the newest ones.**
+   - *Where:* `queries/messaging.py` `get_messages` uses `ORDER BY CREATED_AT ASC LIMIT`.
+   - *Fix:* select newest first with the limit, then reverse.
+4. **"Can refer you" ignores the sponsor's own answer.**
+   - *Scenario:* a sponsor turns on "I can refer someone for it". Applicants still get `can_provide_direct_referral: false`, because it is read from the profile's `REFERRAL_ELIGIBLE`, which the app never sets. The reverse is wrong too.
+   - *Where:* `queries/jobs.py` `get_sponsor_info` and the sponsored pack.
+   - *Fix:* use `job_postings.CAN_REFER` for that job.
+5. **Company matching is a substring match.**
+   - *Scenario:* a sponsor at "Zentrix" sees roles from "Zentrixia Labs", can sponsor them, and receives that company's sponsor requests.
+   - *Where:* `browse_silver_jobs` and `get_sponsor_requests_received` use `ILIKE '%name%'`.
+   - *Fix:* use the word-boundary match in `privacy._company_regex`, and enforce it in `sponsor_job`.
+6. **Sponsor requests never close.**
+   - *Scenario:* the sponsor says yes, and the request stays `ACTIVE` through the match, the referral and the hire, for every sponsor at the company. There is also no way to decline.
+   - *Fix:* stop returning a request once this sponsor has sponsored that job, and add a decline endpoint.
+
+**Soon after launch**
+
+7. **Waitlisted roles** (`get_waitlisted_jobs`): two sponsors on one role return the same `waitlist_id` twice, and an inactive ATS role returns null `title` and `organization`. De-duplicate, keep the title, and return an `expired` flag. Also drop roles the applicant has already liked or matched.
+8. **`PENDING_LIKES_COUNT` ignores passes**, so a sponsor who passed on all three people still sees "3 asked". Exclude applicants with a `PASSED` feed row.
+9. **Nudging a sponsor request notifies nobody.** A repeat call returns "You have already requested a sponsor for this job" with `notified_count: 0`. Allow a re-notify with a cooldown. The app hides Nudge until then.
+10. **The same role can appear twice in one deck**, once sponsored and once as an unsponsored ATS role. `fetch_ats_pack` should skip jobs with an active `job_posting`.
+11. **`EXPIRES_AT` is never enforced.** Expired roles stay listed and likeable. The app no longer shows a closing date. An expiry job and an extend endpoint would let us bring it back.
+12. **`total_count` is always the page size**, because `_extract_total` looks for `_total_count` and columns come back uppercase. Browse also sorts only by date, so roles repeat or go missing between pages. Must be fixed before the applicant Jobs tab is turned on.
+13. **Verification links:** a second tap on a used link returns 400 although the email is verified. Return "already verified". Resend also has no path for work emails.
+14. **Message notifications** are always titled "New Message" and stay unread after the thread is read. Put the sender's name in the title and mark them read in `get_history`.
+15. **Withdrawing a referral notifies nobody.** The app no longer says it does. Add the notification if you want the applicant told.
+16. **Titles over 255 characters return 500 on edit.** ATS titles can be up to 500.
+17. **The work-email check exists only on the app's Home screen.** A sponsor with an unverified work email can still match through other screens. If the rule matters, enforce it on like.
 
 ---
 

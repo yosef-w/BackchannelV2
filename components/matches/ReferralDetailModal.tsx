@@ -28,6 +28,7 @@ import {
     JobOpportunity,
     Referral,
 } from "./matchesQueries";
+import { afterReferredStep } from "./referralJourney";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
 
 interface ReferralDetailModalProps {
@@ -114,8 +115,8 @@ export function ReferralDetailModal({
               [r.sponsorFirstName, r.sponsorLastName]
                 .filter(Boolean)
                 .join(" ") || "Your sponsor";
-            const sponsorFirst = r.sponsorFirstName?.trim() || "Sponsor";
-            const company = r.jobCompany || "the company";
+            const sponsorFirst = r.sponsorFirstName?.trim() || "Your sponsor";
+            const company = r.jobCompany || "their company";
             const canMessage =
               isReferred && !!onNavigateToMessages && !!r.jobId;
 
@@ -164,8 +165,8 @@ export function ReferralDetailModal({
                   <SectionCard title="What This Means">
                     <Text style={modalStyles.jobSectionText}>
                       {isReferred
-                        ? `${sponsorFirst} has personally vouched for you and submitted you for this role at ${company}. A referral puts your application in front of their hiring team with a trusted employee's backing.`
-                        : `${sponsorFirst} withdrew this referral, so it no longer counts as an active recommendation. You're still connected and can reach out anytime.`}
+                        ? `${sponsorFirst} vouched for you for this role at ${company}. It means someone who works there is putting their name behind you.`
+                        : `${sponsorFirst} withdrew this referral, so it no longer counts as an active recommendation.`}
                     </Text>
                   </SectionCard>
 
@@ -193,7 +194,7 @@ export function ReferralDetailModal({
                     }
                     image={r.sponsorPhotoUrl || undefined}
                     pill={
-                      isReferred ? { label: "Referral submitted" } : undefined
+                      isReferred ? { label: "Referred you" } : undefined
                     }
                     note={r.referralNote || undefined}
                   />
@@ -211,11 +212,7 @@ export function ReferralDetailModal({
                             : undefined,
                           state: "done",
                         },
-                        {
-                          label: "Hiring team review",
-                          sub: "In progress",
-                          state: "active",
-                        },
+                        afterReferredStep(r),
                       ]}
                     />
                   )}
@@ -224,7 +221,9 @@ export function ReferralDetailModal({
                 {canMessage ? (
                   <BarFooter
                     context={{
-                      title: `Referred by ${sponsorFirst}`,
+                      title: r.sponsorFirstName?.trim()
+                        ? `Referred by ${sponsorFirst}`
+                        : "Referred",
                       done: true,
                     }}
                     button={{

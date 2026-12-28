@@ -100,7 +100,7 @@ export function JobDetailsModal({
                 <Text style={styles.jobModalHeroCompany} numberOfLines={2}>
                   {job.company}
                   {job.location ? ` · ${job.location}` : ""}
-                  {job.isRemote ? " · Remote" : ""}
+                  {job.workArrangement === "Remote" && !/remote/i.test(job.location || "") ? " · Remote" : ""}
                 </Text>
               </View>
             </View>

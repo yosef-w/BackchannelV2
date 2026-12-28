@@ -26,6 +26,15 @@ jest.mock("@/components/ui/DismissibleSheet", () => {
   };
 });
 
+// The toast's overlay on iOS brings its own gesture root, which needs the
+// native module too.
+jest.mock("react-native-gesture-handler", () => {
+  const { View } = jest.requireActual("react-native");
+  return Object.assign({}, jest.requireActual("react-native-gesture-handler"), {
+    GestureHandlerRootView: View,
+  });
+});
+
 jest.mock("expo-blur", () => {
   const { View } = jest.requireActual("react-native");
   return { BlurView: View };

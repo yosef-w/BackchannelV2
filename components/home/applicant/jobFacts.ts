@@ -195,7 +195,13 @@ export function buildJobFacts(
   // ── The long read ──────────────────────────────────────────────────
   const fullRead: JobPassage[] = [];
   if (clean(job.description)) fullRead.push({ label: "About the role", text: clean(job.description) });
-  if (clean(job.coreResponsibilities))
+  // The backend sends the description again when a role has no separate
+  // responsibilities; don't print it twice.
+  const squash = (t: string | null | undefined) => clean(t).replace(/\s+/g, " ");
+  if (
+    clean(job.coreResponsibilities) &&
+    squash(job.coreResponsibilities) !== squash(job.description)
+  )
     fullRead.push({ label: "Core responsibilities", text: clean(job.coreResponsibilities) });
   const requirementsText = clean(job.requirementsSummary) || clean(job.requirements);
   if (requirementsText) fullRead.push({ label: "Requirements", text: requirementsText });
@@ -214,7 +220,7 @@ export function buildJobFacts(
     fitStrong,
     skillsMatched: matched,
     skillsOther: others,
-    needs: requirementLines(requirementsText || job.coreResponsibilities),
+    needs: requirementLines(requirementsText),
     quote: qa[0] || null,
     moreQuotes: qa.slice(1),
     insights,

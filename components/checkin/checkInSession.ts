@@ -2,6 +2,8 @@
 // bookkeeping, and the recap summary. Extracted from the UI so the rules
 // both role sheets share are unit-testable without render or storage mocks.
 
+import { stageInfo, toMs } from "../referrals/referralRows";
+
 /** Same "needs an update" window as the header badge / Matches nudge. */
 export const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -54,6 +56,63 @@ export function sortStaleFirst<T extends SortableReferral>(
       (Date.parse(b.createdAt || "") || 0)
     );
   });
+}
+
+/** The latest stage either side has reported on a referral. */
+export interface ReportedStage {
+  stage: string | null;
+  updatedAt: string | null;
+}
+
+/**
+ * The referrals a check-in pass covers. Withdrawn ones never; finished ones
+ * (hired, or ended) only when the person opened that exact referral, so a
+ * pass can't quietly reopen something that's over.
+ */
+export function referralsForPass<T extends { referralId: string; status: string }>(
+  referrals: T[],
+  stages: Record<string, ReportedStage>,
+  focusReferralId?: string | null,
+): T[] {
+  const live = referrals.filter(
+    (r) => (r.status || "").toUpperCase() !== "WITHDRAWN",
+  );
+  const focused = focusReferralId
+    ? live.filter((r) => r.referralId === focusReferralId)
+    : [];
+  if (focused.length) return focused;
+  return live.filter(
+    (r) =>
+      !stageInfo({
+        status: r.status,
+        checkInStage: stages[r.referralId]?.stage,
+      }).closed,
+  );
+}
+
+/** Last update per referral from either side: this device's own times,
+ * overtaken by the server's when those are newer. */
+export function latestCheckInTimes(
+  localTimes: Record<string, string>,
+  stages: Record<string, ReportedStage>,
+): Record<string, string> {
+  const times = { ...localTimes };
+  for (const [id, { updatedAt }] of Object.entries(stages)) {
+    const server = toMs(updatedAt);
+    if (server > toMs(times[id])) times[id] = new Date(server).toISOString();
+  }
+  return times;
+}
+
+/** Where a referral sits on the track. Undefined when it isn't on it
+ * (an ending) or the stage is unknown. */
+export function currentStageIndex(
+  timeline: readonly string[],
+  reported: ReportedStage | undefined,
+): number | undefined {
+  if (!reported) return undefined;
+  const i = timeline.indexOf(reported.stage || "Referred");
+  return i >= 0 ? i : undefined;
 }
 
 export type CardResult =

@@ -31,6 +31,8 @@ export interface RoleContext {
   salaryCurrency: string | null;
   /** true = remote, false = on-site, null = unknown (job details not loaded). */
   remote: boolean | null;
+  /** The posting says hybrid (then `remote` is false). */
+  hybrid?: boolean;
   /** Display-formatted experience level ("Senior", "Mid-level", "5+ years"), or null. */
   experienceLevel: string | null;
   /** Display-formatted employment type ("Full-time"), or null. */

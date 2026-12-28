@@ -147,7 +147,7 @@ export function usePushSetup(userType: UserType) {
         const jobsState = useJobsStore.getState();
         const activeDeckLength =
           userType === "sponsor"
-            ? jobsState.sponsoredJobs.length
+            ? jobsState.sponsorDeckLength
             : jobsState.jobs.length;
         if (activeDeckLength === 0) return;
         // Same real-length cap HomeView uses for `displayDeckSize` — a

@@ -14,6 +14,7 @@
 import { ChevronLeft, X } from "@/components/ui/icons";
 import React from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -29,6 +30,9 @@ import {
 import { KeyboardAwareScrollView } from "@/components/ui/keyboard";
 import { Colors, Fonts } from "@/constants/theme";
 import { contentColumn, formColumn } from "@/lib/responsive";
+
+/** Long enough for the blur (and the save it starts) to reach JS. */
+const BLUR_BEAT_MS = 60;
 
 interface EditorScreenProps {
   visible: boolean;
@@ -61,19 +65,29 @@ export function EditorScreen({
   scrollable = true,
   column = "form",
 }: EditorScreenProps) {
+  // Every field in here saves when focus leaves it, so let go of the
+  // keyboard before the screen goes: tapping X straight from a field used to
+  // take the field away with its last edit still in it.
+  const leave = () => {
+    const go = onBack ?? onClose;
+    const typing = Keyboard.isVisible();
+    Keyboard.dismiss();
+    if (typing) setTimeout(go, BLUR_BEAT_MS);
+    else go();
+  };
   const columnStyle = column === "content" ? contentColumn : formColumn;
   return (
     <Modal
       visible={visible}
       animationType="slide"
-      onRequestClose={onBack ?? onClose}
+      onRequestClose={leave}
     >
       <SafeAreaView style={styles.safeArea}>
         {/* Header sits outside the keyboard-handling containers — it's
             pinned at the top and never needs to move for the keyboard. */}
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={onBack ?? onClose}
+            onPress={leave}
             style={styles.headerBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityRole="button"

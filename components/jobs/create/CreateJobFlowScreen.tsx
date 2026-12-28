@@ -1,5 +1,4 @@
 import type { PromptAnswer } from "@/components/ui/PromptsIntake";
-import { cleanJobText } from "@/components/jobs/jobTransforms";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { normalizeUrl } from "@/lib/validation";
 import { Colors } from "@/constants/theme";
@@ -18,6 +17,12 @@ import {
     CreateJobSuccessScreen,
 } from "./CreateJobInsightsScreen";
 import { promptAnswersToInsights } from "./jobPromptInsights";
+import {
+    buildStructured,
+    cleanListingText,
+    decodeHtmlEntities,
+    scrapedPay,
+} from "./scrapedListing";
 import { CreateJobFetchingScreen, type ScrapedJobData } from "./CreateJobFetchingScreen";
 import { CreateJobReviewScreen, type EditableJobFields } from "./CreateJobReviewScreen";
 import { CreateJobUrlScreen } from "./CreateJobUrlScreen";
@@ -31,7 +36,9 @@ type Step = "url" | "fetching" | "review" | "insights";
 
 export interface CreateJobPublishPayload {
   url: string;
-  structured: Record<string, string | null> | null;
+  structured: Record<string, string | number | boolean | null> | null;
+  /** Posting a role yourself says you can refer for it. */
+  canRefer: boolean;
   rawText: string;
   insights: {
     dayToDay: string;
@@ -131,21 +138,21 @@ export function CreateJobFlowScreen({
         ownCompany: ownCompany || "",
         workEmail,
         url: data.url || normalizedUrl,
-        scrapedCompany: data.structured?.company,
+        scrapedCompany: decodeHtmlEntities(data.structured?.company || ""),
         scrapedCompanySource:
           source === "posting" || source === "site" ? (source as CompanySource) : null,
       }),
     );
     setFields({
-      title: data.structured?.title || "",
+      title: decodeHtmlEntities(data.structured?.title || "").trim(),
       // Never the page's company: the listing is for the sponsor's own.
       company: (ownCompany || "").trim(),
-      location: data.structured?.location || "",
-      salary: data.structured?.salary || "",
+      location: decodeHtmlEntities(data.structured?.location || ""),
+      salary: scrapedPay(data.structured),
       type: formatEmploymentType(data.structured?.employmentType ?? null),
       // JSON-LD descriptions often arrive with inline HTML — strip it before
       // the sponsor sees it in the review editor.
-      description: cleanJobText(data.structured?.description),
+      description: cleanListingText(data.structured?.description),
     });
     setStep("review");
   };
@@ -158,17 +165,10 @@ export function CreateJobFlowScreen({
   const handlePublish = () => {
     onPublish({
       url: scraped?.url ?? normalizedUrl,
-      structured: {
-        title: fields.title || null,
-        // The sponsor's company, whatever the page said. The server
-        // enforces the same rule.
-        company: (ownCompany || "").trim() || null,
-        location: fields.location || null,
-        description: fields.description || null,
-        employmentType: fields.type || null,
-        salary: fields.salary || null,
-        datePosted: scraped?.structured?.datePosted ?? null,
-      },
+      // The sponsor's company, whatever the page said. The server
+      // enforces the same rule.
+      structured: buildStructured(fields, ownCompany || "", scraped?.structured),
+      canRefer: true,
       rawText: scraped?.rawText ?? "",
       insights: promptAnswersToInsights(insightAnswers),
     });

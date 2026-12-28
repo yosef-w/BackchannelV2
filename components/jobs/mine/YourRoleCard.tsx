@@ -3,8 +3,8 @@
 // No company logo: every role here is at the sponsor's own company, so the
 // same mark on every card said nothing; the title gets the full width and
 // the card reads as theirs, not as a listing. One sentence says the one
-// thing that matters ("Maya and 2 more want your referral", "Closes Dec 17
-// · 4 asked so far"), with at most one button. Faces of the people waiting
+// thing that matters ("Maya and 2 more want your referral", "4 asked ·
+// you've answered everyone"), with at most one button. Faces of the people waiting
 // make it a person asking a favour rather than a count.
 
 import { MoreHorizontal } from "@/components/ui/icons";
@@ -27,13 +27,11 @@ export interface WaitingPerson {
 const TONE: Record<string, string> = {
   ink: Colors.ink,
   go: Colors.go,
-  warn: "#B45309",
   muted: Colors.body,
 };
 const DOT: Record<string, string> = {
   ink: Colors.ink,
   go: Colors.go,
-  warn: "#D97706",
   muted: Colors.faint,
 };
 

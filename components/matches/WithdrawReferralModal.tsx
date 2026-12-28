@@ -16,6 +16,9 @@ interface WithdrawReferralModalProps {
    * if nothing is found), so this component doesn't need that list itself. */
   applicantName: string;
   isProcessing: boolean;
+  /** The caller holds the withdrawal for a few seconds and shows Undo.
+   * Leave off when it goes through right away. */
+  canUndo?: boolean;
   onCancel: () => void;
   onConfirm: (referral: Referral) => void;
 }
@@ -30,6 +33,7 @@ export function WithdrawReferralModal({
   referral,
   applicantName,
   isProcessing,
+  canUndo = false,
   onCancel,
   onConfirm,
 }: WithdrawReferralModalProps) {
@@ -67,16 +71,18 @@ export function WithdrawReferralModal({
             </Text>
 
             <View style={styles.withdrawWarningCard}>
+              {canUndo && (
+                <View style={styles.withdrawWarningRow}>
+                  <View style={styles.withdrawWarningDot} />
+                  <Text style={styles.withdrawWarningText}>
+                    You&apos;ll have a few seconds to undo this.
+                  </Text>
+                </View>
+              )}
               <View style={styles.withdrawWarningRow}>
                 <View style={styles.withdrawWarningDot} />
                 <Text style={styles.withdrawWarningText}>
-                  You&apos;ll have a few seconds to undo this.
-                </Text>
-              </View>
-              <View style={styles.withdrawWarningRow}>
-                <View style={styles.withdrawWarningDot} />
-                <Text style={styles.withdrawWarningText}>
-                  The applicant will be notified of the withdrawal.
+                  They&apos;ll see it as withdrawn in their Referrals.
                 </Text>
               </View>
             </View>

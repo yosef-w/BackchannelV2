@@ -27,7 +27,9 @@ import {
     Timeline,
     type PacketField,
 } from "./JobSheetKit";
+import { stageInfo } from "../referrals/referralRows";
 import { Referral } from "./matchesQueries";
+import { afterReferredStep } from "./referralJourney";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
 import { Colors, Fonts } from "@/constants/theme";
 
@@ -108,14 +110,13 @@ export function SponsorReferralDetailModal({
           (() => {
             const r = referral;
             const isReferred = r.status === "REFERRED";
-            const name =
+            const stage = stageInfo(r);
+            const knownName =
               [r.applicantFirstName, r.applicantLastName]
                 .filter(Boolean)
                 .join(" ") ||
-              (profile
-                ? `${profile.FIRST_NAME || ""} ${profile.LAST_NAME || ""}`.trim()
-                : "Applicant");
-            const firstName = name.split(" ")[0];
+              `${profile?.FIRST_NAME || ""} ${profile?.LAST_NAME || ""}`.trim();
+            const name = knownName || "Applicant";
             const currentRole =
               profile?.applicant_profile?.CURRENT_ROLE || "";
             const location = [profile?.CITY, profile?.STATE]
@@ -162,7 +163,13 @@ export function SponsorReferralDetailModal({
                     location={location || undefined}
                     pill={
                       isReferred
-                        ? { label: "Referred", tone: "active" as const }
+                        ? {
+                            label: stage.label,
+                            tone:
+                              stage.tone === "off"
+                                ? ("muted" as const)
+                                : ("active" as const),
+                          }
                         : { label: "Withdrawn", tone: "muted" as const }
                     }
                     onClose={onClose}
@@ -185,11 +192,7 @@ export function SponsorReferralDetailModal({
                           sub: referredDate,
                           state: "done",
                         },
-                        {
-                          label: "Hiring team review",
-                          sub: "In progress",
-                          state: "active",
-                        },
+                        afterReferredStep(r),
                       ]}
                     />
                   )}
@@ -246,7 +249,11 @@ export function SponsorReferralDetailModal({
                 >
                   {isReferred && (
                     <QuietAction
-                      label={`Withdraw ${firstName}'s referral`}
+                      label={
+                        knownName
+                          ? `Withdraw ${knownName.split(" ")[0]}'s referral`
+                          : "Withdraw referral"
+                      }
                       destructive
                       onPress={() => {
                         onClose();

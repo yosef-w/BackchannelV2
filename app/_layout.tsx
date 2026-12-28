@@ -11,6 +11,7 @@ import {
   trackAppOpened,
 } from "@/lib/analytics/mixpanel";
 import { recordFirstSeen } from "@/lib/ratingPrompt";
+import { resumeRolelessSignup } from "@/lib/resumeRolelessSignup";
 import { initSentry, SentryErrorBoundary, sentryWrap } from "@/lib/sentry";
 import { AppErrorFallback } from "@/components/shell/AppErrorFallback";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -35,7 +36,7 @@ import { DMSans_700Bold } from "@expo-google-fonts/dm-sans/700Bold";
 import { DMSerifDisplay_400Regular } from "@expo-google-fonts/dm-serif-display/400Regular";
 import { DMSerifDisplay_400Regular_Italic } from "@expo-google-fonts/dm-serif-display/400Regular_Italic";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
 import { AppState, AppStateStatus, StyleSheet } from "react-native";
@@ -154,8 +155,10 @@ function RootLayout() {
       // Boot RevenueCat in the background. The store is a no-op when
       // PREMIUM_ENABLED = false so this is safe to call unconditionally.
       initSubscriptions();
-      await loadTokens();
+      // The saved profile first: the tokens start the sync below, which
+      // has to find any unsent edits already restored.
       await loadUserProfileData();
+      await loadTokens();
     };
 
     initializeApp();
@@ -182,6 +185,16 @@ function RootLayout() {
         .finally(() => {
           fetchFromBackend()
             .then(() => {
+              // The server says no role was ever picked (an Apple/Google
+              // sign-up that was cut short, opened from a stored session
+              // that guessed one): back to picking it.
+              if (useUserProfileStore.getState().userId) {
+                resumeRolelessSignup({ profileLoaded: true }).then((resume) => {
+                  if (!resume) return;
+                  if (router.canDismiss()) router.dismissAll();
+                  router.replace("/choose-role");
+                });
+              }
               // Re-identify against Mixpanel AND Sentry from the freshly-
               // fetched profile. This runs on every authenticated app
               // launch, not just fresh login/signup — without it, a
@@ -293,6 +306,16 @@ function RootLayout() {
                 {/* Deep-link target for `backchannelv2://reset-password?token=…` */}
                 <Stack.Screen
                   name="reset-password"
+                  options={{ headerShown: false }}
+                />
+                {/* Invite links — no UI, but undeclared it flashed a header
+                  reading "invite/[code]". */}
+                <Stack.Screen
+                  name="invite/[code]"
+                  options={{ headerShown: false, animation: "none" }}
+                />
+                <Stack.Screen
+                  name="+not-found"
                   options={{ headerShown: false }}
                 />
               </Stack>

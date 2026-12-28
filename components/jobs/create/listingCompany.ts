@@ -64,6 +64,20 @@ export function companiesMatch(a: string | null | undefined, b: string | null | 
   return long.startsWith(`${short} `);
 }
 
+/**
+ * Is a role listed under this name at the sponsor's company? The server
+ * finds open roles by substring, so "Meta" also returns "Metabase". Whole
+ * words only: "Meta Platforms, Inc." and "The Meta Company" stay, "Metabase"
+ * goes. With nothing to compare (no company, or a name in a script this
+ * can't normalize) everything stays.
+ */
+export function listedAtCompany(organization: string | null | undefined, own: string | null | undefined): boolean {
+  const org = normalizeCompany(organization);
+  const mine = normalizeCompany(own);
+  if (!org || !mine) return true;
+  return ` ${org} `.includes(` ${mine} `) || compact(org) === compact(mine);
+}
+
 /** Does a one-word token (a link slug or domain label) name this company? */
 function tokenMatches(token: string, company: string): boolean {
   const t = token.toLowerCase().replace(/[^a-z0-9]/g, "");

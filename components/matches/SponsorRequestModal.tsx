@@ -54,6 +54,8 @@ export interface SponsorRequestFlowState {
   insiderInsights: string;
   sponsoring: boolean;
   newJobId: string | null;
+  /** The applicant had already said yes to this posting. */
+  matched: boolean;
 }
 
 interface SponsorRequestModalProps {
@@ -110,6 +112,7 @@ export function SponsorRequestModal({
     insiderInsights,
     sponsoring,
     newJobId,
+    matched,
   } = flow;
 
   return (
@@ -382,14 +385,14 @@ export function SponsorRequestModal({
                       {request.jobTitle}
                     </Text>
                     .{"\n\n"}
-                    {request.applicantName.split(" ")[0]} will see you under
-                    Your Move and can message you directly once they connect
-                    back.
+                    {matched
+                      ? `You and ${request.applicantName.split(" ")[0]} are matched. Say hello to start the chat.`
+                      : `${request.applicantName.split(" ")[0]} will see that you want to refer them. Once they connect back, you can message each other.`}
                   </Text>
 
-                  {/* Message now — only available if we already have a
-                      matched jobId back from the sponsorJob call */}
-                  {newJobId && onNavigateToMessages && (
+                  {/* Message now — only on a real match. Before the applicant
+                      connects back there is no conversation to open. */}
+                  {matched && newJobId && onNavigateToMessages && (
                     <View style={{ alignSelf: "stretch", marginBottom: 4 }}>
                       <PillButton
                         label="Message now"

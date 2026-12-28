@@ -78,6 +78,46 @@ describe("removeMyJob", () => {
   });
 });
 
+describe("the role Home is on", () => {
+  const add = (jobId: string, likesCount: number) =>
+    store().addSponsoredJob({ jobId, atsJobId: "", title: jobId, company: "Acme", likesCount });
+
+  it("moves to the busiest role left when the active one is removed", () => {
+    add("a", 0);
+    add("b", 1);
+    add("c", 4);
+    store().removeMyJob("a");
+    expect(store().activeSponsoredJobId).toBe("c");
+    store().removeMyJob("b");
+    expect(store().activeSponsoredJobId).toBe("c");
+    store().removeMyJob("c");
+    expect(store().activeSponsoredJobId).toBeNull();
+    add("d", 0);
+    expect(store().activeSponsoredJobId).toBe("d");
+  });
+
+  it("keeps the real waiting count until the server reports a new one", () => {
+    add("a", 3);
+    store().setWaitingCount("a", 1);
+    store().decrementWaiting("a");
+    store().decrementWaiting("a");
+    add("a", 3);
+    expect(store().sponsoredJobs[0].likesCount).toBe(0);
+    add("a", 4);
+    expect(store().sponsoredJobs[0].likesCount).toBe(4);
+  });
+});
+
+describe("loading and errors", () => {
+  it("clearing an error keeps a load running; a real error ends it", () => {
+    store().setLoading(true);
+    store().setError(null);
+    expect(store().isLoading).toBe(true);
+    store().setError("offline");
+    expect(store()).toMatchObject({ isLoading: false, error: "offline" });
+  });
+});
+
 describe("deck session counters", () => {
   it("increment and survive until resetNavigation", () => {
     store().setCurrentIndex(4);

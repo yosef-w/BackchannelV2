@@ -50,7 +50,9 @@ export interface SponsorProfileData {
  * a second Apple sign-in will never send them again.
  */
 export interface SsoSession {
-  provider: "apple" | "google";
+  /** "email" only when a role-less account is resumed without knowing how
+   * it was created (lib/resumeRolelessSignup). */
+  provider: "apple" | "google" | "email";
   /** From POST /api/auth/sso/'s response — completeSsoOnboarding's response
    * doesn't echo it back, so this is the only place the questionnaires can
    * get it for the identifyUser()/RevenueCat calls they make once a role is
@@ -69,12 +71,17 @@ interface OnboardingState {
   applicantData: Partial<ApplicantProfileData>;
   sponsorData: Partial<SponsorProfileData>;
   ssoSession: SsoSession | null;
+  /** The profile photo picked in the questionnaire, kept here so being sent
+   * back to the account form (a rejected password) doesn't lose it. In
+   * memory only: the picker's file doesn't survive a relaunch. */
+  pickedPhotoUri: string | null;
 
   // Actions
   setUserType: (type: UserType) => void;
   updateApplicantData: (data: Partial<ApplicantProfileData>) => void;
   updateSponsorData: (data: Partial<SponsorProfileData>) => void;
   setSsoSession: (session: SsoSession | null) => void;
+  setPickedPhotoUri: (uri: string | null) => void;
   clearProfile: () => void;
 
   // Computed
@@ -89,6 +96,7 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
   applicantData: {},
   sponsorData: {},
   ssoSession: null,
+  pickedPhotoUri: null,
 
   /**
    * Set user type (applicant or sponsor)
@@ -123,6 +131,10 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
     set({ ssoSession: session });
   },
 
+  setPickedPhotoUri: (uri) => {
+    set({ pickedPhotoUri: uri });
+  },
+
   /**
    * Clear all profile data
    */
@@ -132,6 +144,7 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
       applicantData: {},
       sponsorData: {},
       ssoSession: null,
+      pickedPhotoUri: null,
     });
   },
 

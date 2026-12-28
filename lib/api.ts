@@ -1,4 +1,9 @@
 import { trackApiError } from "@/lib/analytics/mixpanel";
+import {
+  sendRequest,
+  toFriendlyNetworkError,
+  type RequestResult,
+} from "@/lib/uploadRequest";
 import { captureApiServerError, logBreadcrumb, Sentry } from "@/lib/sentry";
 import { useAuthStore } from "@/stores/useAuthStore";
 import type { BrowseJobResponse, JobApiResponse } from "@/types/jobs";
@@ -199,9 +204,9 @@ class ApiClient {
       },
     };
 
-    let response: Response;
+    let response: RequestResult;
     try {
-      response = await fetch(url, config);
+      response = await sendRequest(url, config);
     } catch (err) {
       // Network-level failure (offline, DNS, TLS) — never reached the
       // server. Recorded as "network" (breadcrumb + Mixpanel), not a Sentry
@@ -218,7 +223,7 @@ class ApiClient {
         endpoint,
         isAbort ? (usingDefaultTimeout ? "timeout" : "aborted") : "network",
       );
-      throw err;
+      throw toFriendlyNetworkError(err, isAbort && usingDefaultTimeout);
     } finally {
       cleanup();
     }
@@ -331,9 +336,9 @@ class ApiClient {
       },
     };
     const endpointForReporting = url.replace(this.baseUrl, "");
-    let retryResponse: Response;
+    let retryResponse: RequestResult;
     try {
-      retryResponse = await fetch(url, retryConfig);
+      retryResponse = await sendRequest(url, retryConfig);
     } catch (err) {
       // Previously uncaught here — a network failure on the post-refresh
       // retry propagated silently uncounted, unlike the same failure on
@@ -344,7 +349,7 @@ class ApiClient {
         endpointForReporting,
         isAbort ? (usingDefaultTimeout ? "timeout" : "aborted") : "network",
       );
-      throw err;
+      throw toFriendlyNetworkError(err, isAbort && usingDefaultTimeout);
     } finally {
       cleanup();
     }
@@ -450,8 +455,9 @@ class ApiClient {
   /**
    * Multipart POST (file/image uploads).
    *
-   * No Content-Type header is set — fetch derives multipart/form-data with
-   * the correct boundary from the FormData body. Goes through the same
+   * No Content-Type header is set: the request derives multipart/form-data
+   * with the correct boundary from the FormData body. sendRequest routes
+   * these through XMLHttpRequest (see lib/uploadRequest.ts). Goes through the same
    * request() pipeline as JSON calls, so uploads get the 401
    * refresh-and-retry behavior instead of failing on an expired token
    * (they previously bypassed ApiClient with a raw fetch and did exactly
@@ -748,13 +754,19 @@ export interface MyJobRow {
   // number reflects unactioned interest, not lifetime activity.
   PENDING_LIKES_COUNT: number;
   REFERENCE_JOB_ID?: string | null;
+  /** The role's own skills list (JSON). REQUIREMENTS is prose. */
+  KEY_SKILLS?: string | string[] | null;
+  /** "Remote" | "Hybrid" | "On-site" as posted; REMOTE_OPTION is also set
+   * for hybrid roles. */
+  WORK_ARRANGEMENT?: string | null;
 }
 
 export async function getMyJobs(): Promise<{
   jobs: MyJobRow[];
   total_count: number;
 }> {
-  return api.get("/api/jobs/mine/");
+  // The server returns 20 by default, which hid the rest.
+  return api.get("/api/jobs/mine/?limit=200");
 }
 
 // ============================================================
@@ -2068,7 +2080,8 @@ export async function createJob(data: {
  */
 export async function createJobFromUrl(data: {
   url: string;
-  structured: Record<string, string | null> | null;
+  structured: Record<string, string | number | boolean | null> | null;
+  canRefer?: boolean;
   rawText: string;
   insights: {
     dayToDay: string;
@@ -2108,12 +2121,19 @@ export async function updateJob(
     company?: string;
     location?: string;
     description?: string;
-    salary_min?: number;
-    salary_max?: number;
+    /** null clears it. */
+    salary_min?: number | null;
+    salary_max?: number | null;
+    salary_currency?: string;
     requirements?: string;
     experience_level?: string;
     employment_type?: string;
     remote_option?: boolean;
+    work_arrangement?: string;
+    day_to_day?: string;
+    team_culture?: string;
+    ideal_candidate?: string;
+    insider_insights?: string;
     /**
      * PR #62 — sponsor-overridable company logo URL. Must be a valid
      * http/https URL, max 2000 chars. Backend returns 400 on invalid URL.

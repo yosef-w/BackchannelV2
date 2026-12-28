@@ -6,7 +6,6 @@ import {
 } from "@/lib/analytics/mixpanel";
 import {
     getBasicProfile,
-    getConversationMessages,
     getConversations,
     listReferrals,
     sendMessage,
@@ -39,6 +38,13 @@ import { InboxList } from "./messages/InboxList";
 import { InboxSection } from "./messages/InboxSection";
 import { InboxEmpty, InboxError, InboxLoading } from "./messages/InboxStates";
 import { ThreadScreen } from "./messages/ThreadScreen";
+import {
+    describeSendFailure,
+    loadThreadHistory,
+    mergeHistory,
+    mergeIncomingMessage,
+    type ThreadMessage,
+} from "./messages/threadMessages";
 import { MessageCircle } from "@/components/ui/icons";
 import { QuietAction } from "./matches/JobSheetKit";
 import { Layout, useResponsive } from "@/lib/responsive";
@@ -81,56 +87,7 @@ export interface Conversation {
   isHidden: boolean;
 }
 
-/** One chat message as the thread renders it. `id` is "temp-…" for an
- * optimistic send until the server echo arrives and sets `serverId`. */
-export interface ThreadMessage {
-  id: string;
-  serverId?: string;
-  senderId: string;
-  content: string;
-  messageType?: "text";
-  isRead?: boolean;
-  createdAt: string;
-}
-
-/**
- * Merge one server message into the current thread state, reconciling any
- * matching optimistic temp message in place — the same dedup logic the live
- * chat socket's `chat.message` handler already used inline. Extracted so the
- * socket-reconnect catch-up fetch (see the chat WebSocket effect) can apply
- * it per-message too, instead of doing a destructive full replace that would
- * drop an optimistic send still in flight when the reconnect fetch runs.
- */
-function mergeIncomingMessage(
-  prev: ThreadMessage[],
-  incoming: ThreadMessage,
-): ThreadMessage[] {
-  // Already have this message by serverId or id — nothing to do.
-  if (prev.some((msg) => msg.serverId === incoming.id || msg.id === incoming.id)) {
-    return prev;
-  }
-
-  // An optimistic temp message from the same sender/content — replace it
-  // in place rather than appending a duplicate.
-  const tempIndex = prev.findIndex(
-    (msg) =>
-      msg.id.startsWith("temp-") &&
-      msg.senderId === incoming.senderId &&
-      msg.content === incoming.content,
-  );
-  if (tempIndex >= 0) {
-    const updated = [...prev];
-    updated[tempIndex] = {
-      ...updated[tempIndex],
-      serverId: incoming.id,
-      createdAt: incoming.createdAt,
-      isRead: true,
-    };
-    return updated;
-  }
-
-  return [...prev, incoming];
-}
+export type { ThreadMessage } from "./messages/threadMessages";
 
 interface MessagesViewProps {
   onThreadActiveChange?: (isThreadActive: boolean) => void;
@@ -155,6 +112,9 @@ interface MessagesViewProps {
    * cold-asking on app open.
    */
   onFirstMessageSent?: () => void;
+  /** A conversation's messages just loaded, so its "New Message"
+   * notifications have been read too. */
+  onConversationRead?: (conversationId: string) => void;
   /**
    * Referrals tab: replaces the inbox list with the caller's own list
    * (the merged Referrals list), while this component keeps owning
@@ -193,6 +153,7 @@ export function MessagesView({
   pendingConversationId,
   onPendingConversationConsumed,
   onFirstMessageSent,
+  onConversationRead,
   renderList,
   showReferralStatus = false,
   onOpenCheckIn,
@@ -213,6 +174,14 @@ export function MessagesView({
   const [selectedConversation, setSelectedConversation] = useState<
     string | null
   >(externalSelectedConversationId ?? null);
+  // Follow the shell when IT changes the selection while this tab is already
+  // on screen (a notification that leads to the list closes the thread). Our
+  // own selections report up through onConversationChange, so by the time
+  // they come back here they already match. Declared before the pending-*
+  // effects below so that a thread being opened wins.
+  useEffect(() => {
+    setSelectedConversation(externalSelectedConversationId ?? null);
+  }, [externalSelectedConversationId]);
   const scrollViewRef = useRef<ScrollView>(null);
   const insets = useSafeAreaInsets();
   const keyboard = useAnimatedKeyboard();
@@ -227,8 +196,10 @@ export function MessagesView({
 
   // Conversations list — backed by React Query so it survives tab switches and
   // paints instantly on re-entry. staleTime: Infinity + refetchOnWindowFocus:
-  // false means React Query NEVER auto-refetches behind the live inbox
-  // WebSocket; the socket and pagination keep the cached list current through
+  // false means React Query doesn't auto-refetch behind the live inbox
+  // WebSocket. The socket only lives while this tab is on screen, so every
+  // return refetches once (refetchOnMount) to pick up what arrived meanwhile.
+  // While here, the socket and pagination keep the cached list current through
   // the `setConversations` shim below, which has the exact signature of a
   // useState setter so every existing call site (WS updates, pagination,
   // mark-read/closed) is unchanged. Explicit refreshes go through
@@ -243,6 +214,7 @@ export function MessagesView({
     queryKey: ["conversations", "list", currentUserId],
     enabled: !!currentUserId,
     staleTime: Infinity,
+    refetchOnMount: "always",
     refetchOnWindowFocus: false,
     queryFn: async (): Promise<Conversation[]> => {
       try {
@@ -268,7 +240,13 @@ export function MessagesView({
         setConversationsTotalCount(
           response.total_count ?? response.conversations.length,
         );
-        return response.conversations.map(transformConversation);
+        // The open thread is being read right now: a list requested just
+        // before its history loaded can still call it unread.
+        return response.conversations.map(transformConversation).map((c) =>
+          c.id === selectedConversationRef.current && c.unreadCount > 0
+            ? { ...c, unreadCount: 0 }
+            : c,
+        );
       } catch (err) {
         const errorMessage =
           err instanceof Error ? err.message : "Failed to fetch conversations";
@@ -310,6 +288,8 @@ export function MessagesView({
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  // Bumped by the thread's "Try again" to rerun the history fetch.
+  const [historyAttempt, setHistoryAttempt] = useState(0);
 
   const [sendingMessage, setSendingMessage] = useState(false);
 
@@ -495,20 +475,28 @@ export function MessagesView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId]);
 
+  // Set when a "load more" failed or brought nothing new, so the searches
+  // below stop instead of asking for the same page forever.
+  const loadMoreStalledRef = useRef(false);
   const loadMoreConversations = async () => {
     if (isLoadingMore || conversations.length >= conversationsTotalCount)
       return;
+    loadMoreStalledRef.current = false;
     try {
       setIsLoadingMore(true);
       const response = await getConversations({
         limit: 20,
         offset: conversations.length,
       });
-      const more = response.conversations.map((conv) =>
-        transformConversation(conv),
-      );
+      // Pages shift when a new message reorders the list: skip repeats.
+      const known = new Set(conversationsRef.current.map((c) => c.id));
+      const more = response.conversations
+        .map((conv) => transformConversation(conv))
+        .filter((c) => !known.has(c.id));
+      if (more.length === 0) loadMoreStalledRef.current = true;
       setConversations((prev) => [...prev, ...more]);
     } catch (err) {
+      loadMoreStalledRef.current = true;
       console.warn("[MessagesView] Failed to load more conversations:", err);
     } finally {
       setIsLoadingMore(false);
@@ -517,12 +505,10 @@ export function MessagesView({
   // Per-conversation chat WebSocket, with the same exponential-backoff
   // reconnect the inbox socket below already used — previously a dropped
   // connection mid-thread just went quiet with no retry until the user
-  // manually backed out and reopened the conversation. On a successful
-  // reconnect (not the first connect), we also pull the latest history and
-  // merge it in via mergeIncomingMessage() rather than replacing the whole
-  // array — a destructive full-replace here could wipe out an optimistic
-  // message still in flight (its REST POST not yet resolved) if the catch-up
-  // fetch happens to land in that window.
+  // manually backed out and reopened the conversation. Whenever it opens
+  // after a gap, we also pull the latest history and merge it in
+  // (mergeHistory) rather than replacing the list, so an optimistic message
+  // still in flight survives.
   useEffect(() => {
     if (!selectedConversation) {
       return;
@@ -532,53 +518,20 @@ export function MessagesView({
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
     let attempt = 0;
-    let hasConnectedOnce = false;
+    // True once messages could have been missed: a drop, a failed first
+    // connection, or time in the background.
+    let missedSome = false;
 
     const catchUpHistory = async () => {
       try {
-        const response = await getConversationMessages(selectedConversation, {
-          limit: 100,
-        });
+        const history = await loadThreadHistory(
+          selectedConversation,
+          () => cancelled,
+        );
         if (cancelled) return;
-        setMessages((prev) => {
-          const merged = response.messages.reduce(
-            (acc, msg) =>
-              mergeIncomingMessage(acc, {
-                id: msg.MESSAGE_ID,
-                senderId: msg.SENDER_USER_ID,
-                content: msg.BODY,
-                createdAt: msg.CREATED_AT,
-              }),
-            prev,
-          );
-          // mergeIncomingMessage only ever appends genuinely-new history to
-          // the end — but catch-up history can include messages the OTHER
-          // party sent (and the server timestamped) before an optimistic
-          // temp message this device queued while the socket was down. That
-          // temp message already sits later in `prev`, so appending catch-up
-          // history after it can leave the thread out of chronological
-          // order until the next full refetch silently fixes it.
-          //
-          // Sorting the whole merged array by raw timestamp is NOT safe,
-          // though: a still-pending temp message carries a device-clock
-          // createdAt (new Date().toISOString() at send time), while every
-          // server message carries server time — comparing across those two
-          // clock domains directly means an ordinary clock skew (routinely
-          // tens of seconds on a phone) can jump the user's own just-sent
-          // message ABOVE genuinely older history, the opposite of what
-          // this is supposed to fix. Only ever compare server-timestamped
-          // messages against each other; every temp message keeps its
-          // existing relative position (Array.sort is a stable sort — equal
-          // keys preserve input order) and always sorts after them, since
-          // "still sending" is definitionally the newest thing on this
-          // device regardless of what its local clock claims.
-          return [...merged].sort((a, b) => {
-            const aTemp = a.id.startsWith("temp-");
-            const bTemp = b.id.startsWith("temp-");
-            if (aTemp || bTemp) return aTemp && bTemp ? 0 : aTemp ? 1 : -1;
-            return Date.parse(a.createdAt) - Date.parse(b.createdAt);
-          });
-        });
+        setMessages((prev) => mergeHistory(prev, history));
+        setMessagesError(null); // the first load may have failed offline
+        onConversationRead?.(selectedConversation);
       } catch (err) {
         console.warn("[MessagesView] Reconnect catch-up fetch failed:", err);
       }
@@ -589,6 +542,7 @@ export function MessagesView({
       const accessToken = useAuthStore.getState().accessToken;
       if (!accessToken) return;
 
+      let socket: WebSocket;
       try {
         // Connect to WebSocket for real-time messages. Built from the same
         // env-configured API host as every REST call (see WS_BASE_URL) so
@@ -596,21 +550,25 @@ export function MessagesView({
         // The JWT travels in the Sec-WebSocket-Protocol header ("bearer",
         // token), never in the URL, so it can't land in proxy access logs.
         const wsUrl = `${WS_BASE_URL}/ws/chat/${selectedConversation}/`;
-        ws = new WebSocket(wsUrl, ["bearer", accessToken]);
+        socket = new WebSocket(wsUrl, ["bearer", accessToken]);
+        ws = socket;
       } catch (err) {
         console.warn("[MessagesView] Failed to connect to WebSocket:", err);
+        missedSome = true;
         scheduleReconnect();
         return;
       }
 
-      ws.onopen = () => {
+      socket.onopen = () => {
         attempt = 0;
         console.log("[MessagesView] WebSocket connected");
-        if (hasConnectedOnce) catchUpHistory();
-        hasConnectedOnce = true;
+        if (cancelled || ws !== socket) return;
+        if (missedSome) catchUpHistory();
+        missedSome = false;
       };
 
-      ws.onmessage = (event) => {
+      socket.onmessage = (event) => {
+        if (cancelled || ws !== socket) return;
         try {
           const data = JSON.parse(event.data);
           console.log("[MessagesView] WebSocket message received:", data);
@@ -667,17 +625,21 @@ export function MessagesView({
         }
       };
 
-      ws.onerror = () => {
+      socket.onerror = () => {
         // `onclose` fires right after and handles reconnect.
       };
 
-      ws.onclose = (event) => {
+      socket.onclose = (event) => {
         console.log(
           "[MessagesView] WebSocket closed:",
           event.code,
           event.reason,
         );
-        if (cancelled) return;
+        // Closed on purpose (left the thread or the app), or already
+        // replaced by a newer socket.
+        if (cancelled || ws !== socket) return;
+        ws = null;
+        missedSome = true;
         // 4001 = bad token, 4003 = forbidden — don't hammer reconnect on an
         // auth failure that won't fix itself.
         if (event.code === 4001 || event.code === 4003) {
@@ -708,8 +670,29 @@ export function MessagesView({
 
     connect();
 
+    // While this socket is open the server counts the person as reading the
+    // thread and sends no push. iOS suspends the app without closing it, so
+    // a reply just after locking the phone never notified anyone. Close it
+    // on the way out; reconnect and catch up on the way back.
+    const appStateSub = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        const open = ws;
+        ws = null;
+        missedSome = true;
+        open?.close();
+      } else if (state === "active" && !ws) {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        attempt = 0;
+        connect();
+      }
+    });
+
     return () => {
       cancelled = true;
+      appStateSub.remove();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (ws) {
         console.log("[MessagesView] Closing WebSocket connection");
@@ -862,45 +845,35 @@ export function MessagesView({
     // new one's history is still loading.
     initialMessageCountRef.current = 0;
 
+    // Switched to another thread (or left) before this one's history
+    // landed: drop it, or it would show up in the wrong conversation.
+    let cancelled = false;
+    setMessages([]);
+    setMessagesError(null);
+
     const fetchMessages = async () => {
       if (!selectedConversation) {
-        setMessages([]);
+        setMessagesLoading(false);
         return;
       }
 
       try {
         setMessagesLoading(true);
-        setMessagesError(null);
-        console.log(
-          "[MessagesView] Fetching messages for conversation:",
+        const history = await loadThreadHistory(
           selectedConversation,
+          () => cancelled,
         );
+        if (cancelled) return;
 
-        const response = await getConversationMessages(selectedConversation, {
-          limit: 100,
-        });
-        console.log("[MessagesView] Messages response:", response);
-
-        // Transform UPPERCASE PostgreSQL fields to our UI format
-        const transformedMessages = response.messages.map((msg) => ({
-          id: msg.MESSAGE_ID,
-          serverId: msg.MESSAGE_ID,
-          senderId: msg.SENDER_USER_ID,
-          content: msg.BODY,
-          messageType: "text" as const,
-          isRead: true, // Backend doesn't track per-message read status
-          createdAt: msg.CREATED_AT,
-        }));
-
-        setMessages(transformedMessages);
-        initialMessageCountRef.current = transformedMessages.length;
+        // Merged, not replaced: a message sent or received while this was
+        // loading is already on screen.
+        setMessages((prev) => mergeHistory(prev, history));
+        initialMessageCountRef.current = history.length;
 
         // The history fetch is also the backend's "mark read" — it clears
         // the caller's unread flag on the conversation. Mirror that in the
-        // cached list (which is never refetched; the socket keeps it live)
-        // so the inbox margin dot and the Inbox tab badge clear the moment
-        // the thread is opened, instead of holding a stale flag until the
-        // next app launch.
+        // cached list so the list and the tab badge clear the moment the
+        // thread is opened.
         setConversations((prev) =>
           prev.map((c) =>
             c.id === selectedConversation && (c.unreadCount ?? 0) > 0
@@ -908,30 +881,9 @@ export function MessagesView({
               : c,
           ),
         );
-
-        // Infer current user ID from messages
-        if (response.messages && response.messages.length > 0) {
-          // Find current user by checking which sender appears most frequently
-          const senderCounts: Record<string, number> = {};
-          response.messages.forEach((msg) => {
-            const senderId = msg.SENDER_USER_ID;
-            senderCounts[senderId] = (senderCounts[senderId] || 0) + 1;
-          });
-
-          // Get the conversation to find the other participant
-          const conv = conversations.find((c) => c.id === selectedConversation);
-          if (conv) {
-            // Current user is the one NOT in otherParticipant
-            const otherUserId = conv.otherParticipant.id;
-            const allSenders = Object.keys(senderCounts);
-            const inferredCurrentUser =
-              allSenders.find((id) => id !== otherUserId) || allSenders[0];
-            if (inferredCurrentUser && !currentUserId) {
-              setCurrentUserId(inferredCurrentUser);
-            }
-          }
-        }
+        onConversationRead?.(selectedConversation);
       } catch (err) {
+        if (cancelled) return;
         console.warn("[MessagesView] Failed to fetch messages:", err);
         // A fixed, friendly string — ThreadScreen renders this verbatim as
         // user-facing copy with no length cap, so it must never be the raw
@@ -939,18 +891,18 @@ export function MessagesView({
         // technical, or just ugly).
         setMessagesError("We couldn't load this conversation. Please try again.");
       } finally {
-        setMessagesLoading(false);
+        if (!cancelled) setMessagesLoading(false);
       }
     };
 
     // Initial fetch only; WebSocket handles live updates and removes flicker
     fetchMessages();
 
-    // No polling to avoid UI flicker; rely on WebSocket for real-time updates
     return () => {
-      /* no interval to clear */
+      cancelled = true;
     };
-  }, [selectedConversation]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedConversation, historyAttempt]);
 
   const handleConversationSelect = (conversationId: string | null) => {
     setSelectedConversation(conversationId);
@@ -978,6 +930,9 @@ export function MessagesView({
   // auto-refetches — or an older thread past the first page)? Refetch once,
   // then page through what's left, and only then say we couldn't open it.
   // It used to just sit silently, which read as a dead button.
+  // Bumped when a search's refetch settles, to take its next step: a refetch
+  // that brings back the same list doesn't always render again by itself.
+  const [searchTick, setSearchTick] = useState(0);
   const pendingSearchRef = useRef<{ key: string; refetched: boolean } | null>(
     null,
   );
@@ -1008,13 +963,18 @@ export function MessagesView({
     const search = pendingSearchRef.current;
     if (!search.refetched) {
       search.refetched = true;
-      refreshConversations(true);
+      loadMoreStalledRef.current = false;
+      refreshConversations(true).finally(() => setSearchTick((n) => n + 1));
       return;
     }
-    if (conversations.length < conversationsTotalCount) {
+    if (
+      conversations.length < conversationsTotalCount &&
+      !loadMoreStalledRef.current
+    ) {
       loadMoreConversations();
       return;
     }
+    loadMoreStalledRef.current = false;
     pendingSearchRef.current = null;
     onPendingJobConsumed?.();
     showToast(
@@ -1029,18 +989,23 @@ export function MessagesView({
     conversationsLoading,
     conversationsFetching,
     isLoadingMore,
+    searchTick,
   ]);
 
   // Deep-link from a push-notification tap: open the exact conversation the
-  // push named (related_conversation_id) as soon as it's present in the loaded
-  // list. The just-messaged conversation sorts to the top, so it's in the
-  // first page in practice. Consume-once so returning to Messages later doesn't
-  // force this thread back open.
-  // A push for a conversation the cached list doesn't have yet (the first
-  // message on a brand-new match) refetches once before giving up.
+  // push (or a row in the notifications feed) named, as soon as it's present
+  // in the loaded list. Consume-once so returning to Messages later doesn't
+  // force this thread back open. Not there yet (the first message on a
+  // brand-new match, or an old notification for a thread past the first
+  // page)? Same search as above: refetch once, page through the rest, then
+  // say so.
   const pendingConvRefetchedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!pendingConversationId || conversationsLoading) return;
+    if (!pendingConversationId) {
+      pendingConvRefetchedRef.current = null;
+      return;
+    }
+    if (conversationsLoading) return;
     const conv = conversations.find((c) => c.id === pendingConversationId);
     if (conv) {
       pendingConvRefetchedRef.current = null;
@@ -1048,22 +1013,37 @@ export function MessagesView({
       onPendingConversationConsumed?.();
       return;
     }
-    if (conversationsFetching) return;
+    if (conversationsFetching || isLoadingMore) return;
     if (pendingConvRefetchedRef.current !== pendingConversationId) {
       pendingConvRefetchedRef.current = pendingConversationId;
-      refreshConversations(true);
+      loadMoreStalledRef.current = false;
+      refreshConversations(true).finally(() => setSearchTick((n) => n + 1));
       return;
     }
-    // Still missing after a fresh fetch — land on the list rather than
-    // holding a dead deep link that would fire on some later visit.
+    if (
+      conversations.length < conversationsTotalCount &&
+      !loadMoreStalledRef.current
+    ) {
+      loadMoreConversations();
+      return;
+    }
+    // Still missing — land on the list rather than holding a dead deep link
+    // that would fire on some later visit.
+    loadMoreStalledRef.current = false;
     pendingConvRefetchedRef.current = null;
     onPendingConversationConsumed?.();
+    showToast(
+      "We couldn't open that conversation. Pull down to refresh and try again.",
+      "error",
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     pendingConversationId,
     conversations,
     conversationsLoading,
     conversationsFetching,
+    isLoadingMore,
+    searchTick,
   ]);
 
   // Takes the composer text as a parameter rather than reading it from
@@ -1147,13 +1127,28 @@ export function MessagesView({
       return true;
     } catch (err) {
       console.warn("[MessagesView] Failed to send message:", err);
+      const failure = describeSendFailure(err);
       // A failed send is the app's most user-visible failure — worth a
       // Sentry issue (the API-client hook reports the HTTP layer; this
       // captures reconciliation/JS failures the status code can't see).
-      Sentry.captureException(err, { tags: { flow: "send_message" } });
+      // Not when the server simply said no.
+      if (!failure.expected) {
+        Sentry.captureException(err, { tags: { flow: "send_message" } });
+      }
       // Remove optimistic message on error
       setMessages((prev) => prev.filter((msg) => msg.id !== tempMessage.id));
-      showToast("Failed to send message. Please try again.", "error");
+      if (failure.closed) {
+        // The other person unmatched or left while this thread was open:
+        // show it as closed instead of a composer that can't work.
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === selectedConversation
+              ? { ...c, status: "CLOSED" as const }
+              : c,
+          ),
+        );
+      }
+      showToast(failure.message, "error");
       return false;
     } finally {
       setSendingMessage(false);
@@ -1235,6 +1230,7 @@ export function MessagesView({
       scrollToBottom={scrollToBottom}
       messagesLoading={messagesLoading}
       messagesError={messagesError}
+      onRetryMessages={() => setHistoryAttempt((n) => n + 1)}
       initialMessageCountRef={initialMessageCountRef}
       sendingMessage={sendingMessage}
       handleSendMessage={handleSendMessage}

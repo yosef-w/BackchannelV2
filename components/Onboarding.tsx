@@ -16,6 +16,7 @@
 
 import { ArrowRight } from "@/components/ui/icons";
 import React, { useEffect, useRef, useState } from "react";
+import { showWelcomeMessage } from "@/lib/welcomeMessage";
 import { trackScreenViewed } from "@/lib/analytics/mixpanel";
 import { Colors, Fonts, Type } from "@/constants/theme";
 import {
@@ -83,7 +84,7 @@ const applicantSlides: Slide[] = [
     titlePlain: "From chat to ",
     titleAccent: "referred.",
     description:
-      "Talk with your sponsor, share your story, and they refer you internally. Follow every step live from your dashboard.",
+      "Talk with your sponsor, share your story, and they refer you internally. Follow every step in Referrals.",
   },
 ];
 
@@ -107,7 +108,7 @@ const sponsorSlides: Slide[] = [
     titlePlain: "Refer. Then watch it ",
     titleAccent: "count.",
     description:
-      "Submit the referral in a tap, then track every career you've helped move from your dashboard.",
+      "Submit the referral in a tap, then track every career you've helped move in Referrals.",
   },
 ];
 
@@ -120,6 +121,15 @@ export function Onboarding({
   useEffect(() => {
     trackScreenViewed(screenName);
   }, [screenName]);
+
+  // The note about the emails sign-up sent waits for these slides to close
+  // (lib/welcomeMessage); the short delay lets their Modal fade first.
+  useEffect(
+    () => () => {
+      setTimeout(showWelcomeMessage, 350);
+    },
+    [],
+  );
 
   const slides = userType === "applicant" ? applicantSlides : sponsorSlides;
 
@@ -394,7 +404,9 @@ function DeckVignette({
   return (
     <Breathing breath={breath}>
       <View style={styles.deckChip}>
-        <Text style={styles.deckChipText}>TODAY’S ROLES · 10</Text>
+        <Text style={styles.deckChipText}>
+          {applicant ? "TODAY’S ROLES · 10" : "TODAY’S CANDIDATES · 10"}
+        </Text>
       </View>
       <View style={styles.deckFan}>
         <View style={[styles.deckCard, styles.deckCardLeft]}>

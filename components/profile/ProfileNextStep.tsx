@@ -170,13 +170,13 @@ export function ProfileNextStep({
       };
       break;
     case "city":
-      if (manualCity) {
-        primary = {
-          label: "Save",
-          onPress: () => save(() => onSaveCity(city.trim())),
-          disabled: !city.trim(),
-        };
-      }
+      // Always offered: a typed city counts even when it isn't picked from
+      // the suggestions.
+      primary = {
+        label: "Save",
+        onPress: () => save(() => onSaveCity(city.trim())),
+        disabled: !city.trim(),
+      };
       break;
     case "basics":
       primary = { label: "Add them", onPress: () => onAction("openBasics") };
@@ -285,11 +285,15 @@ export function ProfileNextStep({
               mode="city"
               inputStyle={styles.cityPlaces}
               placeholder="Start typing your city"
+              onChangeText={setCity}
               onSelect={(addr) => {
                 const value =
                   [addr.city, addr.state].filter(Boolean).join(", ") ||
                   addr.city;
-                if (value) save(() => onSaveCity(value));
+                if (!value) return;
+                // So Save repeats this pick, not the letters typed before it.
+                setCity(value);
+                save(() => onSaveCity(value));
               }}
               onError={() => setManualCity(true)}
               onSwitchToManual={() => setManualCity(true)}

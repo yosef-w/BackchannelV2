@@ -135,7 +135,7 @@ export function RolePickerModal({
                         {m.appliedRole || "Role"}
                       </Text>
                       <Text style={styles.rolePickerMeta} numberOfLines={1}>
-                        {[m.company, m.date && `Matched ${m.date}`]
+                        {[m.company, m.date && `Matched ${new Date(m.date).toLocaleDateString()}`]
                           .filter(Boolean)
                           .join(" · ")}
                       </Text>

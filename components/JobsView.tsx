@@ -35,7 +35,7 @@ import { useJobsStore } from "@/stores/useJobsStore";
 import { Colors, Fonts, Spacing } from "@/constants/theme";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
-import type { Job } from "@/types/jobs";
+import type { BrowseJobResponse, Job } from "@/types/jobs";
 import { CheckCircle, Plus, Zap } from "@/components/ui/icons";
 import { useShell } from "@/components/shell/ShellContext";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -63,6 +63,8 @@ import { RoleMenuSheet, type RoleMenuMode } from "./jobs/mine/RoleMenuSheet";
 import { SponsorRoleSheet, type SponsorChoice } from "./jobs/mine/SponsorRoleSheet";
 import { YourRoleCard, type WaitingPerson } from "./jobs/mine/YourRoleCard";
 import { orderRoles, rolesSubline } from "./jobs/mine/yourRoles";
+import { pendingStops } from "./jobs/pendingStops";
+import { listedAtCompany } from "./jobs/create/listingCompany";
 
 /** How long a stop waits for Undo before it's sent. A touch longer than the
  * toast so the button is never live after the call has gone. */
@@ -72,7 +74,22 @@ const STOP_COMMIT_MS = 6000;
 // faces), keyed by role + pending count so new interest refetches; and
 // stops still inside their Undo window.
 const waitingCache = new Map<string, WaitingPerson[]>();
-const pendingStops = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Wait for a pause in typing before asking the server. */
+const SEARCH_DEBOUNCE_MS = 350;
+
+/** The most one browse call returns (the server's own cap). */
+const OPEN_ROLES_LIMIT = 200;
+// What the open roles in the store were loaded for. Also module level, so a
+// changed company or an old list is noticed on the next visit.
+let openRolesFor: { company: string; hasMore: boolean; at: number } | null = null;
+// Only the newest load may write the list.
+let openRolesSeq = 0;
+
+/** The logo link worth showing in the "Replace logo" field: ours, not the
+ * stock photo that stands in when there is none. */
+const ownLogoUrl = (job: Job) =>
+  job.image && !job.image.includes("images.unsplash.com") ? job.image : "";
 
 function toApplicant(
   a: Awaited<ReturnType<typeof getJobApplicantsLikes>>["applicants"][number],
@@ -101,7 +118,6 @@ export function JobsView() {
   const jobs = useJobsStore((state) => state.jobs);
   const isLoading = useJobsStore((state) => state.isLoading);
   const error = useJobsStore((state) => state.error);
-  const lastFetched = useJobsStore((state) => state.lastFetched);
   const setJobs = useJobsStore((state) => state.setJobs);
   const setLoading = useJobsStore((state) => state.setLoading);
   const setError = useJobsStore((state) => state.setError);
@@ -123,6 +139,8 @@ export function JobsView() {
   // Frozen per visit so "posted 3 days ago" doesn't drift mid-scroll.
   const [now] = useState(() => Date.now());
   const [myJobsLoaded, setMyJobsLoaded] = useState(myJobs.length > 0);
+  // Failed isn't empty: a sponsor with roles must not land on "Start here".
+  const [myJobsFailed, setMyJobsFailed] = useState(false);
 
   // ── Open roles: load, search, did-you-mean ─────────────────────────────
   const [companySuggestions, setCompanySuggestions] = useState<AtsOrganization[]>([]);
@@ -131,19 +149,37 @@ export function JobsView() {
   const [displayLimit, setDisplayLimit] = useState(12);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const loadOpenRoles = async (silent: boolean) => {
+  const requestedCompany = useRef<string | null>(null);
+
+  const loadOpenRoles = async (silent: boolean, forCompany = company) => {
+    const seq = ++openRolesSeq;
+    requestedCompany.current = forCompany;
+    // Error first: clearing it also clears the loading flag.
+    setError(null);
+    if (!silent) setLoading(true);
     try {
-      if (!silent) setLoading(true);
-      setError(null);
       trackBrowseJobsViewed();
-      const response = await browseJobs({ limit: 50 });
-      setJobs(transformBrowseResponse(response.jobs, useJobsStore.getState().sponsoredJobs));
+      const response = await browseJobs({ limit: OPEN_ROLES_LIMIT });
+      if (seq !== openRolesSeq) return;
+      const rows = response.jobs || [];
+      openRolesFor = {
+        company: forCompany,
+        hasMore: rows.length >= OPEN_ROLES_LIMIT,
+        at: Date.now(),
+      };
+      setJobs(
+        transformBrowseResponse(rows, useJobsStore.getState().sponsoredJobs).filter((j) =>
+          listedAtCompany(j.company, forCompany),
+        ),
+      );
     } catch (err) {
       console.warn("[JobsView] Failed to fetch open roles:", err);
       // Never put an error screen over a list that's already showing.
-      if (!silent) setError(err instanceof Error ? err.message : "Failed to fetch jobs");
+      if (seq === openRolesSeq && !silent) {
+        setError(err instanceof Error ? err.message : "Failed to fetch jobs");
+      }
     } finally {
-      if (!silent) setLoading(false);
+      if (seq === openRolesSeq && !silent) setLoading(false);
     }
   };
 
@@ -151,28 +187,48 @@ export function JobsView() {
     // Serve the cached list instantly on re-entry; refetch when it's stale
     // (silently if there's something to show).
     const FRESH_MS = 2 * 60 * 1000;
-    const isFresh = !!lastFetched && Date.now() - new Date(lastFetched).getTime() < FRESH_MS;
-    if (jobs.length > 0 && isFresh) return;
-    loadOpenRoles(jobs.length > 0);
+    if (requestedCompany.current === company) return;
+    if (openRolesFor?.company === company && jobs.length > 0) {
+      requestedCompany.current = company;
+      if (Date.now() - openRolesFor.at >= FRESH_MS) loadOpenRoles(true);
+      return;
+    }
+    // First load, or the company was just changed in Account: never show
+    // another company's roles under this one's name, and make sure the
+    // server has the new company before asking it.
+    requestedCompany.current = company;
+    if (jobs.length > 0) setJobs([]);
+    setError(null);
+    setLoading(true);
+    (async () => {
+      await useUserProfileStore.getState().flushSyncNow().catch(() => {});
+      if (requestedCompany.current === company) loadOpenRoles(false);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [company]);
+
+  // Nothing to show yet and nothing has said there's nothing: loading.
+  const openPending =
+    jobs.length === 0 && !error && (isLoading || openRolesFor?.company !== company);
 
   // Keep isSponsored on open roles in step with what you sponsor.
   useEffect(() => {
-    if (jobs.length === 0) return;
+    // The store's list, not this render's: the load above may just have
+    // cleared it.
+    const current = useJobsStore.getState().jobs;
+    if (current.length === 0) return;
     setJobs(
-      jobs.map((job) => ({
+      current.map((job) => ({
         ...job,
         isSponsored: sponsoredJobs.some((sj) => sj.atsJobId === job.id),
       })),
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sponsoredJobs]);
+  }, [sponsoredJobs, setJobs]);
 
   // An empty list for your company is usually a naming mismatch: look for
   // near matches once per company name.
   useEffect(() => {
-    if (isLoading || jobs.length > 0 || !company) return;
+    if (openPending || error || jobs.length > 0 || !company) return;
     if (suggestionsForCompany.current === company) return;
     suggestionsForCompany.current = company;
     let cancelled = false;
@@ -185,32 +241,78 @@ export function JobsView() {
     return () => {
       cancelled = true;
     };
-  }, [company, jobs.length, isLoading]);
+  }, [company, jobs.length, openPending, error]);
 
   const handleApplyCompany = async (organization: string) => {
     setApplyingCompany(organization);
     try {
       await updateSponsorProfile({ company: organization });
-      await updateProfessional({ company: organization });
       suggestionsForCompany.current = null;
       setCompanySuggestions([]);
-      await loadOpenRoles(false);
+      // Claimed before the profile changes, so the effect above doesn't
+      // load the same company a second time.
+      requestedCompany.current = organization.trim();
+      await updateProfessional({ company: organization });
+      await loadOpenRoles(false, organization.trim());
       showToast(`Showing roles at ${organization}`, "success");
     } catch (err) {
       console.warn("[JobsView] Failed to apply company correction:", err);
-      showToast("Couldn't update your company. Please try again.", "error");
+      // A verified sponsor's company is locked to their work email (409):
+      // trying again won't help, so say what will.
+      const msg = err instanceof Error ? err.message : "";
+      showToast(
+        /locked/i.test(msg) ? msg : "Couldn't update your company. Please try again.",
+        "error",
+      );
     } finally {
       setApplyingCompany(null);
     }
   };
+
+  // A company with more open roles than one load brings: search asks the
+  // server too, by title and by place (it matches on both at once, so that
+  // takes two calls).
+  const [found, setFound] = useState<{ query: string; jobs: Job[] } | null>(null);
+  useEffect(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query || !openRolesFor?.hasMore || openRolesFor.company !== company) {
+      setFound(null);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const results = await Promise.allSettled([
+        browseJobs({ title: query, limit: OPEN_ROLES_LIMIT }),
+        browseJobs({ location: query, limit: OPEN_ROLES_LIMIT }),
+      ]);
+      if (cancelled) return;
+      const rows = new Map<string, BrowseJobResponse>();
+      results.forEach((r) => {
+        if (r.status === "fulfilled") (r.value.jobs || []).forEach((j) => rows.set(j.JOB_ID, j));
+      });
+      setFound({
+        query,
+        jobs: transformBrowseResponse([...rows.values()], []).filter((j) =>
+          listedAtCompany(j.company, company),
+        ),
+      });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [searchQuery, company]);
 
   // ── Your roles ─────────────────────────────────────────────────────────
   const refreshMyJobs = async (showSpinner = true) => {
     try {
       if (showSpinner) setMyJobsLoading(true);
       const response = await getMyJobs();
-      // A stop still inside its Undo window stays hidden.
-      const rows = response.jobs.filter((j) => !pendingStops.has(String(j.JOB_ID)));
+      // A stop still inside its Undo window stays hidden, and so does a
+      // deactivated role: nobody can see or ask for it.
+      const rows = response.jobs.filter(
+        (j) => j.IS_ACTIVE !== false && !pendingStops.has(String(j.JOB_ID)),
+      );
       rows.forEach((j) => {
         addSponsoredJob({
           jobId: String(j.JOB_ID),
@@ -221,8 +323,10 @@ export function JobsView() {
         });
       });
       setMyJobs(rows.map(transformMyJobRow));
+      setMyJobsFailed(false);
     } catch (err) {
       console.warn("[JobsView] Failed to fetch my roles:", err);
+      setMyJobsFailed(true);
     } finally {
       if (showSpinner) setMyJobsLoading(false);
       setMyJobsLoaded(true);
@@ -289,6 +393,31 @@ export function JobsView() {
   const handleSponsor = async (choice: SponsorChoice) => {
     const job = sponsorTarget;
     if (!job || isSponsoring) return;
+    // Stopped a moment ago and still inside the Undo window: the server
+    // never heard about the stop, so call it off instead of sponsoring twice.
+    const stopping = [...pendingStops].find(([, s]) => s.atsJobId === job.id);
+    if (stopping) {
+      const [stoppedId, stop] = stopping;
+      clearTimeout(stop.timer);
+      pendingStops.delete(stoppedId);
+      stop.restore();
+      setActiveSponsoredJobId(stoppedId);
+      setSponsorTarget(null);
+      showToast(`You're back on ${job.title.split(",")[0]}.`, "success");
+      const { dayToDay, teamCulture, idealCandidate, insiderInsights } = choice.insights;
+      const take = {
+        ...(dayToDay && { day_to_day: dayToDay }),
+        ...(teamCulture && { team_culture: teamCulture }),
+        ...(idealCandidate && { ideal_candidate: idealCandidate }),
+        ...(insiderInsights && { insider_insights: insiderInsights }),
+      };
+      if (Object.keys(take).length > 0) {
+        updateJob(stoppedId, take).catch(() =>
+          showToast("You're back on the role, but your take didn't save.", "error"),
+        );
+      }
+      return;
+    }
     setIsSponsoring(true);
     try {
       trackJobSponsorStarted({ silverJobId: job.id });
@@ -319,7 +448,13 @@ export function JobsView() {
       showToast(`You're on ${job.title.split(",")[0]}. Applicants can see your name.`, "success");
     } catch (err) {
       console.warn("[JobsView] Failed to sponsor:", err);
-      showToast("Couldn't sponsor that role. Please try again.", "error");
+      if (err instanceof Error && /already sponsored/i.test(err.message)) {
+        setSponsorTarget(null);
+        refreshMyJobs(false);
+        showToast("You already sponsor that role.", "info");
+      } else {
+        showToast("Couldn't sponsor that role. Please try again.", "error");
+      }
     } finally {
       setIsSponsoring(false);
     }
@@ -389,7 +524,7 @@ export function JobsView() {
 
   const openMenu = (job: Job, mode: RoleMenuMode = "root") => {
     setMenuMode(mode);
-    setLogoUrlInput(mode === "logo" ? job.image || "" : "");
+    setLogoUrlInput(mode === "logo" ? ownLogoUrl(job) : "");
     setMenuJob(job);
   };
   const closeMenu = () => {
@@ -461,14 +596,17 @@ export function JobsView() {
     setBrowseSponsored(false);
 
     const existing = pendingStops.get(id);
-    if (existing) clearTimeout(existing);
-    pendingStops.set(
-      id,
-      setTimeout(() => {
+    if (existing) clearTimeout(existing.timer);
+    pendingStops.set(id, {
+      atsJobId: sponsoredSnapshot?.atsJobId || "",
+      restore,
+      timer: setTimeout(() => {
         pendingStops.delete(id);
         unsponsorJob(id, reason)
           .then(() => {
             trackJobUnsponsored({ jobId: id, reason });
+            // Again, in case a role list requested before this put it back.
+            useJobsStore.getState().removeMyJob(id);
             queryClient.invalidateQueries({ queryKey: ["matchesScreen"] });
           })
           .catch((err) => {
@@ -479,13 +617,15 @@ export function JobsView() {
               .showToast("Couldn't stop sponsoring that role. It's back in your list.", "error");
           });
       }, STOP_COMMIT_MS),
-    );
+    });
 
     showToast(`Stopped sponsoring ${job.title.split(",")[0]}.`, "info", {
       label: "Undo",
       onPress: () => {
-        const t = pendingStops.get(id);
-        if (t) clearTimeout(t);
+        // Already called off (they sponsored it again) or already sent.
+        const stop = pendingStops.get(id);
+        if (!stop) return;
+        clearTimeout(stop.timer);
         pendingStops.delete(id);
         restore();
       },
@@ -568,11 +708,24 @@ export function JobsView() {
   // ── Render ─────────────────────────────────────────────────────────────
   const q = searchQuery.trim().toLowerCase();
   const available = jobs.filter((j) => !j.isSponsored);
+  const hasMoreOpen = !!openRolesFor?.hasMore && openRolesFor.company === company;
   const matches = (j: Job) =>
     !q || j.title.toLowerCase().includes(q) || (j.location || "").toLowerCase().includes(q);
-  const firstRun = myJobsLoaded && myJobs.length === 0 && !isMyJobsLoading;
+  const rolesUnknown = myJobsFailed && myJobs.length === 0 && !isMyJobsLoading;
+  const firstRun = myJobsLoaded && myJobs.length === 0 && !isMyJobsLoading && !rolesUnknown;
   const suggestions = firstRun ? available.slice(0, 3) : [];
-  const openList = (firstRun ? available.slice(3) : available).filter(matches);
+  const loadedMatches = (firstRun ? available.slice(3) : available).filter(matches);
+  // Past the first page, the server's matches join the loaded ones.
+  const known = new Set(available.map((j) => j.id));
+  const openList =
+    hasMoreOpen && q && found?.query === q
+      ? [
+          ...loadedMatches,
+          ...found.jobs.filter(
+            (j) => !known.has(j.id) && !sponsoredJobs.some((sj) => sj.atsJobId === j.id),
+          ),
+        ]
+      : loadedMatches;
   const firstInkIndex = ordered.findIndex((j) => (j.pendingApplicants ?? 0) > 0);
   const coldLoading = (isMyJobsLoading || !myJobsLoaded) && myJobs.length === 0;
 
@@ -599,7 +752,18 @@ export function JobsView() {
             />
           </Animated.View>
 
-          {coldLoading ? (
+          {rolesUnknown ? (
+            <JobsEmptyState
+              icon={<Zap size={28} color={Colors.ink} strokeWidth={2} />}
+              title="Couldn't load your roles"
+              description="Check your connection and try again."
+              actionText="Try again"
+              onAction={() => {
+                refreshMyJobs();
+                if (error) loadOpenRoles(false);
+              }}
+            />
+          ) : coldLoading ? (
             <Animated.View entering={FadeIn.duration(300)}>
               <RoleCardSkeleton count={2} />
             </Animated.View>
@@ -626,10 +790,10 @@ export function JobsView() {
             ))
           )}
 
-          {isLoading && jobs.length === 0 ? (
+          {openPending ? (
             !coldLoading && <RoleCardSkeleton count={1} />
           ) : error && jobs.length === 0 ? (
-            myJobs.length === 0 && !coldLoading ? (
+            rolesUnknown ? null : myJobs.length === 0 && !coldLoading ? (
               <JobsEmptyState
                 icon={<Zap size={28} color={Colors.ink} strokeWidth={2} />}
                 title="Something went wrong"
@@ -663,6 +827,8 @@ export function JobsView() {
                   : undefined
               }
               hidePasteLink={firstRun}
+              hasMore={hasMoreOpen}
+              searching={hasMoreOpen && !!q && found?.query !== q}
             />
           )}
         </ScreenContainer>
@@ -703,7 +869,7 @@ export function JobsView() {
         job={menuJob}
         mode={menuMode}
         onSetMode={(m) => {
-          if (m === "logo" && menuJob) setLogoUrlInput(menuJob.image || "");
+          if (m === "logo" && menuJob) setLogoUrlInput(ownLogoUrl(menuJob));
           setMenuMode(m);
         }}
         onEdit={() => {

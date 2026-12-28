@@ -65,6 +65,10 @@ export function PromptsIntake({
   const [editorPrompt, setEditorPrompt] = useState<string | null>(null);
   const [editorIndex, setEditorIndex] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
+  // The prompt being swapped out while the library is open from the editor.
+  // Closing the library without picking another returns to it, with the
+  // answer still there.
+  const [changingFrom, setChangingFrom] = useState<string | null>(null);
 
   const usedPrompts = useMemo(
     () => new Set(value.map((v) => v.question)),
@@ -95,9 +99,16 @@ export function PromptsIntake({
   // keep the in-progress draft + index, so it reopens on the new prompt instead
   // of stacking two modals.
   const openLibraryForChange = () => {
+    setChangingFrom(editorPrompt);
     setEditorPrompt(null);
     setSearch("");
     setLibraryOpen(true);
+  };
+
+  const closeLibrary = () => {
+    setLibraryOpen(false);
+    if (changingFrom !== null) setEditorPrompt(changingFrom);
+    setChangingFrom(null);
   };
 
   const openEditorForExisting = (index: number) => {
@@ -109,6 +120,7 @@ export function PromptsIntake({
   const selectPrompt = (prompt: string) => {
     // Keep any in-progress draft/index when swapping the prompt from the editor.
     setEditorPrompt(prompt);
+    setChangingFrom(null);
     setLibraryOpen(false);
   };
 
@@ -141,12 +153,12 @@ export function PromptsIntake({
         prompts: cat.prompts.filter(
           (p) =>
             // Hide already-used prompts (except the one we're editing).
-            (!usedPrompts.has(p) || p === editorPrompt) &&
+            (!usedPrompts.has(p) || p === changingFrom) &&
             (!q || p.toLowerCase().includes(q)),
         ),
       }))
       .filter((cat) => cat.prompts.length > 0);
-  }, [categories, search, usedPrompts, editorPrompt]);
+  }, [categories, search, usedPrompts, changingFrom]);
 
   return (
     <View>
@@ -238,7 +250,7 @@ export function PromptsIntake({
         visible={libraryOpen}
         animationType="slide"
         transparent
-        onRequestClose={() => setLibraryOpen(false)}
+        onRequestClose={closeLibrary}
         statusBarTranslucent
       >
         <View style={styles.sheet}>
@@ -247,7 +259,7 @@ export function PromptsIntake({
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Choose a prompt</Text>
               <TouchableOpacity
-                onPress={() => setLibraryOpen(false)}
+                onPress={closeLibrary}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 accessibilityRole="button"
                 accessibilityLabel="Close"
