@@ -1,6 +1,7 @@
 import {
   checkListingCompany,
   companiesMatch,
+  listedAtCompany,
   normalizeCompany,
 } from "../listingCompany";
 
@@ -19,6 +20,21 @@ describe("listingCompany", () => {
     expect(companiesMatch("JPMorgan Chase", "JPMorgan Chase & Co.")).toBe(true);
     expect(companiesMatch("Stripe", "Stripes")).toBe(false);
     expect(companiesMatch("Duolingo", "Coursera")).toBe(false);
+  });
+
+  it("keeps roles at the sponsor's company and drops lookalikes", () => {
+    for (const org of ["Meta", "META, Inc.", "Meta Platforms, Inc.", "Meta-Platforms"]) {
+      expect(listedAtCompany(org, "Meta")).toBe(true);
+    }
+    for (const org of ["Metabase", "Metaphase Labs", "Cometa"]) {
+      expect(listedAtCompany(org, "Meta")).toBe(false);
+    }
+    expect(listedAtCompany("The Walt Disney Company", "Disney")).toBe(true);
+    expect(listedAtCompany("AT&T Inc.", "AT&T")).toBe(true);
+    expect(listedAtCompany("Yahoo", "Yahoo!")).toBe(true);
+    // Nothing to compare: keep.
+    expect(listedAtCompany("Meta", "")).toBe(true);
+    expect(listedAtCompany(null, "Meta")).toBe(true);
   });
 
   it("refuses a posting that names another company", () => {

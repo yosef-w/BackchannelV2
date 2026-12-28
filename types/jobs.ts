@@ -195,84 +195,86 @@ export interface Job {
 }
 
 /**
+ * A list sent as a string: real JSON first, else a Python-style list
+ * ("['a', 'b']"). Never swap quotes on valid JSON: one apostrophe
+ * ("Coeur d'Alene", "Bachelor's degree") would break the whole list.
+ */
+function parseStringArray(raw: string | null | undefined): string[] {
+  const text = (raw ?? "").trim();
+  if (!text) return [];
+  try {
+    const parsed = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    if (!text.startsWith("[")) return [];
+    const items = text.match(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g) ?? [];
+    return items.map((s) => s.slice(1, -1).replace(/\\(.)/g, "$1"));
+  }
+}
+
+/**
  * Parse locations from JSON string array
  */
 export function parseLocations(locationsStr: string): string[] {
-  try {
-    const parsed = JSON.parse(locationsStr.replace(/'/g, '"'));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return parseStringArray(locationsStr);
 }
 
 /**
  * Parse skills from JSON string array
  */
 export function parseSkills(skillsStr: string): string[] {
-  try {
-    const parsed = JSON.parse(skillsStr.replace(/'/g, '"'));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return parseStringArray(skillsStr);
 }
 
 /**
  * Parse highlights from JSON string array
  */
 export function parseHighlights(highlightsStr: string): string[] {
-  try {
-    const parsed = JSON.parse(highlightsStr.replace(/'/g, '"'));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return parseStringArray(highlightsStr);
 }
 
 /**
- * Parse employment type from JSON string array
+ * The employment type as a label ("FULL_TIME" → "Full-Time"), or "" when
+ * the posting doesn't give one: never assume full-time. Several types
+ * ("['FULL_TIME', 'CONTRACT']" or "FULL_TIME, CONTRACTOR") → the first.
  */
 export function parseEmploymentType(typeStr: string | null): string {
-  if (!typeStr) return "Full-time";
+  const text = (typeStr ?? "").trim();
+  if (!text) return "";
+  const list = text.startsWith("[") ? parseStringArray(text) : text.split(",");
+  const first = list.map((t) => String(t).trim()).find(Boolean) ?? "";
+  if (!first || first.toLowerCase() === "null") return "";
+  return first
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join("-");
+}
 
-  try {
-    // Handle string representation of array like "['FULL_TIME']"
-    let cleaned = typeStr.trim();
-
-    // Remove outer brackets and quotes if present
-    cleaned = cleaned.replace(/^\[['"]?|['"]?\]$/g, "");
-    cleaned = cleaned.replace(/^['"]|['"]$/g, "");
-
-    // If it's a JSON array, try to parse it
-    if (typeStr.startsWith("[")) {
-      try {
-        const parsed = JSON.parse(typeStr.replace(/'/g, '"'));
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          cleaned = parsed[0];
-        }
-      } catch {
-        // Already cleaned above
-      }
-    }
-
-    // Convert FULL_TIME, PART_TIME, etc. to proper case
-    if (cleaned) {
-      // Replace underscores with spaces and convert to title case
-      cleaned = cleaned
-        .replace(/_/g, " ")
-        .toLowerCase()
-        .split(" ")
-        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-        .join("-");
-
-      return cleaned;
-    }
-
-    return "Full-time";
-  } catch {
-    return "Full-time";
+/**
+ * "Remote" / "Hybrid" / "On-site" as the posting states it, or "" when it
+ * doesn't. The feeds' remote flag is also set for hybrid roles, so on its
+ * own it only means "Remote" when the role names no place at all.
+ */
+export function workArrangementLabel(
+  raw: string | null | undefined,
+  isRemote: boolean | null | undefined,
+  location: string | null | undefined,
+): string {
+  const text = (raw ?? "").trim();
+  if (/^(null|none|unknown)$/i.test(text) || !text) {
+    return isRemote && !(location ?? "").trim() ? "Remote" : "";
   }
+  if (/hybrid/i.test(text)) return "Hybrid";
+  if (/^remote(\s+solely)?$/i.test(text)) return "Remote";
+  if (/^(on[\s-]?site|in[\s-]?(office|person))$/i.test(text)) return "On-site";
+  return text;
+}
+
+/** "150k"; amounts under a thousand (an hourly rate) stay whole. */
+function compactAmount(n: number): string {
+  return n >= 1000 ? `${(n / 1000).toFixed(0)}k` : String(Math.round(n));
 }
 
 /**
@@ -288,16 +290,14 @@ export function formatSalary(
   const currSymbol = currency === "USD" ? "$" : currency || "";
 
   if (min && max) {
-    const minFormatted = (min / 1000).toFixed(0);
-    const maxFormatted = (max / 1000).toFixed(0);
-    return `${currSymbol}${minFormatted}k - ${currSymbol}${maxFormatted}k`;
+    return `${currSymbol}${compactAmount(min)} - ${currSymbol}${compactAmount(max)}`;
   }
 
   if (min) {
-    return `${currSymbol}${(min / 1000).toFixed(0)}k+`;
+    return `${currSymbol}${compactAmount(min)}+`;
   }
 
-  return `Up to ${currSymbol}${(max! / 1000).toFixed(0)}k`;
+  return `Up to ${currSymbol}${compactAmount(max!)}`;
 }
 
 /**
@@ -331,7 +331,8 @@ export function transformJobApiResponse(apiJob: JobApiResponse): Job {
     id: apiJob.ID.toString(),
     title: apiJob.TITLE,
     company: apiJob.ORGANIZATION,
-    location: locations[0] || "Location not specified",
+    // Empty when the posting doesn't say: the card leaves the fact out.
+    location: locations[0] || "",
     locations,
     type: employmentType,
     salary:
@@ -345,7 +346,7 @@ export function transformJobApiResponse(apiJob: JobApiResponse): Job {
             apiJob.AI_SALARY_MAXVALUE,
             apiJob.AI_SALARY_CURRENCY,
           )
-        : apiJob.SALARY_RAW || "Salary not specified",
+        : apiJob.SALARY_RAW || "",
     salaryMin: apiJob.AI_SALARY_MINVALUE,
     salaryMax: apiJob.AI_SALARY_MAXVALUE,
     salaryCurrency: apiJob.AI_SALARY_CURRENCY,
@@ -355,7 +356,11 @@ export function transformJobApiResponse(apiJob: JobApiResponse): Job {
     skills,
     highlights,
     experienceLevel: apiJob.AI_EXPERIENCE_LEVEL,
-    workArrangement: apiJob.AI_WORK_ARRANGEMENT,
+    workArrangement: workArrangementLabel(
+      apiJob.AI_WORK_ARRANGEMENT,
+      apiJob.REMOTE_DERIVED,
+      locations[0],
+    ),
     isRemote: apiJob.REMOTE_DERIVED,
     url: apiJob.URL,
     // Default values for UI

@@ -1,5 +1,5 @@
 import { useBrandMoments } from "@/lib/brandMoments";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert } from "react-native";
 import { ApplicantQuestionnaire } from "../components/ApplicantQuestionnaire";
@@ -11,7 +11,6 @@ import { clearPerUserDeviceState } from "@/lib/sessionTeardown";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
-import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import {
   clearOnboardingDraft,
   getPendingOnboardingRole,
@@ -59,8 +58,6 @@ export default function OnboardingScreen() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const ssoSession = useOnboardingStore((state) => state.ssoSession);
-  const clearOnboardingData = useOnboardingStore((state) => state.clearProfile);
-  const clearUserProfileData = useUserProfileStore((state) => state.clearData);
   const rcReset = useSubscriptionStore((state) => state.reset);
   const skipToQuestionnaire =
     isAuthenticated && (!!ssoSession || params.resume === "1");
@@ -81,36 +78,53 @@ export default function OnboardingScreen() {
     setStep("auth");
   };
 
+  // The server refused the password. It's only sent once the account is
+  // created, inside the questionnaire, so go back to the form that has the
+  // field. The answers come back from the saved draft.
+  const [reopenForm, setReopenForm] = useState(false);
+  const goToPasswordFix = () => {
+    setAuthInitialIsLogin(false);
+    setReopenForm(true);
+    setStep("auth");
+  };
+
   if (step === "auth") {
     return (
-      <AuthScreen
-        userType={userType}
-        // This route is only reached via the new-user path (choose-role →
-        // the role's film → "Find your way in"), so default to sign-up. A
-        // user who already has an account can still tap "Sign in" on this
-        // screen, or use the splash screen's direct sign-in link (or the
-        // film's own sign-in link) to skip this flow entirely.
-        initialIsLogin={authInitialIsLogin}
-        onBack={() => {
-          setAuthInitialIsLogin(false);
-          // No earlier step on this route anymore — return into the route
-          // history (the role's film). The replace() fallback covers deep
-          // links / hot reloads with no stack.
-          if (router.canGoBack()) router.back();
-          else router.replace("/choose-role");
-        }}
-        onComplete={() => setStep("questionnaire")}
-        // dismissAll() first — see handleComplete's comment below. This
-        // route is only reached via choose-role → the role's film, both
-        // still sitting under us in the stack (pushed, not replaced, so
-        // the funnel's swipe-back works); a plain replace() would leave
-        // them mounted, and the film's looping clock keeps firing haptic
-        // beats from a screen nobody can see.
-        onLoginComplete={() => {
-          if (router.canDismiss()) router.dismissAll();
-          router.replace({ pathname: "/dashboard", params: { mode: userType } });
-        }}
-      />
+      <>
+        <Stack.Screen options={{ gestureEnabled: true }} />
+        <AuthScreen
+          userType={userType}
+          // This route is only reached via the new-user path (choose-role →
+          // the role's film → "Find your way in"), so default to sign-up. A
+          // user who already has an account can still tap "Sign in" on this
+          // screen, or use the splash screen's direct sign-in link (or the
+          // film's own sign-in link) to skip this flow entirely.
+          initialIsLogin={authInitialIsLogin}
+          initialSignUpForm={reopenForm}
+          onBack={() => {
+            setAuthInitialIsLogin(false);
+            // No earlier step on this route anymore — return into the route
+            // history (the role's film). The replace() fallback covers deep
+            // links / hot reloads with no stack.
+            if (router.canGoBack()) router.back();
+            else router.replace("/choose-role");
+          }}
+          onComplete={() => {
+            setReopenForm(false);
+            setStep("questionnaire");
+          }}
+          // dismissAll() first — see handleComplete's comment below. This
+          // route is only reached via choose-role → the role's film, both
+          // still sitting under us in the stack (pushed, not replaced, so
+          // the funnel's swipe-back works); a plain replace() would leave
+          // them mounted, and the film's looping clock keeps firing haptic
+          // beats from a screen nobody can see.
+          onLoginComplete={() => {
+            if (router.canDismiss()) router.dismissAll();
+            router.replace({ pathname: "/dashboard", params: { mode: userType } });
+          }}
+        />
+      </>
     );
   }
 
@@ -163,12 +177,15 @@ export default function OnboardingScreen() {
       : null;
     if (!registeredRole) {
       if (skipToQuestionnaire) router.dismissTo("/choose-role");
-      else setStep("auth");
+      else {
+        setReopenForm(false);
+        setStep("auth");
+      }
       return;
     }
     Alert.alert(
       "Leave sign-up?",
-      "Your account is saved. You can finish the rest of your profile any time from the Profile tab after signing in.",
+      "Your account is saved. You can finish the rest of your profile any time from the Account tab after signing in.",
       [
         { text: "Keep going", style: "cancel" },
         { text: "Sign out", style: "destructive", onPress: signOutOfOnboarding },
@@ -186,42 +203,38 @@ export default function OnboardingScreen() {
     } catch {
       // Best effort — local sign-out proceeds regardless.
     }
-    // Device-level per-user state — above all the pending-signup flag,
-    // which is per device, not per account: left set, the next account to
-    // sign in on this phone would be routed into THIS user's unfinished
-    // questionnaire on its next cold start. See sessionTeardown.
-    await clearPerUserDeviceState();
     await clearOnboardingDraft(
       userType === "sponsor"
         ? "onboarding_draft_sponsor_v1"
         : "onboarding_draft_applicant_v1",
     );
-    clearOnboardingData(); // drops ssoSession + prefill
-    // The résumé step may already have filled the profile store (skills,
-    // experience) — the next account on this phone must not inherit it.
-    await clearUserProfileData();
     resetUser();
     rcReset();
     await clearAuth();
+    // Everything else on the phone that belongs to this account: the
+    // pending-signup flag (left set, the next account would be routed into
+    // THIS user's unfinished questionnaire), the sign-up data, and the
+    // profile the résumé step may already have filled. After clearAuth:
+    // it does nothing while someone is signed in.
+    await clearPerUserDeviceState();
     if (router.canDismiss()) router.dismissAll();
     router.replace("/splash");
   };
 
-  if (userType === "sponsor") {
-    return (
-      <SponsorQuestionnaire
+  const Questionnaire =
+    userType === "sponsor" ? SponsorQuestionnaire : ApplicantQuestionnaire;
+  return (
+    <>
+      {/* All the questions are this one route, so an edge swipe on question
+          six left the whole sign-up (losing the photo and résumé) instead
+          of going back one question. The back arrow does that. */}
+      <Stack.Screen options={{ gestureEnabled: false }} />
+      <Questionnaire
         onBack={handleQuestionnaireBack}
         onComplete={handleComplete}
         onEmailAlreadyRegistered={goToSignInRecovery}
+        onPasswordRejected={goToPasswordFix}
       />
-    );
-  }
-
-  return (
-    <ApplicantQuestionnaire
-      onBack={handleQuestionnaireBack}
-      onComplete={handleComplete}
-      onEmailAlreadyRegistered={goToSignInRecovery}
-    />
+    </>
   );
 }

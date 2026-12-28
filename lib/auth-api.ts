@@ -5,6 +5,25 @@ import type {
 } from "@/stores/useUserProfileStore";
 
 /**
+ * The username sent at registration. Nobody ever sees or types it, but the
+ * backend requires it to be unique, and two people can share the part of
+ * their email before the @ (jane.doe@gmail.com, jane.doe@yahoo.com): sent
+ * bare, the second one could never sign up. So: that part, kept to the
+ * characters the backend uses for its own usernames, plus a random suffix.
+ */
+export function usernameForEmail(email: string): string {
+  const base =
+    email
+      .trim()
+      .split("@")[0]
+      .replace(/[^A-Za-z0-9._-]/g, "")
+      .slice(0, 30) || "user";
+  let suffix = "";
+  while (suffix.length < 8) suffix += Math.random().toString(36).slice(2);
+  return `${base}_${suffix.slice(0, 8)}`;
+}
+
+/**
  * 🔐 Authentication API Response Types
  */
 export interface LoginResponse {
@@ -226,6 +245,9 @@ export interface RawEducationRow {
 export interface ProfileResponse {
   USER_ID?: string;
   IS_SPONSOR?: boolean;
+  /** The account's role. Null until an Apple/Google sign-up picks one —
+   * IS_SPONSOR is false then too, so it can't tell the two apart. */
+  ROLE_TYPE?: string | null;
   /** Every side the account holds (docs/DUAL_SIDES.md). Absent on a
    * backend that predates dual sides — then IS_SPONSOR is the one role. */
   ROLES?: string[] | null;
@@ -253,6 +275,8 @@ export interface ProfileResponse {
     YEARS_EXPERIENCE?: string | null;
     SKILLS?: string | string[] | null;
     DESIRED_ROLES?: string | string[] | null;
+    /** The position(s) given at sign-up; what matching reads. */
+    POSITIONS?: string | string[] | null;
     WORK_PREFERENCES?: string | string[] | null;
     PROFESSIONAL_EXPERIENCES?: string | RawExperienceRow[] | null;
     EDUCATION_ENTRIES?: string | RawEducationRow[] | null;
@@ -416,7 +440,7 @@ export const authApi = {
     email: string,
     password: string,
   ): Promise<RegisterResponse> => {
-    const username = email.split("@")[0];
+    const username = usernameForEmail(email);
     return api.post<RegisterResponse>(
       "/api/register/",
       {
@@ -440,7 +464,7 @@ export const authApi = {
     email: string,
     password: string,
   ): Promise<RegisterResponse> => {
-    const username = email.split("@")[0];
+    const username = usernameForEmail(email);
     return api.post<RegisterResponse>(
       "/api/register-sponsor/",
       {
@@ -462,8 +486,7 @@ export const authApi = {
   createProfile: async (
     data: CreateProfileRequest,
   ): Promise<RegisterResponse> => {
-    // Derive username from email (take part before @)
-    const username = data.email.split("@")[0];
+    const username = usernameForEmail(data.email);
 
     const basePayload = {
       username,
@@ -732,9 +755,17 @@ export const authApi = {
       basePayload.bio = data.professional.summary;
     }
 
-    // ── 2. Determine user type from the onboarding store ─────────────────
+    // ── 2. Determine the side from the auth store ────────────────────────
+    // Not from the onboarding store alone: its userType is null at every
+    // cold start and right after sign-up, which sent sponsors' edits to the
+    // applicant endpoint (404). It's only the fallback now.
     const { useOnboardingStore } = await import("../stores/useOnboardingStore");
-    const userType = useOnboardingStore.getState().userType; // "applicant" | "sponsor" | null
+    const authRole = useAuthStore.getState().role;
+    const userType = authRole
+      ? authRole === "Sponsor"
+        ? "sponsor"
+        : "applicant"
+      : useOnboardingStore.getState().userType;
 
     // ── 3. Build the role-specific payload ────────────────────────────────
     const rolePayload: Record<string, any> = {};
@@ -744,9 +775,17 @@ export const authApi = {
 
     if (userType === "sponsor") {
       if (dirtyFields.has("professional")) {
-        rolePayload.company = data.professional.company;
-        rolePayload.job_title = data.professional.title;
+        // Like the names above: neither can be cleared in the app, so an
+        // empty value only means the local copy isn't filled in yet.
+        // Sending it erased new sponsors' job titles.
+        if (data.professional.company?.trim()) {
+          rolePayload.company = data.professional.company;
+        }
+        if (data.professional.title?.trim()) {
+          rolePayload.job_title = data.professional.title;
+        }
       }
+      if (dirtyFields.has("skills")) rolePayload.skills = data.skills;
       if (dirtyFields.has("insights")) rolePayload.insights = data.insights;
     } else {
       // Default to applicant
@@ -755,9 +794,9 @@ export const authApi = {
       if (dirtyFields.has("professional")) {
         rolePayload.current_role = data.professional.currentRole;
         rolePayload.industry = data.professional.targetIndustry;
-        rolePayload.positions = data.professional.seekingPosition
-          ? [data.professional.seekingPosition]
-          : [];
+        // `positions` is NOT sent here: seekingPosition is never read back
+        // from the server, so any résumé or bio edit used to erase the
+        // position given at sign-up. It goes out with desiredRoles below.
         rolePayload.years_experience = data.professional.yearsExperience;
         rolePayload.professional_experiences = data.professional.experiences;
       }
@@ -775,8 +814,12 @@ export const authApi = {
       }
       if (dirtyFields.has("workPreferences"))
         rolePayload.work_preferences = data.workPreferences;
-      if (dirtyFields.has("desiredRoles"))
+      if (dirtyFields.has("desiredRoles")) {
+        // Both: the profile shows desired_roles, but matching and the card
+        // sponsors see read positions.
         rolePayload.desired_roles = data.desiredRoles;
+        rolePayload.positions = data.desiredRoles;
+      }
     }
 
     // ── 4. Fire the PATCH requests in parallel ────────────────────────────

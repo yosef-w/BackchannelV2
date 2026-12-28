@@ -84,6 +84,8 @@ export function SrJobDetailModal({
 
       <DismissibleSheet
         scrollDismiss
+        // Swaps in for the request sheet, which is already up.
+        instant
         onDismiss={onBack}
         style={[
           modalStyles.modalContent,

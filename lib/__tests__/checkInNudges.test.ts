@@ -162,3 +162,16 @@ describe("aggregation + filtering", () => {
     expect(p!.records["gone"]).toBeUndefined();
   });
 });
+
+describe("a referral that's over", () => {
+  const next = (local: Record<string, string>, checkInStage?: string) =>
+    planCheckInNudge("applicant", [{ ...referral("r1", 8), checkInStage }], {}, local, {}, NOW);
+  it("Hired stops the reminders, whichever side reported it", () => {
+    expect(next({})).not.toBeNull();
+    expect(next({ r1: "Hired" })).toBeNull();
+    expect(next({}, "Hired")).toBeNull();
+    expect(next({}, "No Longer Active")).toBeNull();
+    // Just reported here, while the loaded referral still has the old stage.
+    expect(next({ r1: "Didn't move forward" }, "Recruiter Screen")).toBeNull();
+  });
+});

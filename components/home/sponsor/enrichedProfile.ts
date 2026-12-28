@@ -10,6 +10,13 @@
 
 import type { PublicProfileResponse } from "@/lib/api";
 import type { EnrichedApplicantProfile, EnrichedSponsorProfile } from "@/types/profiles";
+import {
+  filledEntries,
+  normalizeCertification,
+  normalizeEducation,
+  normalizeExperience,
+  normalizeLanguage,
+} from "@/utils/profileEntries";
 
 /** A field that may be a JSON-encoded string, a real array, or absent. */
 function parseVariant<T>(v: string | T[] | null | undefined): T[] {
@@ -52,10 +59,19 @@ export function enrichedFromPublicProfile(
   const ap: Partial<NonNullable<PublicProfileResponse["applicant_profile"]>> =
     pub.applicant_profile || {};
   return {
-    experiences: parseVariant(ap.PROFESSIONAL_EXPERIENCES),
-    education: parseVariant(ap.EDUCATION_ENTRIES),
-    certifications: parseVariant(ap.CERTIFICATIONS),
-    languages: parseVariant(ap.LANGUAGES),
+    // Rows the résumé reader wrote have other field names (profileEntries).
+    experiences: filledEntries(
+      parseVariant<unknown>(ap.PROFESSIONAL_EXPERIENCES).map(normalizeExperience),
+    ),
+    education: filledEntries(
+      parseVariant<unknown>(ap.EDUCATION_ENTRIES).map(normalizeEducation),
+    ),
+    certifications: filledEntries(
+      parseVariant<unknown>(ap.CERTIFICATIONS).map(normalizeCertification),
+    ),
+    languages: filledEntries(
+      parseVariant<unknown>(ap.LANGUAGES).map(normalizeLanguage),
+    ),
     achievements: ap.ACHIEVEMENTS || "",
     prompts: parseVariant(ap.INSIGHTS),
     bio: pub.BIO || "",

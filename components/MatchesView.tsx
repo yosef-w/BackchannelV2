@@ -2,6 +2,8 @@ import { DoorRefreshControl, DoorRefreshIndicator, useDoorRefresh } from "@/comp
 import { HeaderPill, PageHeader } from "@/components/ui/PageHeader";
 import {
     trackApplicantLikedBack,
+    trackJobLiked,
+    trackMatchCreated,
     trackMatchMessageTapped,
     trackReferralWithdrawn,
     trackSponsorLikedBack,
@@ -9,17 +11,20 @@ import {
 import { Colors, Fonts, Spacing } from "@/constants/theme";
 import {
     getJobDetail,
+    getMyJobs,
     type SilverJobDetail,
     likeBackSponsor,
+    likeJob,
     likeProfile,
-    requestSponsorForJob,
+    recordJobFeedAction,
     sponsorJob,
     withdrawReferral,
 } from "@/lib/api";
 import { useJobsStore } from "@/stores/useJobsStore";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
-import { saveSponsorRequestOutcome } from "@/utils/sponsorRequestCache";
+import { useBrandMoments } from "@/lib/brandMoments";
+import { markSponsorRequestAccepted } from "@/utils/sponsorRequestCache";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     ChevronRight,
@@ -61,6 +66,7 @@ import {
     likedJobsQuery,
     matchesQuery,
     matchesScreenKeys,
+    ownPostingsByListing,
     referralsQuery,
     sponsorRequestsQuery,
     waitlistedJobsQuery,
@@ -80,7 +86,6 @@ import { ScreenContainer } from "./ui/ScreenContainer";
 import { ReferralsSections } from "./referrals/ReferralsSections";
 import {
   buildReferralRows,
-  otherFirstName,
   type ReferralRow,
   type ThreadLike,
 } from "./referrals/referralRows";
@@ -397,6 +402,9 @@ export function MatchesView({
   const [srInsiderInsights, setSrInsiderInsights] = useState("");
   const [srSponsoring, setSrSponsoring] = useState(false);
   const [srNewJobId, setSrNewJobId] = useState<string | null>(null);
+  // True only when the connect came back as a mutual match: the server
+  // refuses a conversation before that, so "Message now" waits for it.
+  const [srMatched, setSrMatched] = useState(false);
 
   // Real matches — fetched via React Query so the list is cached across tab
   // switches. On re-entry the cached matches paint instantly (no spinner) and
@@ -407,8 +415,9 @@ export function MatchesView({
   // cached via useQuery below; only the spinner UI state stays local.
   const selectedWaitlistedJob =
     activeModal?.kind === "waitlistedJob" ? activeModal.job : null;
-  const [isNudgingSponsorRequest, setIsNudgingSponsorRequest] =
-    useState(false);
+  const [connectingWaitlistId, setConnectingWaitlistId] = useState<
+    string | null
+  >(null);
 
   const [withdrawingReferralId, setWithdrawingReferralId] = useState<
     string | null
@@ -497,24 +506,25 @@ export function MatchesView({
     queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root });
   };
 
-  // Re-send a sponsor request for a waitlisted job that's gone quiet. Closes
-  // the "request → silence" loop the original request-sponsor flow left
-  // open — previously the only way to nudge again was to find the job in
-  // the deck a second time (if it even reappeared).
-  const handleNudgeSponsorRequest = async (job: WaitlistedJob) => {
-    setIsNudgingSponsorRequest(true);
+  // A new match comes with a new conversation, and the inbox list never
+  // refetches on its own (staleTime: Infinity, kept live by its socket,
+  // which only announces messages). Without this the match sat under "In
+  // motion" as "talking" instead of asking them to say hello.
+  const refreshAfterMatch = () => {
+    refreshMatchSections();
+    queryClient.invalidateQueries({ queryKey: ["conversations"] });
+  };
+
+  // One connect at a time. A ref, because the busy state only disables the
+  // button on the next render and two fast taps both land before that.
+  const connectingRef = useRef(false);
+  const connectOnce = async (run: () => Promise<void>) => {
+    if (connectingRef.current) return;
+    connectingRef.current = true;
     try {
-      const res = await requestSponsorForJob(job.job_id);
-      if (res.message) {
-        await saveSponsorRequestOutcome(job.job_id, res.message);
-      }
-      refreshMatchSections();
-      showToast(res.message || "Request sent again.", "success");
-    } catch (err) {
-      console.warn("[MatchesView] Failed to nudge sponsor request:", err);
-      showToast("Couldn't send that right now. Please try again.", "error");
+      await run();
     } finally {
-      setIsNudgingSponsorRequest(false);
+      connectingRef.current = false;
     }
   };
 
@@ -552,6 +562,13 @@ export function MatchesView({
   ) =>
     queryClient.setQueryData<InterestedApplicant[]>(
       matchesScreenKeys.interestedApplicants(userType),
+      (prev) => updater(prev ?? []),
+    );
+  const patchWaitlistedJobs = (
+    updater: (prev: WaitlistedJob[]) => WaitlistedJob[],
+  ) =>
+    queryClient.setQueryData<WaitlistedJob[]>(
+      matchesScreenKeys.waitlistedJobs(userType),
       (prev) => updater(prev ?? []),
     );
   const patchInterestedSponsors = (
@@ -810,6 +827,7 @@ export function MatchesView({
     setSrInsiderInsights("");
     setSrSponsoring(false);
     setSrNewJobId(null);
+    setSrMatched(false);
     setMessage("");
   };
 
@@ -822,14 +840,13 @@ export function MatchesView({
   // On step 3 submit: call sponsorJob() then likeProfile() using the new
   // JOB_POSTINGS id so the applicant immediately sees the sponsor in
   // "Wants to Connect With You" (or gets a mutual match if prior interest).
-  const handleSponsorAndConnect = async (request: SponsorRequest) => {
-    if (!srRelationship || srCanRefer === null) return;
-    setSrSponsoring(true);
+  const sponsorRequestedJob = async (request: SponsorRequest) => {
+    // A retry after the connect step failed: the role is already theirs.
+    if (srNewJobId) return srNewJobId;
     try {
-      // Step A: sponsor the silver job → get a new JOB_POSTINGS id
-      const sponsorRes = await sponsorJob(request.jobId, {
-        relationship: srRelationship,
-        canRefer: srCanRefer,
+      const res = await sponsorJob(request.jobId, {
+        relationship: srRelationship ?? undefined,
+        canRefer: srCanRefer ?? undefined,
         insights: {
           dayToDay: srDayToDay,
           teamCulture: srTeamCulture,
@@ -837,32 +854,56 @@ export function MatchesView({
           insiderInsights: srInsiderInsights,
         },
       });
-      const newJobId = sponsorRes.job_id;
+      return res.job_id;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : "";
+      if (!msg.includes("already")) throw err;
+      // They sponsor this listing already (from My Roles, or another
+      // device), so connect on the posting they have.
+      const { jobs } = await getMyJobs();
+      const own = ownPostingsByListing(jobs || []).get(String(request.jobId));
+      if (!own?.IS_ACTIVE) throw err;
+      return own.JOB_ID;
+    }
+  };
+
+  const handleSponsorAndConnect = (request: SponsorRequest) =>
+    connectOnce(() => sponsorAndConnect(request));
+
+  const sponsorAndConnect = async (request: SponsorRequest) => {
+    if (!srRelationship || srCanRefer === null) return;
+    setSrSponsoring(true);
+    try {
+      // Step A: sponsor the silver job → get a JOB_POSTINGS id
+      const newJobId = await sponsorRequestedJob(request);
       setSrNewJobId(newJobId);
 
       // Step B: like the applicant's profile so they see the sponsor under
       // "Wants to Connect With You" (or get an instant match if they already
       // expressed interest in the role).
-      await likeProfile(request.applicantUserId, newJobId);
+      const liked = await likeProfile(request.applicantUserId, newJobId);
+      setSrMatched(!!liked.matched);
 
-      // Step C: drop the row from the local list. The next fetch reads from
-      // `matching.sponsor_requests` (PR #57), which the backend has already
-      // transitioned out of the active set once the like+match landed.
+      // Step C: drop the row from the local list. The server keeps the
+      // request open, so it's also remembered here (sponsorRequestsQuery).
+      await markSponsorRequestAccepted(request.requestId);
       patchSponsorRequests((prev) =>
         prev.filter((r) => r.requestId !== request.requestId),
       );
-      refreshMatchSections();
+      if (liked.matched) refreshAfterMatch();
+      else refreshMatchSections();
 
       // Advance to success screen
       setSrStep(4);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
       console.warn("[MatchesView] Sponsor-and-connect failed:", err);
       showToast(
-        msg.toLowerCase().includes("already") ||
-          msg.toLowerCase().includes("duplicate")
-          ? "You're already sponsoring this job. We've connected you with the applicant."
-          : "Something went wrong. Please try again.",
+        msg.includes("ats listings")
+          ? "This role isn't open anymore, so it can't be sponsored."
+          : msg.includes("already")
+            ? "You closed your listing for this role, so we couldn't connect you."
+            : "Something went wrong. Please try again.",
         "error",
       );
     } finally {
@@ -873,7 +914,10 @@ export function MatchesView({
   // Sponsor connects with an applicant who already liked their job → creates
   // a mutual match. Removes applicant from the interested list and bumps the
   // matches section so they appear under "Interested Applicants".
-  const handleLikeBackApplicant = async (applicant: InterestedApplicant) => {
+  const handleLikeBackApplicant = (applicant: InterestedApplicant) =>
+    connectOnce(() => likeBackApplicant(applicant));
+
+  const likeBackApplicant = async (applicant: InterestedApplicant) => {
     setLikingApplicantId(applicant.applicantUserId);
     try {
       const res = await likeProfile(applicant.applicantUserId, applicant.jobId);
@@ -885,7 +929,7 @@ export function MatchesView({
         patchInterestedApplicants((prev) =>
           prev.filter((a) => a.applicantUserId !== applicant.applicantUserId),
         );
-        refreshMatchSections();
+        refreshAfterMatch();
       }
       closeAllModals();
       showToast(
@@ -970,7 +1014,10 @@ export function MatchesView({
   // returns a context-aware `message` (includes the job title on success,
   // or e.g. "This sponsor doesn't have any active jobs right now" on failure
   // to find a match target). Surface that message verbatim.
-  const handleLikeBackSponsor = async (sponsor: InterestedSponsor) => {
+  const handleLikeBackSponsor = (sponsor: InterestedSponsor) =>
+    connectOnce(() => acceptSponsor(sponsor));
+
+  const acceptSponsor = async (sponsor: InterestedSponsor) => {
     setLikingBackSponsorId(sponsor.likeId);
     try {
       const res = await likeBackSponsor(sponsor.likeId);
@@ -982,7 +1029,7 @@ export function MatchesView({
         patchInterestedSponsors((prev) =>
           prev.filter((s) => s.likeId !== sponsor.likeId),
         );
-        refreshMatchSections();
+        refreshAfterMatch();
         // The app's core moment gets its celebration here too — this used
         // to be the one match path that only showed a toast.
         setCelebratedMatch({
@@ -1001,6 +1048,61 @@ export function MatchesView({
       showToast("Couldn't do that right now. Please try again.", "error");
     } finally {
       setLikingBackSponsorId(null);
+    }
+  };
+
+  // A waitlisted role a sponsor has picked up: show interest in their
+  // posting right here. Today's deck is fixed for the day and usually
+  // doesn't have it, so sending people there to find it didn't work.
+  const handleConnectWaitlisted = (job: WaitlistedJob) =>
+    connectOnce(() => connectWaitlisted(job));
+
+  const connectWaitlisted = async (job: WaitlistedJob) => {
+    const jobId = job.sponsored_job_id;
+    if (!jobId) return;
+    const settle = () => {
+      patchWaitlistedJobs((prev) =>
+        prev.filter((j) => j.waitlist_id !== job.waitlist_id),
+      );
+      closeAllModals();
+    };
+    setConnectingWaitlistId(job.waitlist_id);
+    try {
+      const res = await likeJob(jobId);
+      trackJobLiked({ jobId, isSponsored: true, matched: !!res.matched });
+      // Keeps the role out of future decks, same as a like from the deck.
+      recordJobFeedAction(jobId, "liked").catch(() => {});
+      settle();
+      if (res.matched) {
+        trackMatchCreated({ jobId, origin: "applicant_swipe" });
+        refreshAfterMatch();
+        showToast("You're matched. Say hello to start the chat.", "success", {
+          label: "Say hi",
+          onPress: () => onNavigateToMessages?.(jobId),
+        });
+      } else {
+        refreshMatchSections();
+        showToast("Interest sent. You'll hear if the sponsor connects.", "success");
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const lower = msg.toLowerCase();
+      console.warn("[MatchesView] Failed to connect on waitlisted job:", err);
+      if (lower.includes("already liked")) {
+        settle();
+        refreshAfterMatch();
+        showToast("You've already sent your interest for this role.", "info");
+      } else if (lower.includes("not found") || lower.includes("inactive")) {
+        settle();
+        refreshMatchSections();
+        showToast("That role isn't open anymore.", "info");
+      } else if (lower.includes("own employer")) {
+        showToast("This role is at your own company, so you can't connect on it.", "error");
+      } else {
+        showToast("Couldn't connect right now. Please try again.", "error");
+      }
+    } finally {
+      setConnectingWaitlistId(null);
     }
   };
 
@@ -1244,6 +1346,8 @@ export function MatchesView({
             await handleLikeBackSponsor(src.sponsor);
           } else if (src.kind === "interestedApplicant") {
             await handleLikeBackApplicant(src.applicant);
+          } else if (src.kind === "nowSponsored") {
+            await handleConnectWaitlisted(src.job);
           }
         } finally {
           setUpNextBusyKey(null);
@@ -1251,11 +1355,10 @@ export function MatchesView({
         return;
       case "sayHi":
         if (src.kind === "thread") {
-          const [jobTitle, company] = row.context.split(" · ");
           setThreadIntent(src.conversationId, {
             draft: suggestedOpener(
-              otherFirstName(row.title),
-              { jobContext: { jobTitle, company } },
+              row.firstName,
+              { jobContext: { jobTitle: row.jobTitle, company: row.jobCompany } },
               userType,
             ),
           });
@@ -1267,9 +1370,6 @@ export function MatchesView({
           setThreadIntent(src.conversationId, { openReferral: true });
         }
         openReferralRow(row);
-        return;
-      case "ask":
-        referralsList?.onEmptyAction();
         return;
       case "moreOptions":
         referralsList?.onUpdateStatus(row.checkInReferralId);
@@ -1312,7 +1412,17 @@ export function MatchesView({
       ),
     );
     queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root });
-    showToast(`Updated. ${otherFirstName(row.title)} will see it.`, "success");
+    if (userType === "applicant" && chip.stage === "Hired") {
+      // The same moment the full check-in sheet gives them.
+      const referral = referrals.find((r) => r.referralId === referralId);
+      useBrandMoments.getState().showHired({
+        role: referral?.jobTitle ?? (row.jobTitle || null),
+        company: referral?.jobCompany ?? (row.jobCompany || null),
+        sponsorFirstName: referral?.sponsorFirstName ?? (row.firstName || null),
+      });
+      return;
+    }
+    showToast(`Updated. ${row.firstName || "They"} will see it.`, "success");
   };
 
   const openReferralDetails = (row: ReferralRow) => {
@@ -1799,8 +1909,11 @@ export function MatchesView({
         <WaitlistedJobModal
           job={selectedWaitlistedJob}
           onClose={closeAllModals}
-          isNudging={isNudgingSponsorRequest}
-          onNudge={handleNudgeSponsorRequest}
+          isConnecting={
+            !!selectedWaitlistedJob &&
+            connectingWaitlistId === selectedWaitlistedJob.waitlist_id
+          }
+          onConnect={handleConnectWaitlisted}
         />
       </Modal>
 
@@ -1809,7 +1922,9 @@ export function MatchesView({
           (header tag → hero → context card → primary CTA) so the two
           incoming-interest flows feel symmetrical across roles. */}
       <Modal
-        visible={!!selectedSponsorRequest}
+        // Hidden while the role detail is open: iOS can't present two
+        // sibling Modals, so tapping the role did nothing.
+        visible={!!selectedSponsorRequest && !srJobDetailVisible}
         transparent
         animationType="none"
       >
@@ -1826,6 +1941,7 @@ export function MatchesView({
             insiderInsights: srInsiderInsights,
             sponsoring: srSponsoring,
             newJobId: srNewJobId,
+            matched: srMatched,
           }}
           onClose={closeAllModals}
           onOpenJobDetail={openSrJobDetail}
@@ -1883,6 +1999,7 @@ export function MatchesView({
             !!confirmingWithdrawReferral &&
             withdrawingReferralId === confirmingWithdrawReferral.referralId
           }
+          canUndo
           onCancel={() => setConfirmingWithdrawReferral(null)}
           onConfirm={handleConfirmWithdrawWithUndo}
         />

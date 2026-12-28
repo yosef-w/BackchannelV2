@@ -9,8 +9,9 @@
  *   - backchannelv2://verify-email?token=<JWT>      (custom scheme; works in dev/standalone)
  *   - https://<universal-link>/verify-email?token=  (if/when we add Apple/Android app links)
  *
- * The endpoint is auth-free (the JWT in the body carries identity) and
- * idempotent — verifying twice both succeed.
+ * The endpoint is auth-free (the token in the body carries identity). Tokens
+ * are single-use: opening the same link twice fails the second time, so the
+ * failure screen allows for an email that is in fact already verified.
  */
 
 import { LOGO_HEADER_CLEARANCE, LogoHeader } from "@/components/brand/LogoHeader";
@@ -39,6 +40,8 @@ import {
     trackVerifyEmailSucceeded,
 } from "@/lib/analytics/mixpanel";
 import { authApi } from "@/lib/auth-api";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { AndroidInputFix, Colors, Fonts, Type } from "@/constants/theme";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 
@@ -50,6 +53,25 @@ export default function VerifyEmailRoute() {
 
   const [status, setStatus] = useState<Status>("loading");
   const [errorMessage, setErrorMessage] = useState<string>("");
+  // The link itself was refused, as opposed to the request not going through.
+  const [linkRejected, setLinkRejected] = useState(false);
+  const [resendError, setResendError] = useState("");
+
+  // Whatever is underneath still thinks a work email is unverified (the
+  // gate on a sponsor's Home), so refresh the profile. Keyed on the session
+  // too: opened cold, the link can be verified before the tokens load.
+  const verified = status === "success" || status === "alreadyVerified";
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  useEffect(() => {
+    if (verified && isAuthenticated) {
+      useUserProfileStore.getState().fetchFromBackend();
+    }
+  }, [verified, isAuthenticated]);
+  // Resending below only covers the sign-in email.
+  const needsWorkEmail = useUserProfileStore(
+    (state) => !!state.data.personal.workEmail && !state.workEmailVerified,
+  );
+  const isSponsor = useAuthStore((state) => state.role === "Sponsor");
 
   // Resend state — used when verification fails (e.g. expired token)
   const [resendEmail, setResendEmail] = useState("");
@@ -84,9 +106,13 @@ export default function VerifyEmailRoute() {
         trackVerifyEmailSucceeded({ alreadyVerified });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        const rejected = /invalid|expired/i.test(msg);
+        setLinkRejected(rejected);
         setStatus("error");
         setErrorMessage(
-          msg || "We couldn't verify this link. It may have expired.",
+          rejected
+            ? "It has expired or was already used. If you've opened it before, your email is already verified and there's nothing else to do."
+            : msg || "We couldn't check this link. Please try again.",
         );
         trackVerifyEmailFailed(msg || "unknown");
       }
@@ -99,6 +125,7 @@ export default function VerifyEmailRoute() {
     const email = resendEmail.trim();
     if (!email) return;
     trackResendVerificationRequested({ source: "verify_email_screen" });
+    setResendError("");
     try {
       setResending(true);
       await authApi.resendVerificationEmail(email);
@@ -108,8 +135,8 @@ export default function VerifyEmailRoute() {
     } catch (err) {
       // 429 = rate-limited; surface it so the user knows to back off.
       const msg = err instanceof Error ? err.message : String(err);
-      setErrorMessage(
-        msg.includes("429") || msg.toLowerCase().includes("rate")
+      setResendError(
+        /429|throttled|rate/i.test(msg)
           ? "Too many attempts. Please try again in a few minutes."
           : "Couldn't send the verification email. Try again later.",
       );
@@ -187,21 +214,30 @@ export default function VerifyEmailRoute() {
             <View style={styles.iconCircleError}>
               <X color={Colors.paper} size={36} strokeWidth={3} />
             </View>
-            <Text style={styles.title}>Verification failed</Text>
+            <Text style={styles.title}>
+              {linkRejected ? "This link didn't work" : "Verification failed"}
+            </Text>
             <Text style={styles.subtitle}>{errorMessage}</Text>
+            {isAuthenticated && isSponsor && needsWorkEmail && (
+              <Text style={styles.subtitle}>
+                Was it for your work email? Go back to the app and tap
+                &ldquo;Verify your work email&rdquo; on your Feed to get a new
+                link.
+              </Text>
+            )}
 
             {resendSent ? (
               <View style={styles.resendSentBlock}>
                 <ConfirmPop size={56} icon={<Mail color={Colors.paper} size={22} />} />
                 <Text style={styles.resendSentText}>
-                  If an account exists for that address, a new verification
-                  email is on its way.
+                  If you sign in with that address and it isn&apos;t verified
+                  yet, a new link is on its way.
                 </Text>
               </View>
             ) : (
               <View style={styles.resendBlock}>
                 <Text style={styles.resendLabel}>
-                  Send a new verification email
+                  Send a new link to the email you sign in with
                 </Text>
                 <TextInput
                   style={styles.input}
@@ -233,6 +269,9 @@ export default function VerifyEmailRoute() {
                     <Text style={styles.primaryButtonText}>Resend</Text>
                   )}
                 </TouchableOpacity>
+                {resendError !== "" && (
+                  <Text style={styles.subtitle}>{resendError}</Text>
+                )}
               </View>
             )}
 

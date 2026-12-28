@@ -102,6 +102,7 @@ import {
   trackSponsorRequested,
 } from "@/lib/analytics/mixpanel";
 import { factLabel } from "./jobs/factLabel";
+import { placeFilter } from "./jobs/placeFilter";
 
 function parseSkillsField(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -572,7 +573,7 @@ export function ApplicantJobsBrowseView() {
     try {
       const response = await browseJobs({
         title: title.trim() || undefined,
-        location: location.trim() || undefined,
+        ...placeFilter(location),
         limit: PAGE_SIZE,
         offset,
       });
@@ -754,6 +755,11 @@ export function ApplicantJobsBrowseView() {
         );
       }
     } catch (err) {
+      // Already liked from the Feed: what they wanted is true, so show it.
+      if (err instanceof Error && /already liked/i.test(err.message)) {
+        setLikedIds((prev) => new Set([...prev, job.JOB_ID]));
+        return;
+      }
       console.warn("[ApplicantJobsBrowseView] Failed to like job:", err);
       showToast("Couldn't send your interest right now. Please try again.", "error");
     } finally {

@@ -125,11 +125,14 @@ export function EditProfileScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  const saved = { firstName, lastName, role, company, bio, location };
   const set = (key: keyof typeof local) => (value: string) =>
     setLocal((prev) => ({ ...prev, [key]: value }));
 
   const saveOnBlur = (field: string, key: keyof typeof local) => () => {
     const value = local[key];
+    // Just passing through: nothing changed, so nothing to save or announce.
+    if (value.trim() === saved[key].trim()) return;
     // run() re-throws on failure (its own contract, so it can distinguish
     // "saved" from "error" for the header's SaveStatusPill) — nothing
     // further needs to happen with that rejection here: onSaveField
@@ -138,6 +141,21 @@ export function EditProfileScreen({
     // unhandled promise rejection on every validation failure or save
     // error once onSaveField started actually throwing for those cases.
     run(() => onSaveField(field, value)).catch(() => {});
+  };
+
+  // An emptied field goes back to the saved city (the save explains why);
+  // anything typed stays put on a failure, ready to try again.
+  // Resolves false on a failure so the field knows to try again.
+  const saveLocation = (value: string): Promise<boolean> => {
+    set("location")(value);
+    return run(() => onSaveLocation(value)).then(
+      () => true,
+      () => {
+        if (value.trim()) return false;
+        set("location")(location);
+        return true;
+      },
+    );
   };
 
   return (
@@ -257,22 +275,17 @@ export function EditProfileScreen({
           <PlacesAutocomplete
             mode="city"
             inputStyle={styles.input}
-            initialValue={local.location}
+            // The saved value, not `local`: this field reads it once, on the
+            // same render the screen opens, before `local` has caught up.
+            initialValue={location}
             placeholder="e.g., San Francisco"
             onSelect={(addr) => {
               const combined = [addr.city, addr.state]
                 .filter(Boolean)
                 .join(", ");
-              const value = combined || addr.city;
-              set("location")(value);
-              // A rejected save (empty city) never updates the `location`
-              // prop below — reverting to it on failure undoes the local
-              // edit instead of leaving the field showing emptied/invalid
-              // text for the rest of the session with no second attempt
-              // (blur already fired).
-              run(() => onSaveLocation(value)).catch(() => set("location")(location));
+              return saveLocation(combined || addr.city);
             }}
-            onError={() => {}}
+            onCommitText={saveLocation}
             onSwitchToManual={() => setLocationManual(true)}
           />
         ) : (
@@ -284,11 +297,11 @@ export function EditProfileScreen({
               placeholderTextColor={Colors.muted}
               value={local.location}
               onChangeText={set("location")}
-              onBlur={() =>
-                run(() => onSaveLocation(local.location)).catch(() =>
-                  set("location")(location),
-                )
-              }
+              onBlur={() => {
+                if (local.location.trim() !== location.trim()) {
+                  saveLocation(local.location);
+                }
+              }}
               autoCapitalize="words"
             />
           </View>

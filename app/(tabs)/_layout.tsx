@@ -51,7 +51,7 @@ import {
   useSideSwitchStore,
   type SideSwitchSource,
 } from "@/lib/switchSide";
-import { getUnreadNotificationCount } from "@/lib/api";
+import { getUnreadNotificationCount, markNotificationAsRead } from "@/lib/api";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { clearPerUserDeviceState } from "@/lib/sessionTeardown";
@@ -62,6 +62,7 @@ import {
   interestedApplicantsQuery,
   interestedSponsorsQuery,
 } from "@/components/matches/matchesQueries";
+import { markConversationNotificationsRead } from "@/components/messages/conversationNotifications";
 import { useUnreadThreadCount } from "@/components/messages/unreadThreads";
 import * as Haptics from "expo-haptics";
 import * as Notifications from "expo-notifications";
@@ -102,6 +103,7 @@ import {
   type ShellContextValue,
   type UserType,
 } from "@/components/shell/ShellContext";
+import { pushDestination, pushTapKey } from "@/components/shell/pushRouting";
 import { TopBar } from "@/components/shell/TopBar";
 import { useCheckInReferrals } from "@/components/shell/useCheckInReferrals";
 import { usePushSetup } from "@/components/shell/usePushSetup";
@@ -151,51 +153,58 @@ export default function TabsLayout() {
   // Redirect to splash when the session ends. The 800ms debounce gives any
   // open WebView (or other component) time to run its onSessionExpired
   // cleanup before navigation fires.
+  const hadSessionRef = useRef(isAuthenticated);
   useEffect(() => {
-    if (!isAuthenticated) {
-      const timer = setTimeout(() => {
-        console.log("[Shell] Not authenticated, redirecting to splash...");
-        // dismissAll() first — replace() acts on the FOCUSED screen, not
-        // necessarily this (tabs) shell. A deep link reachable while
-        // already authenticated (verify-email, reset-password) can be
-        // pushed on top of (tabs); if the session ends while one of those
-        // is focused, a plain replace() would swap just that pushed screen
-        // for splash and leave the entire authenticated shell — the Tabs
-        // navigator, its notification listeners, the unread-count poll —
-        // mounted underneath, running, instead of torn down. Same bug
-        // class already fixed at every pre-auth exit point, just in the
-        // auth-loss direction instead of the auth-gain direction.
-        if (router.canDismiss()) router.dismissAll();
-        router.replace("/splash");
-      }, 800);
-      // Single place every "session ended" path funnels through — manual
-      // logout, account deletion, AND a reactive 401 session expiry all
-      // flip isAuthenticated false and land here. Manual logout/delete
-      // used to clear these themselves (see ProfileView.tsx's old
-      // confirmLogout/handleAccountDeleted), which fixed the cross-
-      // account cache leak for those two paths but left the reactive-
-      // expiry path — arguably the MORE common way a device changes
-      // hands, since it needs no explicit action from the outgoing user
-      // — still leaking the previous account's cached matches, check-in
-      // stages, and sponsor-request state to whoever logs in next.
-      // Runs after the navigation (not before), so the still-mounted
-      // authenticated screen tree isn't hit with a burst of now-401
-      // refetches from queries that lost their cached data out from under
-      // them while still on screen.
-      //
-      // Deliberately NOT cancelled by the cleanup below: manual logout and
-      // deletion call router.replace("/splash") themselves a few ms after
-      // clearAuth(), which unmounts this shell and ran the cleanup before
-      // the 800ms elapsed — so the clearing it used to share a timer with
-      // never happened on exactly the two paths that are an explicit
-      // "someone else may use this phone next" signal. The cache is
-      // global, so the timer outliving the shell is fine.
-      setTimeout(() => {
-        queryClient.clear();
-        clearPerUserDeviceState().catch(() => {});
-      }, 800);
-      return () => clearTimeout(timer);
+    if (isAuthenticated) {
+      hadSessionRef.current = true;
+      return;
     }
+    const timer = setTimeout(() => {
+      console.log("[Shell] Not authenticated, redirecting to splash...");
+      // dismissAll() first — replace() acts on the FOCUSED screen, not
+      // necessarily this (tabs) shell. A deep link reachable while
+      // already authenticated (verify-email, reset-password) can be
+      // pushed on top of (tabs); if the session ends while one of those
+      // is focused, a plain replace() would swap just that pushed screen
+      // for splash and leave the entire authenticated shell — the Tabs
+      // navigator, its notification listeners, the unread-count poll —
+      // mounted underneath, running, instead of torn down. Same bug
+      // class already fixed at every pre-auth exit point, just in the
+      // auth-loss direction instead of the auth-gain direction.
+      if (router.canDismiss()) router.dismissAll();
+      router.replace("/splash");
+    }, 800);
+    // Single place every "session ended" path funnels through — manual
+    // logout, account deletion, AND a reactive 401 session expiry all
+    // flip isAuthenticated false and land here. Manual logout/delete
+    // used to clear these themselves (see ProfileView.tsx's old
+    // confirmLogout/handleAccountDeleted), which fixed the cross-
+    // account cache leak for those two paths but left the reactive-
+    // expiry path — arguably the MORE common way a device changes
+    // hands, since it needs no explicit action from the outgoing user
+    // — still leaking the previous account's cached matches, check-in
+    // stages, and sponsor-request state to whoever logs in next.
+    //
+    // Straight away, not after the delay: someone else can sign in within
+    // those 800ms, and clearing then would wipe THEIR state. Safe to do
+    // now because the screens are already gone (this render is the bridge
+    // below) and the shell's own queries are off while signed out, so
+    // nothing refetches. Only when there was a session: a cold start that
+    // lands here before the tokens load has nothing to clear.
+    if (hadSessionRef.current) {
+      hadSessionRef.current = false;
+      queryClient.clear();
+      clearPerUserDeviceState().catch(() => {});
+      // Once more for anything a request still in flight wrote back,
+      // unless a new session has started. Deliberately NOT cancelled by
+      // the cleanup below: manual logout and deletion navigate to splash
+      // themselves a few ms after clearAuth(), which unmounts this shell.
+      // The cache is global, so the timer outliving the shell is fine.
+      setTimeout(() => {
+        if (!useAuthStore.getState().isAuthenticated) queryClient.clear();
+      }, 800);
+    }
+    return () => clearTimeout(timer);
   }, [isAuthenticated, router, queryClient]);
 
   // ── Scroll-aware chrome shared values (HomeView writes, chrome reads) ───
@@ -225,14 +234,39 @@ export default function TabsLayout() {
     useState<string | null>(null);
   const [isThreadActive, setIsThreadActive] = useState(false);
 
+  // MessagesView follows selectedConversationId while it's on screen, so
+  // each of these also closes whatever thread is open there.
   const navigateToMessages = useCallback(
     (jobId: string, userId?: string) => {
+      setSelectedConversationId(null);
+      setPendingMessageConversationId(null);
       setPendingMessageJobId(jobId || null);
       setPendingMessageUserId(userId || null);
       router.navigate("/(tabs)/messages");
     },
     [router],
   );
+
+  /** Open one conversation; MessagesView fetches it if it isn't loaded. */
+  const openConversation = useCallback(
+    (conversationId: string) => {
+      setSelectedConversationId((open) =>
+        open === conversationId ? open : null,
+      );
+      setPendingMessageJobId(null);
+      setPendingMessageUserId(null);
+      setPendingMessageConversationId(conversationId);
+      router.navigate("/(tabs)/messages");
+    },
+    [router],
+  );
+  /** Land on the Referrals list itself, not a thread left open on it. */
+  const openReferralsList = useCallback(() => {
+    setSelectedConversationId(null);
+    router.navigate(
+      REFERRALS_TAB_ENABLED ? "/(tabs)/messages" : "/(tabs)/matches",
+    );
+  }, [router]);
 
   // ── Overlays (notifications / public profile) ────────────────────────────
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -306,6 +340,24 @@ export default function TabsLayout() {
     }
   }, []);
 
+  // Reading a conversation reads its "New Message" notifications too. Not
+  // gated on the bell's count: that's polled, so it can still say zero when a
+  // push has just been tapped.
+  const onConversationRead = useCallback(
+    (conversationId: string) => {
+      markConversationNotificationsRead(conversationId)
+        .then((marked) => {
+          if (!marked) return;
+          fetchUnreadCount();
+          queryClient.invalidateQueries({ queryKey: ["notifications"] });
+        })
+        .catch(() => {
+          // Non-fatal: they stay unread until opened from the bell.
+        });
+    },
+    [fetchUnreadCount, queryClient],
+  );
+
   // Only while this shell is the screen on top — a deep link (verify-email,
   // reset-password) pushed over it otherwise keeps the poll running from
   // underneath. App-background is already covered by react-query's
@@ -338,12 +390,14 @@ export default function TabsLayout() {
   // same React Query entries MatchesView populates (the queries gate
   // themselves by role), so the badge is exactly what Matches shows on
   // arrival. Replaced the old in-deck "sponsors are interested" strip.
-  const { data: interestedSponsors = [] } = useQuery(
-    interestedSponsorsQuery(userType),
-  );
-  const { data: interestedApplicants = [] } = useQuery(
-    interestedApplicantsQuery(userType),
-  );
+  const { data: interestedSponsors = [] } = useQuery({
+    ...interestedSponsorsQuery(userType),
+    enabled: isAuthenticated && userType === "applicant",
+  });
+  const { data: interestedApplicants = [] } = useQuery({
+    ...interestedApplicantsQuery(userType),
+    enabled: isAuthenticated && userType === "sponsor",
+  });
   const matchesBadge =
     userType === "applicant"
       ? interestedSponsors.length
@@ -402,9 +456,9 @@ export default function TabsLayout() {
   const handlePushResponse = useCallback(
     (response: Notifications.NotificationResponse | null) => {
       if (!response) return;
-      const id = response.notification.request.identifier;
-      if (id && lastHandledPushIdRef.current === id) return;
-      lastHandledPushIdRef.current = id ?? null;
+      const id = pushTapKey(response.notification);
+      if (lastHandledPushIdRef.current === id) return;
+      lastHandledPushIdRef.current = id;
 
       const data = response.notification.request.content.data as
         | Record<string, string>
@@ -440,53 +494,47 @@ export default function TabsLayout() {
       // fallback re-opens the feed deliberately.
       setNotificationsOpen(false);
       setPublicProfileData(null);
-      if (
-        REFERRALS_TAB_ENABLED &&
-        (type === "match" || type === "referral") &&
-        data.related_job_id &&
-        data.related_user_id
-      ) {
-        // The match or referral IS a conversation on the Referrals tab —
-        // open it, status strip and all, instead of a list.
-        navigateToMessages(data.related_job_id, data.related_user_id);
-      } else if (
-        type === "match" ||
-        type === "referral" ||
-        // Interest + request types all surface on the Matches screen:
-        // job_like (applicant liked a sponsor's job) and profile_like
-        // (sponsor liked an applicant) land in its interested sections,
-        // sponsor_request in "Your Move". These used to fall through to
-        // the generic notifications-list fallback.
-        type === "job_like" ||
-        type === "profile_like" ||
-        type === "sponsor_request"
-      ) {
-        router.navigate(
-          REFERRALS_TAB_ENABLED ? "/(tabs)/messages" : "/(tabs)/matches",
-        );
-      } else if (type === "message") {
-        // Deep-link straight into the conversation the push named.
-        const convId = data.related_conversation_id;
-        if (convId) setPendingMessageConversationId(convId);
-        router.navigate("/(tabs)/messages");
-      } else if (type === "daily_deck_ready" || type === "unfinished_deck") {
-        // Local reminders — straight to the deck itself.
-        router.navigate("/(tabs)/home");
-      } else if (type === "checkin_nudge") {
-        // Local check-in cadence — open the sheet for the scheduled role.
-        const pushRole = data.role as "applicant" | "sponsor" | undefined;
-        setCheckInFocusId(null);
-        fetchReferralsForCheckIn();
-        if (pushRole === "sponsor") setShowSponsorCheckIn(true);
-        else setShowApplicantCheckIn(true);
-      } else {
-        // Generic fallback — the notifications list.
-        setNotificationsOpen(true);
+      const dest = pushDestination(data);
+      switch (dest.to) {
+        case "relationship":
+          navigateToMessages(dest.jobId, dest.userId);
+          break;
+        case "conversation":
+          openConversation(dest.conversationId);
+          break;
+        case "referrals":
+          openReferralsList();
+          break;
+        case "feed":
+          router.navigate("/(tabs)/home");
+          break;
+        case "checkIn":
+          setCheckInFocusId(null);
+          fetchReferralsForCheckIn();
+          if (dest.role === "sponsor") setShowSponsorCheckIn(true);
+          else setShowApplicantCheckIn(true);
+          break;
+        case "notifications":
+          setNotificationsOpen(true);
+          break;
       }
-      fetchUnreadCount();
+      // Tapping the push is reading it; the bell shouldn't still count it.
+      if (data.notification_id) {
+        markNotificationAsRead(data.notification_id)
+          .catch(() => {})
+          .finally(fetchUnreadCount);
+      } else {
+        fetchUnreadCount();
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, fetchUnreadCount, navigateToMessages],
+    [
+      router,
+      fetchUnreadCount,
+      navigateToMessages,
+      openConversation,
+      openReferralsList,
+    ],
   );
 
   useEffect(() => {
@@ -525,7 +573,7 @@ export default function TabsLayout() {
   }, [isAuthenticated, lastNotificationResponse, handlePushResponse]);
 
   // Foreground pushes: refresh the bell badge immediately and invalidate the
-  // Matches screen's cached lists for relationship-changing types.
+  // Referrals tab's cached lists for the types that change them.
   // ("matchesScreen" is MatchesView's MATCHES_SCREEN_ROOT query key.)
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -552,9 +600,15 @@ export default function TabsLayout() {
           type === "referral" ||
           type === "job_like" ||
           type === "waitlist" ||
-          type === "profile_like"
+          type === "profile_like" ||
+          type === "sponsor_request"
         ) {
           queryClient.invalidateQueries({ queryKey: ["matchesScreen"] });
+        }
+        // The Referrals list and its badge, on any tab. A match opens a new
+        // conversation.
+        if (type === "message" || type === "match") {
+          queryClient.invalidateQueries({ queryKey: ["conversations"] });
         }
       },
     );
@@ -595,6 +649,7 @@ export default function TabsLayout() {
       },
       pendingMessageConversationId,
       consumePendingConversation: () => setPendingMessageConversationId(null),
+      onConversationRead,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -602,6 +657,7 @@ export default function TabsLayout() {
       navigateToMessages,
       requestPushPermission,
       openCheckIn,
+      onConversationRead,
       selectedConversationId,
       pendingMessageJobId,
       pendingMessageUserId,
@@ -687,17 +743,16 @@ export default function TabsLayout() {
                       fetchUnreadCount();
                     }}
                     onOpenConversation={(conversationId) => {
-                      setSelectedConversationId(conversationId);
                       setNotificationsOpen(false);
-                      router.navigate("/(tabs)/messages");
+                      openConversation(conversationId);
                     }}
                     onOpenTab={(tab) => {
                       setNotificationsOpen(false);
-                      router.navigate(
-                        REFERRALS_TAB_ENABLED && tab === "matches"
-                          ? "/(tabs)/messages"
-                          : `/(tabs)/${tab}`,
-                      );
+                      if (tab === "matches" || tab === "messages") {
+                        openReferralsList();
+                      } else {
+                        router.navigate(`/(tabs)/${tab}`);
+                      }
                     }}
                     onOpenRelationship={
                       REFERRALS_TAB_ENABLED

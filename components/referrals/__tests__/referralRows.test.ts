@@ -9,7 +9,7 @@ import {
   type RowInputs,
   type ThreadLike,
 } from "../referralRows";
-import type { Match, Referral } from "../../matches/matchesQueries";
+import type { Match, Referral, WaitlistedJob } from "../../matches/matchesQueries";
 import type { ConversationRow } from "@/lib/api";
 
 const NOW = Date.parse("2026-12-08T12:00:00Z");
@@ -314,5 +314,55 @@ describe("threadFromRow", () => {
       otherParticipant: { id: "ap1", name: "Dana Ng" },
       unreadCount: 0,
     });
+  });
+});
+
+describe("a finished referral with a new message", () => {
+  it("comes back to Your move until it's read", () => {
+    const hired = [referral({ checkInStage: "Hired" })];
+    const unread = build({ conversations: [thread({ id: "c1", unreadCount: 1 })], referrals: hired });
+    expect(unread[0]).toMatchObject({ group: "action", kind: "message", unread: true, muted: false });
+    const read = build({ conversations: [thread({ id: "c1" })], referrals: hired });
+    expect(read[0]).toMatchObject({ group: "closed", what: "Hired" });
+    // Unmatched chats are shut, so they stay closed either way.
+    const gone = build({ conversations: [thread({ id: "c1", status: "CLOSED", unreadCount: 1 })] });
+    expect(gone[0]).toMatchObject({ group: "closed", unread: false });
+  });
+});
+
+describe("waitlisted roles that found a sponsor", () => {
+  const waitlisted = (over: Partial<WaitlistedJob> = {}): WaitlistedJob => ({
+    waitlist_id: "w1",
+    job_id: "ats1",
+    status: "SPONSORED",
+    waitlisted_at: daysAgo(3),
+    title: "Data Lead",
+    organization: "Acme",
+    location: "Reno, NV",
+    employment_type: null,
+    is_remote: false,
+    experience_level: null,
+    is_now_sponsored: true,
+    sponsored_job_id: "job1",
+    ...over,
+  });
+
+  it("shows once when two sponsors pick up the same role", () => {
+    const rows = build({ waitlistedJobs: [waitlisted(), waitlisted({ sponsored_job_id: "job2" })] });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "door", verb: "Connect", jobCompany: "Acme" });
+  });
+
+  it("gives way to the conversation or the sponsor's own ask", () => {
+    const withThread = build({
+      conversations: [thread({ id: "c1" })],
+      waitlistedJobs: [waitlisted(), waitlisted({ sponsored_job_id: "job2" })],
+    });
+    expect(withThread.map((r) => r.kind)).toEqual(["stage"]);
+  });
+
+  it("skips an expired listing instead of printing null", () => {
+    const expired = { title: null, organization: null, location: null } as unknown as Partial<WaitlistedJob>;
+    expect(build({ waitlistedJobs: [waitlisted(expired)] })).toEqual([]);
   });
 });

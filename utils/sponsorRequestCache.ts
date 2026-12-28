@@ -11,6 +11,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
  */
 const STORAGE_KEY = "@bc/localSponsorRequestOutcomes";
 
+/** Requests this sponsor said yes to, by request id (sponsor side). */
+const ACCEPTED_KEY = "@bc/acceptedSponsorRequests";
+
 type OutcomeMap = Record<string, { message: string; requestedAt: string }>;
 
 async function readMap(): Promise<OutcomeMap> {
@@ -46,6 +49,30 @@ export async function getSponsorRequestOutcomes(): Promise<OutcomeMap> {
 }
 
 /**
+ * The server keeps a request open after the sponsor says yes, so remember it
+ * here or it comes straight back. By request, not by role: other people who
+ * asked for the same role are still waiting.
+ */
+export async function getAcceptedSponsorRequests(): Promise<Set<string>> {
+  try {
+    const parsed = JSON.parse((await AsyncStorage.getItem(ACCEPTED_KEY)) || "[]");
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export async function markSponsorRequestAccepted(requestId: string): Promise<void> {
+  try {
+    const accepted = await getAcceptedSponsorRequests();
+    accepted.add(requestId);
+    await AsyncStorage.setItem(ACCEPTED_KEY, JSON.stringify([...accepted]));
+  } catch {
+    // Best-effort: the request just shows again.
+  }
+}
+
+/**
  * Wipe this device's cache — call on logout/account deletion. This cache is
  * keyed only by jobId, with no user-scoping of its own, so without this a
  * different account logging into the same device would see whatever the
@@ -54,7 +81,7 @@ export async function getSponsorRequestOutcomes(): Promise<OutcomeMap> {
  */
 export async function clearSponsorRequestCache(): Promise<void> {
   try {
-    await AsyncStorage.removeItem(STORAGE_KEY);
+    await AsyncStorage.multiRemove([STORAGE_KEY, ACCEPTED_KEY]);
   } catch {
     // Best-effort — see saveSponsorRequestOutcome.
   }

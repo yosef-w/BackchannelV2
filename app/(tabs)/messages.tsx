@@ -29,6 +29,7 @@ export default function MessagesTab() {
       pendingConversationId={shell.pendingMessageConversationId}
       onPendingConversationConsumed={shell.consumePendingConversation}
       onFirstMessageSent={shell.requestPushPermission}
+      onConversationRead={shell.onConversationRead}
       // ── Referrals tab (REFERRALS_TAB_ENABLED) ──────────────────────────
       // This tab becomes Referrals: MessagesView keeps every conversation
       // concern, and MatchesView renders the merged list (with all of its

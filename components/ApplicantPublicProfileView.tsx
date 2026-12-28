@@ -1,6 +1,14 @@
 import { getPublicProfile, type PublicProfileResponse } from "@/lib/api";
 import type { PublicProfileUserData } from "@/types/profiles";
 import {
+  currentExperience,
+  filledEntries,
+  normalizeCertification,
+  normalizeEducation,
+  normalizeExperience,
+  normalizeLanguage,
+} from "@/utils/profileEntries";
+import {
     Award,
     Briefcase,
     ChevronLeft,
@@ -37,7 +45,8 @@ function parseVariant<T>(v: string | T[] | null | undefined): T[] {
   if (!v) return [];
   if (typeof v === "string") {
     try {
-      return JSON.parse(v) || [];
+      const parsed = JSON.parse(v);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
@@ -75,10 +84,18 @@ export function ApplicantPublicProfileView({
   // Parsed resume sections from full profile
   const ap: Partial<NonNullable<PublicProfileResponse["applicant_profile"]>> =
     fullProfile?.applicant_profile || {};
-  const experiences = parseVariant(ap.PROFESSIONAL_EXPERIENCES);
-  const educationEntries = parseVariant(ap.EDUCATION_ENTRIES);
-  const certifications = parseVariant(ap.CERTIFICATIONS);
-  const languages = parseVariant(ap.LANGUAGES);
+  const experiences = filledEntries(
+    (parseVariant(ap.PROFESSIONAL_EXPERIENCES) as unknown[]).map(normalizeExperience),
+  );
+  const educationEntries = filledEntries(
+    (parseVariant(ap.EDUCATION_ENTRIES) as unknown[]).map(normalizeEducation),
+  );
+  const certifications = filledEntries(
+    (parseVariant(ap.CERTIFICATIONS) as unknown[]).map(normalizeCertification),
+  );
+  const languages = filledEntries(
+    (parseVariant(ap.LANGUAGES) as unknown[]).map(normalizeLanguage),
+  );
   const achievements: string = ap.ACHIEVEMENTS || "";
 
   // Merge skills — prefer full profile data if available
@@ -102,19 +119,31 @@ export function ApplicantPublicProfileView({
     ap.CURRENT_ROLE || userData?.otherParticipant?.role || userData?.role || "";
 
   const currentCompany =
-    experiences[0]?.company ||
+    currentExperience(experiences)?.company ||
     userData?.otherParticipant?.company ||
     userData?.company ||
     "";
 
-  const locationStr = [fullProfile?.CITY, fullProfile?.STATE]
-    .filter(Boolean)
-    .join(", ");
+  // LOCATION is the one every sign-up fills; CITY and STATE only exist once
+  // someone has edited their profile.
+  const locationStr =
+    fullProfile?.LOCATION?.trim() ||
+    [fullProfile?.CITY, fullProfile?.STATE].filter(Boolean).join(", ");
 
   const bio = fullProfile?.BIO || "";
 
-  // Desired roles from applicant_profile positions
-  const desiredRoles: string[] = parseVariant(ap.POSITIONS);
+  // POSITIONS is what the deck and matching read. DESIRED_ROLES only covers
+  // someone whose positions an older app version blanked.
+  const positions = parseVariant<string>(ap.POSITIONS);
+  const desiredRoles = positions.length
+    ? positions
+    : parseVariant<string>(
+        (ap as Record<string, unknown>).DESIRED_ROLES as
+          | string
+          | string[]
+          | null
+          | undefined,
+      );
 
   // Insights / questionnaire answers. Same runtime as the untyped version
   // (`ap.INSIGHTS || []`, no parse) — the cast asserts the array form the
@@ -174,8 +203,7 @@ export function ApplicantPublicProfileView({
             <View style={styles.infoRow}>
               <Briefcase color={Colors.ink} size={14} strokeWidth={2} />
               <Text style={styles.infoText}>
-                {currentRole}
-                {currentCompany ? ` @ ${currentCompany}` : ""}
+                {[currentRole, currentCompany].filter(Boolean).join(" @ ")}
               </Text>
             </View>
           ) : null}
@@ -317,8 +345,7 @@ export function ApplicantPublicProfileView({
             {educationEntries.map((edu, idx) => (
               <View key={idx} style={styles.resumeCard}>
                 <Text style={styles.resumeCardTitle}>
-                  {edu.degree}
-                  {edu.major ? ` in ${edu.major}` : ""}
+                  {[edu.degree, edu.major].filter(Boolean).join(" in ")}
                 </Text>
                 <Text style={styles.resumeCardSubtitle}>{edu.university}</Text>
                 <View style={styles.resumeCardFooterRow}>
@@ -351,8 +378,7 @@ export function ApplicantPublicProfileView({
                   <Text style={styles.certName}>{cert.name}</Text>
                   {cert.organization || cert.year ? (
                     <Text style={styles.certSub}>
-                      {cert.organization}
-                      {cert.year ? ` • ${cert.year}` : ""}
+                      {[cert.organization, cert.year].filter(Boolean).join(" • ")}
                     </Text>
                   ) : null}
                 </View>

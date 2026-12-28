@@ -65,6 +65,34 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** Uploads go through XMLHttpRequest (lib/uploadRequest.ts); answer them from
+ * the same queue so both transports share these contract tests. */
+class XhrOverFetchMock {
+  status = 0;
+  responseText = "";
+  onload = () => {};
+  onerror = () => {};
+  private headers: Record<string, string> = {};
+  private url = "";
+  open(_method: string, url: string) {
+    this.url = url;
+  }
+  setRequestHeader(name: string, value: string) {
+    this.headers[name] = value;
+  }
+  send(body: unknown) {
+    fetchMock(this.url, { body, headers: this.headers }).then(
+      async (r: Response) => {
+        this.status = r.status;
+        this.responseText = await r.text();
+        this.onload();
+      },
+      () => this.onerror(),
+    );
+  }
+}
+global.XMLHttpRequest = XhrOverFetchMock as unknown as typeof XMLHttpRequest;
+
 /** Let all currently-settled promise chains run. */
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -243,10 +271,14 @@ describe("failure reporting + scrubbing", () => {
     });
   });
 
-  it("network failure is labeled 'network' and rethrown", async () => {
+  it("network failure is labeled 'network' and reads like a sentence", async () => {
     const netErr = new TypeError("Network request failed");
     fetchMock.mockRejectedValueOnce(netErr);
-    await expect(api.get("/api/a/")).rejects.toBe(netErr);
+    await expect(api.get("/api/a/")).rejects.toMatchObject({
+      name: "NetworkError",
+      message: expect.stringContaining("offline"),
+      cause: netErr,
+    });
     expect(mockTrackApiError).toHaveBeenCalledWith({
       endpoint: "/api/a/",
       statusOrReason: "network",
@@ -261,7 +293,10 @@ describe("failure reporting + scrubbing", () => {
     const abortErr = new Error("Aborted");
     abortErr.name = "AbortError";
     fetchMock.mockRejectedValueOnce(abortErr);
-    await expect(api.get("/api/a/")).rejects.toBe(abortErr);
+    await expect(api.get("/api/a/")).rejects.toMatchObject({
+      name: "NetworkError",
+      cause: abortErr,
+    });
     expect(mockTrackApiError).toHaveBeenCalledWith({
       endpoint: "/api/a/",
       statusOrReason: "timeout",

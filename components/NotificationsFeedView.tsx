@@ -136,6 +136,13 @@ function formatRelativeTime(isoString: string): string {
   });
 }
 
+/** Message rows arrive titled just "New Message": say who it's from. */
+export function notificationTitle(
+  n: Pick<BackendNotification, "TYPE" | "TITLE" | "RELATED_USER_NAME">,
+): string {
+  return (n.TYPE === "message" && n.RELATED_USER_NAME?.trim()) || n.TITLE;
+}
+
 type SectionKey = "today" | "yesterday" | "thisWeek" | "earlier";
 const SECTION_LABELS: Record<SectionKey, string> = {
   today: "TODAY",
@@ -180,7 +187,7 @@ export function NotificationsFeedView({
   // refetchInterval replaces the old manual `?since=` polling: it re-pulls
   // the list every 20s (server is the source of truth for read/delete state).
   const {
-    data: notifications = [],
+    data,
     isPending: isLoading,
     error: errorObj,
     refetch,
@@ -200,12 +207,10 @@ export function NotificationsFeedView({
     },
     refetchInterval: 20_000,
   });
-  const error =
-    errorObj instanceof Error
-      ? errorObj.message
-      : errorObj
-        ? "Failed to load notifications"
-        : null;
+  const notifications = useMemo(() => data ?? [], [data]);
+  // Only when there's nothing to show: a failed background refresh keeps
+  // the list that's already on screen.
+  const error = !!errorObj && !data;
 
   // Optimistically patch the cached notifications list. Mirrors the previous
   // setNotifications((prev) => ...) calls; the updater shape is identical.
@@ -385,7 +390,9 @@ export function NotificationsFeedView({
         return;
       }
       case "waitlist": {
-        onOpenTab("home");
+        // The role has its own card there, ready to connect. It usually
+        // isn't in today's deck.
+        onOpenTab("matches");
         return;
       }
       default: {
@@ -629,7 +636,7 @@ export function NotificationsFeedView({
                 style={[styles.rowTitle, !isUnread && styles.rowTitleRead]}
                 numberOfLines={1}
               >
-                {notification.TITLE}
+                {notificationTitle(notification)}
               </Text>
               <Text style={styles.rowBody} numberOfLines={2}>
                 {notification.BODY}

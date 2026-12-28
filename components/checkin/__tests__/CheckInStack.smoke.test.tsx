@@ -305,3 +305,24 @@ describe("CheckInStack — accumulate mode (sponsor)", () => {
     expect(getByText("All caught up")).toBeTruthy();
   });
 });
+
+it("bulk keeps each card at the stage it's already reached", async () => {
+  const onSubmitCard = jest.fn().mockResolvedValue(undefined);
+  const { getByText, getByLabelText } = render(
+    <CheckInStack
+      {...baseProps}
+      items={[{ ...items[0], currentStageIndex: 3 }, { ...items[1], currentStageIndex: 0 }]}
+      onSubmitCard={onSubmitCard}
+      bulkAction={{ label: (n) => `Mark ${n}`, stageIndex: 0 }}
+    />,
+  );
+  expect(getByText("Last update: Final Round. Where are things now?")).toBeTruthy();
+  fireEvent.press(getByLabelText("See all referrals"));
+  await act(async () => {
+    fireEvent.press(getByText("Mark 2"));
+  });
+  expect(onSubmitCard.mock.calls.map(([item, s]) => [item.id, s.stageIndex])).toEqual([
+    ["r1", 3],
+    ["r2", 0],
+  ]);
+});

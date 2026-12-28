@@ -5,8 +5,11 @@
  */
 import {
   STALE_MS,
+  currentStageIndex,
   isStale,
+  latestCheckInTimes,
   nextPendingIndex,
+  referralsForPass,
   sortStaleFirst,
   summarize,
   type SessionResults,
@@ -94,5 +97,38 @@ describe("summarize", () => {
       skipped: 1,
       total: 3,
     });
+  });
+});
+
+describe("a pass knows where each referral stands", () => {
+  const stages = {
+    a: { stage: "Final Round", updatedAt: "2026-12-07T00:00:00" },
+    b: { stage: "Hired", updatedAt: null },
+    c: { stage: null, updatedAt: null },
+  };
+  const refs = [
+    { referralId: "a", status: "REFERRED" },
+    { referralId: "b", status: "REFERRED" },
+    { referralId: "c", status: "REFERRED" },
+    { referralId: "d", status: "WITHDRAWN" },
+  ];
+  const ids = (l: { referralId: string }[]) => l.map((r) => r.referralId);
+
+  it("leaves out finished referrals unless one was opened directly", () => {
+    expect(ids(referralsForPass(refs, stages))).toEqual(["a", "c"]);
+    expect(ids(referralsForPass(refs, stages, "b"))).toEqual(["b"]);
+    expect(ids(referralsForPass(refs, stages, "d"))).toEqual(["a", "c"]);
+  });
+
+  it("finds the current stage; unknown stays unknown", () => {
+    const track = ["Referred", "Recruiter Screen", "HM Interview", "Final Round"];
+    expect(currentStageIndex(track, stages.a)).toBe(3);
+    expect(currentStageIndex(track, stages.c)).toBe(0);
+    expect(currentStageIndex(track, undefined)).toBeUndefined();
+  });
+
+  it("the other side's newer update counts", () => {
+    const times = latestCheckInTimes({ a: "2026-12-01T00:00:00Z", c: "2026-12-02T00:00:00Z" }, stages);
+    expect(times).toEqual({ a: "2026-12-07T00:00:00.000Z", c: "2026-12-02T00:00:00Z" });
   });
 });

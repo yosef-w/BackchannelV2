@@ -24,7 +24,7 @@ import { hitSlopTo44 } from "@/lib/responsive";
 
 export function openRoleMeta(job: Job): string {
   const pay = job.salary && job.salary !== "Competitive" ? job.salary : "";
-  return [job.location, job.isRemote && !/remote/i.test(job.location || "") ? "Remote" : "", pay]
+  return [job.location, job.workArrangement === "Remote" && !/remote/i.test(job.location || "") ? "Remote" : "", pay]
     .filter(Boolean)
     .join(" · ");
 }
@@ -153,6 +153,8 @@ export function OpenRolesSection({
   onApplyCompany,
   eyebrow,
   hidePasteLink = false,
+  hasMore = false,
+  searching = false,
 }: {
   /** Open roles not yet sponsored by this sponsor, already filtered by search. */
   jobs: Job[];
@@ -173,6 +175,11 @@ export function OpenRolesSection({
   eyebrow?: string;
   /** First run already offers the paste link in its own card. */
   hidePasteLink?: boolean;
+  /** The company has more open roles than were loaded; search still finds
+   * them, so the count reads "200+". */
+  hasMore?: boolean;
+  /** A search for those is still running. */
+  searching?: boolean;
 }) {
   const at = company.trim() || "your company";
   const label = eyebrow ?? `OPEN AT ${at.toUpperCase()}`;
@@ -243,13 +250,17 @@ export function OpenRolesSection({
         <Text style={styles.eyebrow} numberOfLines={1}>
           {label}
         </Text>
-        <Text style={styles.headCount}>{totalOpen}</Text>
+        <Text style={styles.headCount}>{hasMore ? `${totalOpen}+` : totalOpen}</Text>
       </View>
       <View style={styles.searchWrap}>
         <Search size={15} color={Colors.muted} />
         <TextInput
           style={styles.searchInput}
-          placeholder={`Search ${totalOpen} roles by title or city`}
+          placeholder={
+            hasMore
+              ? "Search every role by title or city"
+              : `Search ${totalOpen} ${totalOpen === 1 ? "role" : "roles"} by title or city`
+          }
           placeholderTextColor={Colors.muted}
           value={searchQuery}
           onChangeText={onSetSearchQuery}
@@ -273,7 +284,9 @@ export function OpenRolesSection({
       {jobs.length === 0 ? (
         <Text style={styles.quiet}>
           {searchQuery.trim()
-            ? "No open roles match that."
+            ? searching
+              ? "Searching…"
+              : "No open roles match that."
             : `You're sponsoring every open role at ${at}.`}
         </Text>
       ) : (

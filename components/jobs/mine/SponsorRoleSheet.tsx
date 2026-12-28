@@ -136,8 +136,8 @@ function SponsorBody({
             <Text style={styles.referTitle}>I can refer someone for it</Text>
             <Text style={styles.referNote}>
               {canRefer
-                ? "Applicants see you can refer them. That's what they ask for."
-                : "Applicants see you can share advice, not refer."}
+                ? "You're able to put someone forward for this role."
+                : "You can't put someone forward for this role right now."}
             </Text>
           </View>
           <Switch

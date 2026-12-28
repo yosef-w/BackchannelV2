@@ -29,6 +29,7 @@ import type {
   SponsorRequest,
   WaitlistedJob,
 } from "../matches/matchesQueries";
+import { settleWaitlist } from "../matches/settleWaitlist";
 
 export type ReferralRole = "applicant" | "sponsor";
 export type ReferralGroup = "action" | "progress" | "waiting" | "closed";
@@ -224,8 +225,16 @@ export interface ReferralRow {
   source: RowSource;
   /** Person for relationship rows, role title for job rows. */
   title: string;
-  /** "Role · Company" (person rows) or "Company · Location" (job rows). */
+  /** "Role · Company" (person rows) or "Company · Location" (job rows).
+   * For display only: titles can contain " · ", so read the fields below
+   * instead of splitting this. */
   context: string;
+  /** The role this row is about, when known. */
+  jobTitle: string;
+  /** The company that role is at, when known. */
+  jobCompany: string;
+  /** The person's real first name; "" for job rows and unnamed people. */
+  firstName: string;
   avatar:
     | { kind: "person"; name: string; photoUrl: string | null }
     | { kind: "company"; name: string; logoUrl: string | null };
@@ -280,6 +289,11 @@ const joinContext = (...parts: (string | null | undefined)[]) =>
   parts.filter((p) => !!p && p.trim()).join(" · ");
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+/** Stand-ins the queries use when the server has no name for someone. */
+const NAME_PLACEHOLDERS = ["Unknown", "Sponsor", "Applicant", "Your referral"];
+const realFirstName = (name: string) =>
+  NAME_PLACEHOLDERS.includes(name.trim()) ? "" : firstName(name);
 
 /** The other person on a referral, from the caller's side. */
 const referralOtherId = (r: Referral, role: ReferralRole) =>
@@ -380,15 +394,17 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
     if (unmatched) {
       group = "closed";
       chip = { label: "Unmatched", tone: "muted" };
+    } else if (unread) {
+      // Before "closed": the chat stays open after a referral ends, so a
+      // new message there still needs to be seen.
+      group = "action";
+      priority = 0;
     } else if (referral && stage.closed) {
       group = "closed";
       chip = {
         label: stage.label,
         tone: stage.tone === "won" ? "active" : "muted",
       };
-    } else if (unread) {
-      group = "action";
-      priority = 0;
     } else if (noMessagesYet) {
       group = "action";
       priority = 1;
@@ -415,6 +431,9 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
       },
       title: name,
       context: joinContext(c.jobContext?.jobTitle, c.jobContext?.company),
+      jobTitle: c.jobContext?.jobTitle?.trim() || "",
+      jobCompany: c.jobContext?.company?.trim() || "",
+      firstName: realFirstName(name),
       avatar: {
         kind: "person",
         name,
@@ -454,6 +473,9 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
       source: { kind: "match", match: m, referral },
       title: m.name,
       context: joinContext(m.appliedRole || m.role, m.company),
+      jobTitle: m.appliedRole?.trim() || "",
+      jobCompany: m.company?.trim() || "",
+      firstName: realFirstName(m.name),
       avatar: { kind: "person", name: m.name, photoUrl: m.image || null },
       reason: quiet ? checkInReason(stage, role) : undefined,
       unread: false,
@@ -495,6 +517,9 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
       source: { kind: "referral", referral: r },
       title: name,
       context: joinContext(r.jobTitle, r.jobCompany),
+      jobTitle: r.jobTitle?.trim() || "",
+      jobCompany: r.jobCompany?.trim() || "",
+      firstName: realFirstName(name),
       avatar: {
         kind: "person",
         name,
@@ -529,6 +554,9 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
           s.jobTitle || s.role,
           s.jobCompany || s.company,
         ),
+        jobTitle: s.jobTitle?.trim() || "",
+        jobCompany: (s.jobCompany || s.company)?.trim() || "",
+        firstName: realFirstName(s.name),
         avatar: { kind: "person", name: s.name, photoUrl: s.image || null },
         reason: s.jobTitle ? "Wants to refer you" : "Wants to connect with you",
         unread: false,
@@ -539,7 +567,15 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
         sortAt: toMs(s.likedAt),
       });
     }
-    for (const job of input.waitlistedJobs ?? []) {
+    // A sponsor on that very posting may already have a row here (they
+    // approached first, or there's a conversation): that row is the answer.
+    const answered = new Set(
+      [
+        ...input.conversations.map((c) => c.jobContext?.jobId),
+        ...(input.interestedSponsors ?? []).map((s) => s.jobId),
+      ].filter((id): id is string => !!id),
+    );
+    for (const job of settleWaitlist(input.waitlistedJobs ?? [], answered)) {
       const sponsored = job.is_now_sponsored;
       rows.push({
         key: `waitlist:${job.waitlist_id}`,
@@ -548,10 +584,16 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
           ? { kind: "nowSponsored", job }
           : { kind: "waitlisted", job },
         title: job.title,
-        context: joinContext(job.organization, job.location),
+        context: joinContext(
+          job.organization,
+          job.location || (job.is_remote ? "Remote" : ""),
+        ),
+        jobTitle: job.title,
+        jobCompany: job.organization?.trim() || "",
+        firstName: "",
         avatar: {
           kind: "company",
-          name: job.organization,
+          name: job.organization || job.title,
           logoUrl: job.organization_logo ?? null,
         },
         reason: sponsored ? "Someone here can refer you now" : undefined,
@@ -573,6 +615,9 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
         source: { kind: "liked", job },
         title: job.title,
         context: joinContext(job.company, job.location),
+        jobTitle: job.title,
+        jobCompany: job.company,
+        firstName: "",
         avatar: {
           kind: "company",
           name: job.company,
@@ -594,6 +639,9 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
         source: { kind: "sponsorRequest", request: req },
         title: req.applicantName,
         context: joinContext(req.jobTitle, req.jobCompany),
+        jobTitle: req.jobTitle?.trim() || "",
+        jobCompany: req.jobCompany?.trim() || "",
+        firstName: realFirstName(req.applicantName),
         avatar: {
           kind: "person",
           name: req.applicantName,
@@ -615,6 +663,9 @@ export function buildReferralRows(input: RowInputs): ReferralRow[] {
         source: { kind: "interestedApplicant", applicant: a },
         title: a.name,
         context: joinContext(a.roleType, a.location),
+        jobTitle: a.jobTitle?.trim() || "",
+        jobCompany: a.jobCompany?.trim() || "",
+        firstName: realFirstName(a.name),
         avatar: { kind: "person", name: a.name, photoUrl: a.image || null },
         reason: a.jobTitle
           ? `Wants a referral for ${a.jobTitle}`
@@ -700,7 +751,7 @@ function describeRow(
         ...row,
         kind: "door",
         what: "Someone here can refer you now",
-        verb: "Find it",
+        verb: "Connect",
       };
     case "waitlisted":
       return { ...row, kind: "waitlist", what: "Waitlisted · no sponsor yet" };

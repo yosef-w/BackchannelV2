@@ -115,6 +115,8 @@ interface AuthState {
    * the next cold start).
    */
   setRole: (role: "Applicant" | "Sponsor") => Promise<void>;
+  /** Forget the role: the server says this account hasn't picked one yet. */
+  clearRole: () => Promise<void>;
   /**
    * Replace the list of sides the account holds — from the profile fetch,
    * or after a side is added. The active side is kept when the new list
@@ -162,7 +164,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken);
       await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
-      if (role !== undefined) {
+      if (role) {
         await SecureStore.setItemAsync(ROLE_KEY, role);
       }
     } catch (error) {
@@ -183,9 +185,12 @@ export const useAuthStore = create<AuthState>((set) => ({
       // refresh — so the sides start over from that one role instead of
       // inheriting whatever a previous account on this device held. A
       // second side comes back with the first profile fetch.
-      ...(role !== undefined ? { role, roles: [role] } : {}),
+      //
+      // Truthy, not !== undefined: login returns null for an account that
+      // hasn't picked a role yet.
+      ...(role ? { role, roles: [role] } : {}),
     });
-    if (role !== undefined) persistRoles(useAuthStore.getState().roles);
+    if (role) persistRoles(useAuthStore.getState().roles);
   },
 
   setRole: async (role: "Applicant" | "Sponsor") => {
@@ -197,6 +202,16 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     set((state) => ({ role, roles: withRole(state.roles, role) }));
     persistRoles(useAuthStore.getState().roles);
+  },
+
+  clearRole: async () => {
+    set({ role: null, roles: [] });
+    try {
+      await SecureStore.deleteItemAsync(ROLE_KEY);
+      await SecureStore.deleteItemAsync(ROLES_KEY);
+    } catch (error) {
+      console.warn("[Auth] Failed to clear role:", error);
+    }
   },
 
   setRoles: async (roles: Role[]) => {

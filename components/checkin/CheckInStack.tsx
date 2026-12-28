@@ -55,6 +55,8 @@ export interface StackCardItem {
   meta: string;
   /** Shows the quiet "needs update" tag on the card. */
   stale?: boolean;
+  /** Where it stands now, as an index into `stages`. Bulk re-sends this. */
+  currentStageIndex?: number;
   /** Avatar/logo image; falls back to initials from `heading`. */
   imageUrl?: string | null;
 }
@@ -98,7 +100,9 @@ interface CheckInStackProps {
    * One-tap bulk answer for every still-pending card, offered from the
    * overview (e.g. applicant: "Mark N remaining as still waiting"). In
    * immediate mode each pending card is submitted sequentially; in
-   * accumulate mode the answers are just recorded.
+   * accumulate mode the answers are just recorded. Each card keeps its own
+   * `currentStageIndex` ("no change"); `stageIndex` is only for a card
+   * without one.
    */
   bulkAction?: { label: (pending: number) => string; stageIndex: number };
   /** Session finished and (if accumulate) finalized — dismiss the sheet. */
@@ -185,26 +189,21 @@ export function CheckInStack({
     const pendingItems = items.filter((i) => !results[i.id]);
     if (pendingItems.length === 0) return;
 
-    const result: CardResult = {
-      kind: "updated",
-      stageIndex: bulkAction.stageIndex,
-      terminal: false,
-    };
-
     setBulkRunning(true);
     const nextResults: SessionResults = { ...results };
     try {
       for (const item of pendingItems) {
+        const stageIndex = item.currentStageIndex ?? bulkAction.stageIndex;
         if (onSubmitCard) {
           // Immediate mode: real submits, sequentially; the first failure
           // stops the run — everything already sent stays recorded.
           await onSubmitCard(item, {
-            stageIndex: bulkAction.stageIndex,
+            stageIndex,
             terminal: false,
             note: "",
           });
         }
-        nextResults[item.id] = result;
+        nextResults[item.id] = { kind: "updated", stageIndex, terminal: false };
       }
       Haptics.notificationAsync(
         Haptics.NotificationFeedbackType.Success,
@@ -621,7 +620,11 @@ export function CheckInStack({
             )}
           </View>
 
-          <Text style={styles.promptText}>Where are things now?</Text>
+          <Text style={styles.promptText}>
+            {current.currentStageIndex
+              ? `Last update: ${stages[current.currentStageIndex]}. Where are things now?`
+              : "Where are things now?"}
+          </Text>
 
           <StageTrack
             stages={stages}

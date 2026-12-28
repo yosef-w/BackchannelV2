@@ -56,8 +56,6 @@ import {
   getPublicProfile,
   getReferralDetail,
   submitReferral,
-  type PublicProfileEducation,
-  type PublicProfileExperience,
   type PublicProfileResponse,
 } from "@/lib/api";
 import { trackReferralSubmitted } from "@/lib/analytics/mixpanel";
@@ -76,6 +74,7 @@ import { CompanyLogo } from "../ui/CompanyLogo";
 import { DoorMark } from "@/components/brand/DoorMark";
 import { SignedDoor } from "@/components/brand/DoorThreshold";
 import type { Conversation } from "../MessagesView";
+import { referralCandidate } from "./referralCandidate";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Colors, Fonts, Type } from "@/constants/theme";
 
@@ -435,21 +434,15 @@ export function ReferralSigningScreen({
     ? `${profile.FIRST_NAME || ""} ${profile.LAST_NAME || ""}`.trim()
     : conversation.otherParticipant?.name || conversation.name;
   const firstName = (name || "them").split(" ")[0];
-  const currentRole =
-    profile?.applicant_profile?.CURRENT_ROLE ||
-    conversation.otherParticipant?.role ||
-    conversation.role ||
-    "";
+  const { currentRole, experiences, education } = referralCandidate(
+    profile?.applicant_profile,
+  );
   const location = [profile?.CITY, profile?.STATE].filter(Boolean).join(", ");
   const industry = profile?.applicant_profile?.INDUSTRY || "";
   const yearsExp = profile?.applicant_profile?.YEARS_EXPERIENCE;
   const jobTitle = conversation.jobContext?.jobTitle || "";
   const company = conversation.jobContext?.company || "";
   const bio = profile?.BIO;
-  const experiences = (profile?.applicant_profile?.PROFESSIONAL_EXPERIENCES ||
-    []) as PublicProfileExperience[];
-  const education = (profile?.applicant_profile?.EDUCATION_ENTRIES ||
-    []) as PublicProfileEducation[];
   const rawSkills =
     profile?.applicant_profile?.SKILLS || conversation.skills || [];
   const skills: string[] = Array.isArray(rawSkills) ? rawSkills : [];
@@ -814,44 +807,27 @@ export function ReferralSigningScreen({
                         key={idx}
                         style={[styles.entryRow, idx > 0 && styles.entryDivider]}
                       >
-                        <Text style={styles.entryTitle}>
-                          {exp.jobTitle || "Role"}
-                        </Text>
-                        <Text style={styles.entryMeta}>
-                          {exp.company || ""}
-                          {exp.current
-                            ? " · Current"
-                            : exp.endDate
-                              ? ` · ${exp.endDate}`
-                              : ""}
-                        </Text>
+                        <Text style={styles.entryTitle}>{exp.title}</Text>
+                        {!!exp.meta && (
+                          <Text style={styles.entryMeta}>{exp.meta}</Text>
+                        )}
                       </View>
                     ))}
                   </SectionCard>
                 )}
                 {education.length > 0 && (
                   <SectionCard title="Education">
-                    {education.map((edu, idx) => {
-                      const degreeLine = [edu.degree, edu.major]
-                        .filter(Boolean)
-                        .join(" in ");
-                      const head = degreeLine || edu.university || "Education";
-                      const meta = degreeLine ? edu.university : "";
-                      return (
-                        <View
-                          key={idx}
-                          style={[
-                            styles.entryRow,
-                            idx > 0 && styles.entryDivider,
-                          ]}
-                        >
-                          <Text style={styles.entryTitle}>{head}</Text>
-                          {!!meta && (
-                            <Text style={styles.entryMeta}>{meta}</Text>
-                          )}
-                        </View>
-                      );
-                    })}
+                    {education.map((edu, idx) => (
+                      <View
+                        key={idx}
+                        style={[styles.entryRow, idx > 0 && styles.entryDivider]}
+                      >
+                        <Text style={styles.entryTitle}>{edu.title}</Text>
+                        {!!edu.meta && (
+                          <Text style={styles.entryMeta}>{edu.meta}</Text>
+                        )}
+                      </View>
+                    ))}
                   </SectionCard>
                 )}
                 {skills.length > 0 && (

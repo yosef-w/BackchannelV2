@@ -9,15 +9,14 @@
 // math for them) and be able to refer or update in a tap.
 
 import type { ReferralRole, ReferralRow } from "./referralRows";
-import { otherFirstName, stageInfo } from "./referralRows";
+import { stageInfo } from "./referralRows";
 
 export type UpNextAction =
-  | "connect" // like back: interestedSponsor / interestedApplicant
+  | "connect" // like back, or like the role a sponsor just picked up
   | "review" // open the sponsor-request sheet
   | "reply" // open the thread
   | "sayHi" // open the thread with the opener in the composer
   | "refer" // open the thread with the referral flow up (sponsor)
-  | "ask" // a waitlisted role got a sponsor: go to today's roles
   | "profile" // open the row the usual way (profile/sheet)
   | "moreOptions"; // the full check-in sheet
 
@@ -126,9 +125,10 @@ export function fitLines(
   return lines.slice(0, 3);
 }
 
-/** The role half of a row's "Role · Company" context. */
-const roleOf = (row: ReferralRow) => row.context.split(" · ")[0] || "this role";
-const companyOf = (row: ReferralRow) => row.context.split(" · ")[1] || "";
+const roleOf = (row: ReferralRow) => row.jobTitle || "this role";
+
+/** Opens a sentence: "your sponsor" → "Your sponsor". */
+const sentenceCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Build the Up next card for a row in "Your move". */
 export function upNextContent(
@@ -136,7 +136,10 @@ export function upNextContent(
   role: ReferralRole,
   extras: UpNextExtras = {},
 ): UpNextContent {
-  const first = row.avatar.kind === "person" ? otherFirstName(row.title) : row.title;
+  // Mid-sentence and sentence-start forms; people can arrive without a name.
+  const first =
+    row.firstName || (role === "applicant" ? "your sponsor" : "this applicant");
+  const First = sentenceCase(first);
   const src = row.source;
   switch (row.kind) {
     case "refer": {
@@ -144,7 +147,7 @@ export function upNextContent(
         const a = src.applicant;
         return {
           eyebrow: "Wants your referral",
-          headline: `${first} wants a referral for ${a.jobTitle || "your role"}`,
+          headline: `${First} wants a referral for ${a.jobTitle || "your role"}`,
           explain:
             "Connect to start a conversation. You only refer once you've talked and you're sure.",
           fit: fitLines(a, extras.roleSkills),
@@ -152,15 +155,12 @@ export function upNextContent(
           secondary: { label: "See profile", action: "profile" },
         };
       }
-      const company =
-        src.kind === "interestedSponsor"
-          ? src.sponsor.jobCompany || src.sponsor.company
-          : companyOf(row);
+      const company = row.jobCompany;
       return {
         eyebrow: row.what,
-        headline: `${first} wants to refer you`,
+        headline: `${First} wants to refer you`,
         explain: company
-          ? `${first} works at ${company}. Connect and you can talk it through, nothing more to fill out.`
+          ? `${First} works at ${company}. Connect and you can talk it through, nothing more to fill out.`
           : "Connect and you can talk it through, nothing more to fill out.",
         primary: { label: "Connect", action: "connect" },
         secondary: { label: "See profile", action: "profile" },
@@ -169,9 +169,9 @@ export function upNextContent(
     case "request":
       return {
         eyebrow: row.what,
-        headline: `${first} asked you to sponsor ${roleOf(row)}`,
+        headline: `${First} asked you to sponsor ${roleOf(row)}`,
         explain:
-          "They found an opening at your company and want you in their corner. Review it to say yes or pass.",
+          "They found an opening at your company and want you in their corner. Review the role, then decide.",
         primary: { label: "Review", action: "review" },
       };
     case "message": {
@@ -179,7 +179,7 @@ export function upNextContent(
         role === "sponsor" && (!row.stage || row.stage.step === 0);
       return {
         eyebrow: row.what,
-        headline: `${first} is waiting on your reply`,
+        headline: `${First} is waiting on your reply`,
         explain: `About ${roleOf(row)}.`,
         quote: row.preview,
         primary: { label: "Reply", action: "reply" },
@@ -218,14 +218,18 @@ export function upNextContent(
         secondary: { label: "More options", action: "moreOptions" },
       };
     }
-    case "door":
+    case "door": {
+      const company = row.jobCompany;
       return {
         eyebrow: row.what,
-        headline: `Someone at ${companyOf(row) || row.title} can refer you`,
-        explain: `You waitlisted ${row.title} and a sponsor just picked it up. It's in today's roles; connect there.`,
-        primary: { label: "Find it", action: "ask" },
+        headline: company
+          ? `Someone at ${company} can refer you`
+          : "Someone can refer you now",
+        explain: `You waitlisted ${row.title} and a sponsor just picked it up. Connect and they'll see you're interested.`,
+        primary: { label: "Connect", action: "connect" },
         secondary: { label: "Details", action: "profile" },
       };
+    }
     default:
       return {
         eyebrow: row.what,

@@ -81,7 +81,10 @@ export function SponsorPublicProfileView({
   const city = fullProfile?.CITY;
   const state = fullProfile?.STATE;
   const country = fullProfile?.COUNTRY;
-  const locationStr = [city, state, country].filter(Boolean).join(", ");
+  // LOCATION is the one every edit fills; CITY and STATE may be empty.
+  const locationStr =
+    fullProfile?.LOCATION?.trim() ||
+    [city, state, country].filter(Boolean).join(", ");
 
   const bio = fullProfile?.BIO;
 
@@ -142,8 +145,7 @@ export function SponsorPublicProfileView({
             <View style={styles.infoRow}>
               <Briefcase color={Colors.ink} size={14} strokeWidth={2} />
               <Text style={styles.infoText}>
-                {jobTitle}
-                {company ? ` @ ${company}` : ""}
+                {[jobTitle, company].filter(Boolean).join(" @ ")}
                 {duration ? ` · ${duration}` : ""}
               </Text>
             </View>
