@@ -36,6 +36,7 @@ import {
 } from "./JobSheetKit";
 import { SponsorRequest } from "./matchesQueries";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
+import { REFERRALS_TAB_ENABLED } from "@/constants/config";
 import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 
 interface SrJobDetailPreview {
@@ -408,7 +409,14 @@ export function SponsorRequestModal({
                     </View>
                   )}
 
-                  <QuietAction label="Back to Matches" onPress={onClose} />
+                  <QuietAction
+                    label={
+                      REFERRALS_TAB_ENABLED
+                        ? "Back to Referrals"
+                        : "Back to Matches"
+                    }
+                    onPress={onClose}
+                  />
                 </Animated.View>
               )}
             </SheetScrollView>

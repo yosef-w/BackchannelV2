@@ -14,6 +14,7 @@
 import React from "react";
 import { Modal } from "react-native";
 import { Onboarding } from "@/components/Onboarding";
+import { useBrandMoments } from "@/lib/brandMoments";
 import { HOME_INTRO_PENDING_KEY } from "@/lib/homeIntroPending";
 
 // AsyncStorage key for the one-time "show the intro" flag. Set when a user
@@ -30,12 +31,16 @@ interface HomeIntroProps {
 }
 
 export function HomeIntro({ visible, userType, onDone }: HomeIntroProps) {
+  // Finishing sign-up plays the door passage over Home. A native Modal sits
+  // above that overlay, so the slides wait for the door to finish.
+  const passage = useBrandMoments((s) => s.passage);
+  const open = visible && !passage;
   return (
-    <Modal visible={visible} animationType="fade" statusBarTranslucent>
+    <Modal visible={open} animationType="fade" statusBarTranslucent>
       {/* Modal hides rather than unmounts its children on visible=false —
-          mounting Onboarding only while visible forces a fresh instance
+          mounting Onboarding only while open forces a fresh instance
           (slide position reset to 0) on every open, including replays. */}
-      {visible && (
+      {open && (
         <Onboarding
           userType={userType}
           onComplete={() => onDone("complete")}

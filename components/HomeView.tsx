@@ -479,7 +479,7 @@ export function HomeView({
       const lead = `Interest sent to ${sentCount} held ${sentCount === 1 ? "role" : "roles"}`;
       showToast(
         matches > 0
-          ? `${lead}. ${matches === 1 ? "One is already a match" : `${matches} are already matches`}. See Matches.`
+          ? `${lead}. ${matches === 1 ? "One is already a match" : `${matches} are already matches`}. See ${REFERRALS_TAB_ENABLED ? "Referrals" : "Matches"}.`
           : `${lead}.`,
         "success",
       );

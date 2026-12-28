@@ -128,6 +128,7 @@ export function fitLines(
 
 /** The role half of a row's "Role · Company" context. */
 const roleOf = (row: ReferralRow) => row.context.split(" · ")[0] || "this role";
+/** Person rows only: a job row's context is "Company · Location". */
 const companyOf = (row: ReferralRow) => row.context.split(" · ")[1] || "";
 
 /** Build the Up next card for a row in "Your move". */
@@ -218,14 +219,18 @@ export function upNextContent(
         secondary: { label: "More options", action: "moreOptions" },
       };
     }
-    case "door":
+    case "door": {
+      const company = src.kind === "nowSponsored" ? src.job.organization?.trim() : "";
       return {
         eyebrow: row.what,
-        headline: `Someone at ${companyOf(row) || row.title} can refer you`,
+        headline: company
+          ? `Someone at ${company} can refer you`
+          : "Someone can refer you now",
         explain: `You waitlisted ${row.title} and a sponsor just picked it up. It's in today's roles; connect there.`,
         primary: { label: "Find it", action: "ask" },
         secondary: { label: "Details", action: "profile" },
       };
+    }
     default:
       return {
         eyebrow: row.what,
