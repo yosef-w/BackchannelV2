@@ -14,6 +14,7 @@
  * failure screen allows for an email that is in fact already verified.
  */
 
+import { isRateLimited } from "@/lib/apiError";
 import { LOGO_HEADER_CLEARANCE, LogoHeader } from "@/components/brand/LogoHeader";
 import { DoorLoader } from "@/components/brand/DoorPieces";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -134,9 +135,8 @@ export default function VerifyEmailRoute() {
       setResendSent(true);
     } catch (err) {
       // 429 = rate-limited; surface it so the user knows to back off.
-      const msg = err instanceof Error ? err.message : String(err);
       setResendError(
-        /429|throttled|rate/i.test(msg)
+        isRateLimited(err)
           ? "Too many attempts. Please try again in a few minutes."
           : "Couldn't send the verification email. Try again later.",
       );

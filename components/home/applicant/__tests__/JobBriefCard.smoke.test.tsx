@@ -63,6 +63,13 @@ describe("JobBriefCard", () => {
     expect(getByText("The long description.")).toBeTruthy();
   });
 
+  it("reads the facts on the card to a screen reader, each once", () => {
+    const { getByLabelText } = render(<JobBriefCard facts={FACTS} stageHeight={700} />);
+    expect(
+      getByLabelText("Senior Product Designer. Meridian Health · Hybrid · Austin. Salary: $145–170k"),
+    ).toBeTruthy();
+  });
+
   it("opens the sponsor's card from the way-in strip", () => {
     const onOpenSponsor = jest.fn();
     const { getByText } = render(

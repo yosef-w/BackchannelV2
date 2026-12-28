@@ -22,6 +22,8 @@ interface ProfileCompletionModalProps {
   /** Who the held interest is for (Home's gates that remember): "Finish
    * your card, then Daniel sees it." Null → the generic copy. */
   heldFor?: string | null;
+  /** A sponsor who only needs to add their name. */
+  forName?: boolean;
 }
 
 export function ProfileCompletionModal({
@@ -31,11 +33,12 @@ export function ProfileCompletionModal({
   onTesterMode,
   profileCompletion,
   heldFor = null,
+  forName = false,
 }: ProfileCompletionModalProps) {
   if (!profileCompletion) return null;
   
   return (
-    <Modal visible={visible} transparent animationType="fade">
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <TouchableOpacity
           style={StyleSheet.absoluteFill}
@@ -56,10 +59,20 @@ export function ProfileCompletionModal({
         >
         <ScreenContainer variant="sheet">
         <Text style={styles.eyebrow}>
-          {heldFor ? "YOUR INTEREST IS SAVED" : "BEFORE YOU DECIDE"}
+          {forName
+            ? heldFor
+              ? "YOUR CONNECT IS SAVED"
+              : "BEFORE YOU CONNECT"
+            : heldFor
+              ? "YOUR INTEREST IS SAVED"
+              : "BEFORE YOU DECIDE"}
         </Text>
         <Text style={styles.title}>
-          {heldFor ? (
+          {forName ? (
+            <>
+              Add your name, <Text style={styles.titleEm}>then connect.</Text>
+            </>
+          ) : heldFor ? (
             <>
               Finish your card,{" "}
               <Text style={styles.titleEm}>then {heldFor} sees it.</Text>
@@ -71,7 +84,9 @@ export function ProfileCompletionModal({
           )}
         </Text>
         <Text style={styles.subtitle}>
-          {heldFor
+          {forName
+            ? "Applicants need to know who's reaching out. Your first and last name are required."
+            : heldFor
             ? `Sponsors only see finished cards. We'll send your interest the moment yours is done. You don't need to find this role again.`
             : `Sponsors only see finished cards. Anything you choose before then is saved and sent the moment yours is done.`}
         </Text>
@@ -86,7 +101,7 @@ export function ProfileCompletionModal({
           ))}
           {profileCompletion.missingFields.length > 5 && (
             <Text style={styles.moreFields}>
-              +{profileCompletion.missingFields.length - 5} more fields
+              +{profileCompletion.missingFields.length - 5} more
             </Text>
           )}
         </View>
@@ -96,7 +111,7 @@ export function ProfileCompletionModal({
           onPress={onGoToProfile}
           activeOpacity={0.8}
         >
-          <Text style={styles.primaryButtonText}>Finish my card</Text>
+          <Text style={styles.primaryButtonText}>{forName ? "Add my name" : "Finish my card"}</Text>
           <ChevronRight color={Colors.paper} size={20} />
         </TouchableOpacity>
 

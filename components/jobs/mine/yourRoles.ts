@@ -9,25 +9,18 @@
 // Nothing here mentions a closing date: the server stores EXPIRES_AT but
 // never closes a role on it, so any date shown would be a false promise.
 
+import { currencyPrefix, formatPay, payRange } from "@/utils/pay";
+import { calendarDaysAgo, toMs } from "@/utils/serverTime";
 import type { Job } from "@/types/jobs";
 
 const DAY_MS = 86_400_000;
 
 export type RoleState = "waiting" | "new" | "quiet" | "answered";
 
-/** ISO → epoch ms; zone-less timestamps are read as UTC. 0 if unreadable. */
-export function isoMs(iso?: string | null): number {
-  if (!iso) return 0;
-  const t = iso.trim();
-  const zoned = /Z$/i.test(t) || /[+-]\d{2}:?\d{2}$/.test(t) || !t.includes("T");
-  const ms = Date.parse(zoned ? t : `${t}Z`);
-  return Number.isNaN(ms) ? 0 : ms;
-}
-
 export function roleState(job: Job, now: number): RoleState {
   const pending = job.pendingApplicants ?? 0;
   if (pending > 0) return "waiting";
-  const created = isoMs(job.createdAt);
+  const created = toMs(job.createdAt);
   const total = job.applicants ?? 0;
   if (total > 0) return "answered";
   if (created && now - created < 2 * DAY_MS) return "new";
@@ -53,28 +46,32 @@ export function orderRoles(jobs: Job[], now: number): Job[] {
         const d = (b.job.pendingApplicants ?? 0) - (a.job.pendingApplicants ?? 0);
         if (d) return d;
       }
-      const d = isoMs(b.job.createdAt) - isoMs(a.job.createdAt);
+      const d = toMs(b.job.createdAt) - toMs(a.job.createdAt);
       return d || a.i - b.i;
     })
     .map((x) => x.job);
 }
 
 export function postedAgo(iso: string | null | undefined, now: number): string {
-  const ms = isoMs(iso);
+  const ms = toMs(iso);
   if (!ms) return "";
-  const days = Math.max(0, Math.floor((now - ms) / DAY_MS));
+  const days = calendarDaysAgo(ms, now);
   if (days === 0) return "posted today";
   if (days === 1) return "posted yesterday";
   if (days < 14) return `posted ${days} days ago`;
   if (days < 60) return `posted ${Math.round(days / 7)} weeks ago`;
-  return `posted ${Math.round(days / 30.4)} months ago`;
+  const months = Math.round(days / 30.4);
+  if (months < 12) return `posted ${months} months ago`;
+  const years = Math.max(1, Math.floor(days / 365));
+  return `posted ${years} ${years === 1 ? "year" : "years"} ago`;
 }
 
 /** "New York · posted 12 days ago" — what the sponsor needs, not the
  * listing's full detail (pay and work style live in Edit details). */
 export function roleMeta(job: Job, now: number): string {
   const city = (job.location || "").split(",")[0].trim();
-  return [city, postedAgo(job.createdAt, now)].filter(Boolean).join(" · ");
+  const line = [city, postedAgo(job.createdAt, now)].filter(Boolean).join(" · ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
 export interface RoleLine {
@@ -190,13 +187,25 @@ const UNIT_IN_TEXT: [RegExp, number][] = [
  * unless it says "up to". */
 export function parsePayRange(text: string): { min: number | null; max: number | null } | null {
   const perYear = UNIT_IN_TEXT.find(([re]) => re.test(text))?.[1];
-  const nums = (text.match(/\d[\d,.]*\s*[kK]?/g) || [])
-    .map((raw) => {
-      const k = /k/i.test(raw);
-      const n = Number(raw.replace(/[^\d.]/g, ""));
+  // What follows a "+" comes on top of the salary ("$150k + $20k signing").
+  const base = text.match(/^[^+]*\d[^+]*/)?.[0] ?? text;
+  const nums = [...base.matchAll(/\d[\d,.]*(?:\s*[kK](?![a-zA-Z])|[mM](?![a-zA-Z/]))?/g)]
+    .filter((m) => {
+      // "10-15% bonus", "$20k signing", "4 weeks PTO" and "401k match" are
+      // perks or hours, not the salary.
+      const after = base.slice(m.index + m[0].length);
+      return (
+        !/^\s*([-\u2013\u2014]\s*\d[\d.]*\s*)?(%|percent\b)/i.test(after) &&
+        !/^\s*(sign(ing|-on| on)|bonus|equity|stock|rsus?|hours|hrs|days|weeks|months|years|yrs)\b/i.test(after) &&
+        !/^401\s*k?$/i.test(m[0].trim())
+      );
+    })
+    .map(([raw]) => {
+      const unit = /m/i.test(raw) ? 1_000_000 : /k/i.test(raw) ? 1000 : 0;
+      const n = Number(raw.replace(/[^\d.]/g, "").replace(/\.$/, ""));
       if (!Number.isFinite(n) || n <= 0) return null;
-      if (perYear) return Math.round((k ? n * 1000 : n) * perYear);
-      return Math.round(k || n < 1000 ? n * 1000 : n);
+      if (perYear) return Math.round((unit ? n * unit : n) * perYear);
+      return Math.round(unit ? n * unit : n < 1000 ? n * 1000 : n);
     })
     .filter((n): n is number => n !== null);
   if (!nums.length) return null;
@@ -220,31 +229,8 @@ export function parseCurrency(text: string): string | null {
   return null;
 }
 
-const currencyPrefix = (currency?: string | null) =>
-  !currency || currency.toUpperCase() === "USD" ? "$" : `${currency.toUpperCase()} `;
-
-function payRange(
-  min: number | null | undefined,
-  max: number | null | undefined,
-  write: (n: number) => string,
-): string {
-  if (min && max) return min === max ? write(min) : `${write(min)}–${write(max)}`;
-  if (min) return `${write(min)}+`;
-  if (max) return `Up to ${write(max)}`;
-  return "";
-}
-
 /** Whole amounts → "$140k–$170k" for the pay field. */
-export function payText(
-  min: number | null | undefined,
-  max: number | null | undefined,
-  currency?: string | null,
-): string {
-  const p = currencyPrefix(currency);
-  // Older link listings stored an hourly rate as if it were a yearly one.
-  if ((max || min || 1000) < 1000) return `${payRange(min, max, (n) => `${p}${n}`)}/hr`;
-  return payRange(min, max, (n) => `${p}${Math.round(n / 1000)}k`);
-}
+export const payText = formatPay;
 
 /** The same with nothing rounded: "$152,500–$187,400". */
 export function fullPayText(

@@ -61,6 +61,43 @@ function resolveStateCode(raw: string): string | null {
   return US_STATE_CODES[f] ?? null;
 }
 
+/** How many single-letter changes turn one word into the other. */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(
+        row[j] + 1,
+        next[j - 1] + 1,
+        row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** "Calfornia" is CA misspelled; "UK", "Greece" and "Australia" aren't
+ * states at all. */
+function looksLikeState(raw: string, code: string): boolean {
+  const typed = fold(raw);
+  if (typed.length < 4) return false;
+  const allowed = typed.length >= 8 ? 2 : 1;
+  return Object.entries(US_STATE_CODES).some(
+    ([name, c]) => c === code && editDistance(typed, name) <= allowed,
+  );
+}
+
+/** Fixes "san francisco" and "SAN FRANCISCO"; leaves mixed case alone,
+ * because "McLean" and "DeKalb" are spelled that way on purpose. */
+function tidyCase(s: string): string {
+  if (s !== s.toLowerCase() && s !== s.toUpperCase()) return s;
+  // "UK", "BC": an abbreviation, not a word.
+  if (s.length <= 3 && s === s.toUpperCase()) return s;
+  return titleCase(s);
+}
+
 function titleCase(s: string): string {
   return s
     .split(" ")
@@ -81,10 +118,11 @@ export function normalizeLocation(input: string): string {
   if (!text) return "";
 
   // Drop a trailing country: Google's "San Francisco, CA, USA", or a typed
-  // "Austin USA" / "Austin, United States".
+  // "Austin USA" / "Austin, United States". Then a ZIP: "Austin TX 78701".
   text = text
     .replace(/(?:,|\s)\s*(?:u\.?s\.?a?\.?|united states(?: of america)?)$/i, "")
     .replace(/[,\s]+$/, "")
+    .replace(/[,\s]+\d{5}(?:-\d{4})?$/, "")
     .trim();
 
   const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
@@ -114,21 +152,28 @@ export function normalizeLocation(input: string): string {
     code = code ?? nickname.state;
   }
 
-  const city = titleCase(cityRaw);
+  const city = tidyCase(cityRaw);
   if (!city) return "";
 
   if (code) {
-    return canonicalByKey.get(fold(`${city}, ${code}`)) ?? `${city}, ${code}`;
+    const known = canonicalByKey.get(fold(`${city}, ${code}`));
+    if (known) return known;
+    // Georgia is a country too, so an unlisted city keeps the full word.
+    if (fold(stateRaw) === "georgia") return `${city}, Georgia`;
+    return `${city}, ${code}`;
   }
 
-  // A city the list knows in exactly one state gets that state — this also
-  // quietly recovers a misspelled one ("San Francisco, Calfornia" → CA).
+  // A city the list knows in exactly one state gets that state, and so does
+  // one whose state is misspelled ("San Francisco, Calfornia" → CA). Any
+  // other second part is somewhere else: "Birmingham, UK" isn't in Alabama.
   const matches = canonicalByCity.get(fold(city));
-  if (matches && matches.length === 1) return matches[0];
+  if (
+    matches?.length === 1 &&
+    (!stateRaw || looksLikeState(stateRaw, matches[0].split(",")[1].trim()))
+  ) {
+    return matches[0];
+  }
 
-  // Unknown city with a state we couldn't recognize ("Smallville,
-  // Calfornia") — keep it, tidied, rather than silently dropping what the
-  // user wrote.
-  if (stateRaw) return `${city}, ${titleCase(stateRaw)}`;
+  if (stateRaw) return `${city}, ${tidyCase(stateRaw)}`;
   return city;
 }

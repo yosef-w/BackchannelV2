@@ -130,6 +130,7 @@ export function SponsorRequestModal({
 
       <DismissibleSheet
         scrollDismiss
+        fitsScreen
         onDismiss={onClose}
         style={[modalStyles.modalContent, canvasSheet, sizing.content]}
       >
@@ -143,6 +144,8 @@ export function SponsorRequestModal({
               <View style={styles.srStepRow}>
                 <TouchableOpacity
                   onPress={() => onSetStep(step - 1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                   <ChevronLeft size={20} color={Colors.muted} />
@@ -163,6 +166,7 @@ export function SponsorRequestModal({
             <SheetScrollView
               style={{ flexShrink: 1 }}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               contentContainerStyle={{ paddingBottom: 8 }}
             >
               {/* ── STEP 1: Overview ─────────────────────────────── */}
@@ -182,7 +186,7 @@ export function SponsorRequestModal({
                   {/* Applicant — the human asking is what this sheet is
                       about, so they get the host-card stage. */}
                   <HostCard
-                    label="The Applicant"
+                    label="The applicant"
                     name={request.applicantName}
                     role="Requesting your sponsorship for this role"
                     image={request.applicantPhoto || undefined}
@@ -203,7 +207,7 @@ export function SponsorRequestModal({
                   />
 
                   {/* What happens callout */}
-                  <SectionCard title="How This Works">
+                  <SectionCard title="How this works">
                     <Text style={styles.srCalloutText}>
                       By sponsoring this role, you&apos;re putting your
                       professional backing behind{" "}
@@ -235,6 +239,8 @@ export function SponsorRequestModal({
                         key={item}
                         style={styles.srRadioOption}
                         onPress={() => onSetRelationship(item)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: relationship === item }}
                         activeOpacity={0.7}
                       >
                         <View style={styles.srRadioLeft}>
@@ -270,6 +276,8 @@ export function SponsorRequestModal({
                           key={label}
                           style={styles.srHalfOption}
                           onPress={() => onSetCanRefer(value)}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: canRefer === value }}
                           activeOpacity={0.7}
                         >
                           <View
@@ -301,21 +309,21 @@ export function SponsorRequestModal({
                     Add what only an insider knows
                   </Text>
                   <Text style={styles.srStepSub}>
-                    Share what candidates can&apos;t find in the posting. All
+                    Share what applicants can&apos;t find in the posting. All
                     fields are optional.
                   </Text>
 
-                  <SectionCard title="Why This Matters">
+                  <SectionCard title="Why this matters">
                     <Text style={styles.srCalloutText}>
                       Unlike traditional job boards, BackChannel gives
-                      candidates real insider knowledge, which means better
-                      applicants and fewer surprises on both sides.
+                      applicants real insider knowledge, which means better
+                      matches and fewer surprises on both sides.
                     </Text>
                   </SectionCard>
 
                   {[
                     {
-                      label: "The Real Day-to-Day",
+                      label: "The real day-to-day",
                       hint: "What does this role actually look like beyond the job description?",
                       placeholder:
                         "Be honest about daily work: meetings, focus time, pace, autonomy...",
@@ -324,7 +332,7 @@ export function SponsorRequestModal({
                     },
                     {
                       label: "Team culture",
-                      hint: "Give candidates a real sense of who they'll be working with.",
+                      hint: "Give applicants a real sense of who they'll be working with.",
                       placeholder:
                         "Team size, seniority mix, remote vs. in-office norms, collaboration style...",
                       value: teamCulture,
@@ -332,7 +340,7 @@ export function SponsorRequestModal({
                     },
                     {
                       label: "Who thrives here",
-                      hint: "What matters more than what's on the resume?",
+                      hint: "What matters more than what's on the résumé?",
                       placeholder:
                         "Mindset, soft skills, working style, previous backgrounds that tend to succeed...",
                       value: idealCandidate,
@@ -340,7 +348,7 @@ export function SponsorRequestModal({
                     },
                     {
                       label: "Anything else worth knowing",
-                      hint: "Interview process, growth path, comp notes, anything candidates should know.",
+                      hint: "Interview process, growth path, comp notes, anything applicants should know.",
                       placeholder:
                         "Interview format, timeline, promotion path, equity situation...",
                       value: insiderInsights,
@@ -352,6 +360,7 @@ export function SponsorRequestModal({
                       <Text style={styles.srFieldHint}>{hint}</Text>
                       <TextInput
                         style={styles.srTextInput}
+                        accessibilityLabel={label}
                         placeholder={placeholder}
                         placeholderTextColor={Colors.muted}
                         value={value}

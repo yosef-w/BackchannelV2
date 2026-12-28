@@ -55,10 +55,12 @@ import Svg, { Circle } from "react-native-svg";
 import {
   getPublicProfile,
   getReferralDetail,
+  listReferrals,
   submitReferral,
   type PublicProfileResponse,
 } from "@/lib/api";
 import { trackReferralSubmitted } from "@/lib/analytics/mixpanel";
+import { ApiError, isRateLimited } from "@/lib/apiError";
 import { openExternalUrl } from "@/lib/openExternalUrl";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
@@ -74,7 +76,11 @@ import { CompanyLogo } from "../ui/CompanyLogo";
 import { DoorMark } from "@/components/brand/DoorMark";
 import { SignedDoor } from "@/components/brand/DoorThreshold";
 import type { Conversation } from "../MessagesView";
-import { referralCandidate } from "./referralCandidate";
+import {
+  candidateLocation,
+  referralCandidate,
+} from "./referralCandidate";
+import { experienceYearsText } from "../matches/personFacts";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Colors, Fonts, Type } from "@/constants/theme";
 
@@ -332,6 +338,9 @@ export function ReferralSigningScreen({
   // buttons, showing the spinner, gating navigation); this ref exists only
   // to close the same-tick double-invocation window state can't.
   const submittingRef = useRef(false);
+  // A try got no reply, so it may have gone through. Outlives closing the
+  // screen, unlike the rest of this state.
+  const lostReplyRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [profile, setProfile] = useState<PublicProfileResponse | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -389,6 +398,10 @@ export function ReferralSigningScreen({
   // Fresh state each open; first-timers start on the intro frames.
   useEffect(() => {
     if (visible) {
+      // A try that finished after the screen was closed left it on the end.
+      setAct((prev) =>
+        prev === "door" || prev === "receipt" ? "candidate" : prev,
+      );
       if (introSeen === false) {
         setAct("intro");
         setIntroFrame(0);
@@ -433,13 +446,14 @@ export function ReferralSigningScreen({
   const name = profile
     ? `${profile.FIRST_NAME || ""} ${profile.LAST_NAME || ""}`.trim()
     : conversation.otherParticipant?.name || conversation.name;
-  const firstName = (name || "them").split(" ")[0];
+  const firstName = name ? name.split(" ")[0] : "this applicant";
   const { currentRole, experiences, education } = referralCandidate(
     profile?.applicant_profile,
   );
-  const location = [profile?.CITY, profile?.STATE].filter(Boolean).join(", ");
+  const location = candidateLocation(profile);
   const industry = profile?.applicant_profile?.INDUSTRY || "";
-  const yearsExp = profile?.applicant_profile?.YEARS_EXPERIENCE;
+  // The same figure as on their card, not the résumé's own number.
+  const yearsText = experienceYearsText(profile);
   const jobTitle = conversation.jobContext?.jobTitle || "";
   const company = conversation.jobContext?.company || "";
   const bio = profile?.BIO;
@@ -456,7 +470,7 @@ export function ReferralSigningScreen({
     { label: "Role", value: currentRole },
     { label: "Location", value: location },
     { label: "Industry", value: industry },
-    { label: "Experience", value: yearsExp ? `${yearsExp} years` : "" },
+    { label: "Experience", value: yearsText },
     { label: "Portfolio", value: portfolioUrl || "" },
     {
       label: "Referred for",
@@ -497,6 +511,17 @@ export function ReferralSigningScreen({
       setSubmitError("Missing applicant or job information. Please try again.");
       return;
     }
+    const showSubmitted = () => {
+      onSubmitted(applicantUserId, jobId);
+      // The door opens before the receipt (SignedDoor hands off to it).
+      setAct("door");
+    };
+    const trackSubmitted = () =>
+      trackReferralSubmitted({
+        conversationId: conversation.id,
+        jobId,
+        applicantUserId,
+      });
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -510,14 +535,9 @@ export function ReferralSigningScreen({
           comfortable_attaching: !!checks.comfortable_attaching,
         },
       });
-      trackReferralSubmitted({
-        conversationId: conversation.id,
-        jobId,
-        applicantUserId,
-      });
-      onSubmitted(applicantUserId, jobId);
-      // The door opens before the receipt (SignedDoor hands off to it).
-      setAct("door");
+      lostReplyRef.current = false;
+      trackSubmitted();
+      showSubmitted();
       // §Q — the submit response doesn't carry APPLICANT_EMAIL; fetch the
       // referral we just created to populate the packet's Email row. Best-
       // effort and non-blocking: the receipt is already showing.
@@ -528,10 +548,37 @@ export function ReferralSigningScreen({
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes("400") || msg.toLowerCase().includes("already")) {
-        setSubmitError("A referral already exists for this applicant and role.");
-      } else if (msg.includes("403") || msg.toLowerCase().includes("match")) {
+      if (/already exists/i.test(msg)) {
+        // It's in: an earlier try whose reply never came back, or another
+        // phone. Either way this referral is theirs, so finish the flow.
+        if (lostReplyRef.current) trackSubmitted();
+        lostReplyRef.current = false;
+        showSubmitted();
+        listReferrals({ limit: 200 })
+          .then(({ referrals }) =>
+            setApplicantEmail(
+              referrals.find(
+                (r) =>
+                  r.STATUS === "REFERRED" &&
+                  r.APPLICANT_USER_ID === applicantUserId &&
+                  r.JOB_ID === jobId,
+              )?.APPLICANT_EMAIL || null,
+            ),
+          )
+          .catch(() => {});
+        return;
+      }
+      const network = err instanceof Error && err.name === "NetworkError";
+      if (network || (err instanceof ApiError && err.status >= 500)) {
+        lostReplyRef.current = true;
+      }
+      if (
+        (err instanceof ApiError && err.status === 403) ||
+        msg.toLowerCase().includes("match")
+      ) {
         setSubmitError("You must be matched with this applicant to refer them.");
+      } else if (network || isRateLimited(err)) {
+        setSubmitError(msg);
       } else {
         setSubmitError("Failed to submit referral. Please try again.");
       }
@@ -622,6 +669,8 @@ export function ReferralSigningScreen({
                 disabled={submitting}
                 // Icon-only, ~20-22pt — pad up to the 44pt minimum.
                 hitSlop={hitSlopTo44(22, 22)}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: submitting }}
                 accessibilityLabel={
                   act === "vouch" || act === "sign" ? "Back" : "Close"
                 }
@@ -652,6 +701,7 @@ export function ReferralSigningScreen({
                   }}
                   // Icon-only, 18pt — pad up to the 44pt minimum.
                   hitSlop={hitSlopTo44(18, 18)}
+                  accessibilityRole="button"
                   accessibilityLabel="About referrals"
                 >
                   <Info size={18} color={Colors.muted} strokeWidth={2.2} />
@@ -753,12 +803,12 @@ export function ReferralSigningScreen({
                   </View>
                 )}
                 <Text style={styles.candidateLead}>You know</Text>
-                <Text style={styles.candidateName}>{name}.</Text>
+                <Text style={styles.candidateName}>{name || "this applicant"}.</Text>
                 <Text style={styles.candidateMeta}>
                   {[
                     currentRole,
                     location,
-                    yearsExp ? `${yearsExp} yrs` : "",
+                    yearsText,
                     industry,
                   ]
                     .filter(Boolean)
@@ -795,11 +845,11 @@ export function ReferralSigningScreen({
                     <Text style={styles.sectionBody}>{bio}</Text>
                   </SectionCard>
                 )}
-                {(experiences.length > 0 || !!yearsExp) && (
+                {(experiences.length > 0 || !!yearsText) && (
                   <SectionCard title="Experience">
-                    {!!yearsExp && (
+                    {!!yearsText && (
                       <Text style={styles.entryMeta}>
-                        {yearsExp} years in industry
+                        {yearsText} in industry
                       </Text>
                     )}
                     {experiences.map((exp, idx) => (
@@ -845,6 +895,7 @@ export function ReferralSigningScreen({
                   <SectionCard title="Portfolio">
                     <TouchableOpacity
                       onPress={() => openExternalUrl(portfolioUrl)}
+                      accessibilityRole="link"
                       activeOpacity={0.7}
                     >
                       <Text style={styles.portfolioLink} numberOfLines={1}>
@@ -951,7 +1002,9 @@ export function ReferralSigningScreen({
                 </View>
 
                 {submitError && (
-                  <Text style={styles.signError}>{submitError}</Text>
+                  <Text style={styles.signError} accessibilityRole="alert">
+                    {submitError}
+                  </Text>
                 )}
 
                 {submitting ? (
@@ -1010,7 +1063,7 @@ export function ReferralSigningScreen({
                 </Text>
                 <PacketCard
                   fields={packetFields}
-                  onCopied={(what) => showToast(`${what} copied.`, "success")}
+                  onCopied={() => showToast("Copied.", "success")}
                 />
                 <Text style={styles.savedHint}>
                   {REFERRALS_TAB_ENABLED
@@ -1310,7 +1363,7 @@ const styles = StyleSheet.create({
   signError: {
     fontSize: 13,
     fontFamily: Fonts.sansSemiBold,
-    color: Colors.danger,
+    color: Colors.amberOnInk, // danger red is too dark to read on ink
     textAlign: "center",
     marginBottom: 16,
     lineHeight: 18,

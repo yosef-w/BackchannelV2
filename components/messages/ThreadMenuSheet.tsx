@@ -10,7 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { DismissibleSheet } from "../ui/DismissibleSheet";
+import { DismissibleSheet, SheetScrollView } from "../ui/DismissibleSheet";
 import { QuietAction } from "../matches/JobSheetKit";
 import type { ReportReason } from "@/lib/api";
 import { Colors, Fonts, Radii, Type } from "@/constants/theme";
@@ -18,6 +18,8 @@ import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 interface ThreadMenuSheetProps {
   visible: boolean;
   participantName: string;
+  /** The match has already ended: reporting is all that's left. */
+  reportOnly?: boolean;
   isUnmatching: boolean;
   isReporting: boolean;
   onUnmatch: () => void;
@@ -37,6 +39,7 @@ interface ThreadMenuSheetProps {
 export function ThreadMenuSheet({
   visible,
   participantName,
+  reportOnly = false,
   isUnmatching,
   isReporting,
   onUnmatch,
@@ -74,10 +77,11 @@ export function ThreadMenuSheet({
     >
       <DismissibleSheet
         scrollDismiss
+        fitsScreen
         onDismiss={handleDismiss}
         style={styles.unmatchSheet}
       >
-        {threadMenuStep === "actions" ? (
+        {threadMenuStep === "actions" && !reportOnly ? (
           <>
             <Text style={styles.unmatchSheetTitle}>{participantName}</Text>
             <Text style={styles.unmatchSheetSubtitle}>
@@ -92,6 +96,8 @@ export function ThreadMenuSheet({
               onPress={onUnmatch}
               disabled={isUnmatching}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isUnmatching, busy: isUnmatching }}
             >
               {isUnmatching ? (
                 <ActivityIndicator size="small" color={Colors.paper} />
@@ -110,12 +116,17 @@ export function ThreadMenuSheet({
           </>
         ) : (
           <>
+            <SheetScrollView
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
             <Text style={styles.unmatchSheetTitle}>
               Report {participantName}
             </Text>
             <Text style={styles.unmatchSheetSubtitle}>
-              Reporting also blocks them, ends this match, and closes the conversation.
-              What happened?
+              {reportOnly
+                ? "Reporting also blocks them: you won't be shown to each other again. What happened?"
+                : "Reporting also blocks them, ends this match, and closes the conversation. What happened?"}
             </Text>
 
             <View style={styles.reportReasonList}>
@@ -138,6 +149,8 @@ export function ThreadMenuSheet({
                     ]}
                     onPress={() => setReportReason(value)}
                     activeOpacity={0.7}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected }}
                   >
                     <Text
                       style={[
@@ -154,7 +167,9 @@ export function ThreadMenuSheet({
                 );
               })}
             </View>
+            </SheetScrollView>
 
+            {/* Below the scrolling part, so it stays above the keyboard. */}
             <TextInput
               style={styles.reportDetailInput}
               placeholder="Add details (optional)"
@@ -163,6 +178,9 @@ export function ThreadMenuSheet({
               onChangeText={setReportDetail}
               multiline
               maxLength={500}
+              returnKeyType="done"
+              submitBehavior="blurAndSubmit"
+              accessibilityLabel="Details, optional"
             />
 
             <TouchableOpacity
@@ -173,17 +191,29 @@ export function ThreadMenuSheet({
               onPress={() => reportReason && onReport(reportReason, reportDetail)}
               disabled={isReporting || !reportReason}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: isReporting || !reportReason,
+                busy: isReporting,
+              }}
+              accessibilityHint={
+                reportReason ? undefined : "Choose a reason first"
+              }
             >
               {isReporting ? (
                 <ActivityIndicator size="small" color={Colors.paper} />
               ) : (
-                <Text style={styles.unmatchActionText}>Report and Block</Text>
+                <Text style={styles.unmatchActionText}>Report and block</Text>
               )}
             </TouchableOpacity>
             <View style={styles.quietRow}>
               <QuietAction
-                label="Back"
-                onPress={() => setThreadMenuStep("actions")}
+                label={reportOnly ? "Cancel" : "Back"}
+                onPress={
+                  reportOnly
+                    ? handleDismiss
+                    : () => setThreadMenuStep("actions")
+                }
                 loading={isReporting}
               />
             </View>

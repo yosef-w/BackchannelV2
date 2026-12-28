@@ -3,6 +3,7 @@ import React, { useCallback, useRef } from "react";
 import { SplashScreen } from "../components/SplashScreen";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { resumeRolelessSignup } from "@/lib/resumeRolelessSignup";
+import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { getPendingOnboardingRole } from "@/utils/onboardingDraft";
 
 // One auto-route decision per app LAUNCH (module-level so it survives
@@ -47,8 +48,23 @@ export default function SplashRoute() {
     useCallback(() => {
       redirectingRef.current = false;
       // Backed-into splash (or any focus after the launch window): show
-      // the screen, never auto-forward. See autoRouteDecided above.
-      if (autoRouteDecided) return;
+      // the screen, never auto-forward someone mid-sign-up. See
+      // autoRouteDecided above. A finished account has nothing to do here
+      // though (a bare app link can land on this screen), so it goes Home.
+      if (autoRouteDecided) {
+        const { isAuthenticated: signedIn, role } = useAuthStore.getState();
+        if (signedIn && role && !useOnboardingStore.getState().ssoSession) {
+          getPendingOnboardingRole().then((pendingRole) => {
+            if (pendingRole || redirectingRef.current) return;
+            redirectingRef.current = true;
+            if (router.canDismiss()) router.dismissAll();
+            router.replace("/dashboard");
+          });
+        }
+        return () => {
+          redirectingRef.current = true;
+        };
+      }
       if (isLoading) return;
       // Auth state is definitive — this launch's one routing decision
       // happens now, redirect or not.
@@ -112,6 +128,9 @@ export default function SplashRoute() {
       // launch film can hand off into the welcome header. A signed-in
       // launch is about to redirect, and the film lifts away instead.
       holdsLaunch={!isLoading && !isAuthenticated}
+      // Until we know who this is: offering sign-up to someone who has an
+      // account, on a slow connection, sends them into the wrong flow.
+      checking={isLoading}
     />
   );
 }

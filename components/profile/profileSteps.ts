@@ -48,12 +48,15 @@ export function profileSteps(input: StepInput): StepKey[] {
     applicant &&
     !input.hasResume &&
     (has("experiences") || has("entries") || has("skills"));
+  // Without a name nobody can tell who's reaching out, so that comes first.
+  const nameless = has("firstName") || has("lastName");
+  if (nameless) steps.push("basics");
   if (resumeFirst) steps.push("resume");
   if (has("profileImage")) steps.push("photo");
   if (has("bio")) steps.push("bio");
   if (input.promptsAnswered < PROMPTS_NEEDED) steps.push("prompts");
   if (has("city")) steps.push("city");
-  if (BASICS.some(has)) steps.push("basics");
+  if (!nameless && BASICS.some(has)) steps.push("basics");
   if (!resumeFirst && has("skills")) steps.push("skills");
   if (applicant && !resumeFirst && (has("experiences") || has("entries"))) {
     steps.push("background");
@@ -184,7 +187,7 @@ export function stepCopy(
       return {
         eyebrow: "Add a photo",
         headline: "Put a face to your name.",
-        facts: `The first thing a ${them} sees on your card`,
+        facts: `The first thing ${applicant ? "a" : "an"} ${them} sees on your card`,
         explain: applicant
           ? "Head and shoulders, good light, just you."
           : "Applicants choose who to ask from your card. A face makes asking you feel easy.",
@@ -271,12 +274,4 @@ export function orderSteps(
   return queue;
 }
 
-/** ISO → epoch ms, reading a zone-less timestamp as UTC (0 if unreadable). */
-export function isoToMs(iso?: string | null): number {
-  if (!iso) return 0;
-  const t = iso.trim();
-  const zoned =
-    /Z$/i.test(t) || /[+-]\d{2}:?\d{2}$/.test(t) || !t.includes("T");
-  const ms = Date.parse(zoned ? t : `${t}Z`);
-  return Number.isNaN(ms) ? 0 : ms;
-}
+export { toMs as isoToMs } from "@/utils/serverTime";

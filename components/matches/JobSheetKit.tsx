@@ -18,7 +18,9 @@ import {
     Text,
     TouchableOpacity,
     View,
+    type ImageStyle,
     type TextLayoutEvent,
+    type TextStyle,
     type ViewStyle,
 } from "react-native";
 import Animated, { FadeIn,
@@ -96,6 +98,7 @@ export const canvasSheet: ViewStyle = {
 export function SheetCloseButton({ onPress }: { onPress: () => void }) {
   return (
     <TouchableOpacity
+      accessibilityRole="button"
       style={styles.closeBtn}
       onPress={onPress}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -110,6 +113,7 @@ export function SheetCloseButton({ onPress }: { onPress: () => void }) {
 function CardCloseButton({ onPress }: { onPress: () => void }) {
   return (
     <TouchableOpacity
+      accessibilityRole="button"
       style={g.cardClose}
       onPress={onPress}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -183,6 +187,7 @@ export function ReadMoreText({
       </Text>
       {truncated && (
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.readMoreBtn}
           onPress={() => setExpanded((e) => !e)}
           activeOpacity={0.7}
@@ -326,7 +331,11 @@ export function PosterHero({
   onClose?: () => void;
 }) {
   const domain = sourceUrl ? extractDomainForPill(sourceUrl) : null;
-  const placeLine = joinDot([location, remote ? "Remote-friendly" : ""]);
+  // "Remote · Remote-friendly" says one thing twice.
+  const placeLine = joinDot([
+    location,
+    remote && !/remote|hybrid/i.test(location ?? "") ? "Remote-friendly" : "",
+  ]);
   return (
     <View style={g.hero}>
       {onClose && <CardCloseButton onPress={onClose} />}
@@ -353,6 +362,7 @@ export function PosterHero({
       </View>
       {!!domain && (
         <TouchableOpacity
+          accessibilityRole="button"
           style={g.sourceRow}
           onPress={() => openExternalUrl(sourceUrl)}
           activeOpacity={0.7}
@@ -380,6 +390,36 @@ function extractDomainForPill(url: string): string | null {
 /** " · "-joins the present parts. */
 function joinDot(parts: (string | undefined | null)[]): string {
   return parts.filter((p) => !!p && p.trim().length > 0).join(" · ");
+}
+
+/** A person's photo, or their initial when there is none or it won't load. */
+function PersonPhoto({
+  image,
+  name,
+  style,
+  initialStyle,
+}: {
+  image?: string;
+  name: string;
+  style: ImageStyle & ViewStyle;
+  initialStyle: TextStyle;
+}) {
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  if (image && image !== failedUri) {
+    return (
+      <Image
+        source={{ uri: image }}
+        style={style}
+        onError={() => setFailedUri(image)}
+        testID="person-photo"
+      />
+    );
+  }
+  return (
+    <View style={[style, g.personAvatarFallback]}>
+      <Text style={initialStyle}>{(name || "?")[0].toUpperCase()}</Text>
+    </View>
+  );
 }
 
 /**
@@ -410,15 +450,12 @@ export function PersonHero({
     <View style={g.hero}>
       {onClose && <CardCloseButton onPress={onClose} />}
       <View style={g.heroRow}>
-        {image ? (
-          <Image source={{ uri: image }} style={g.personAvatar} />
-        ) : (
-          <View style={[g.personAvatar, g.personAvatarFallback]}>
-            <Text style={g.personAvatarInitial}>
-              {(name || "?")[0].toUpperCase()}
-            </Text>
-          </View>
-        )}
+        <PersonPhoto
+          image={image}
+          name={name}
+          style={g.personAvatar}
+          initialStyle={g.personAvatarInitial}
+        />
         <View style={g.heroText}>
           <Text style={g.heroTitle} numberOfLines={2}>
             {name}
@@ -496,15 +533,12 @@ export function HostCard({
     <View style={g.card}>
       <Text style={g.sectionTitle}>{label.toUpperCase()}</Text>
       <View style={g.hostRow}>
-        {image ? (
-          <Image source={{ uri: image }} style={g.hostAvatar} />
-        ) : (
-          <View style={[g.hostAvatar, g.personAvatarFallback]}>
-            <Text style={g.hostAvatarInitial}>
-              {(name || "?")[0].toUpperCase()}
-            </Text>
-          </View>
-        )}
+        <PersonPhoto
+          image={image}
+          name={name}
+          style={g.hostAvatar}
+          initialStyle={g.hostAvatarInitial}
+        />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={g.hostName} numberOfLines={1}>
             {name}
@@ -680,6 +714,7 @@ export function PillButton({
   const outline = variant === "outline";
   return (
     <TouchableOpacity
+      accessibilityRole="button"
       style={[
         g.pillBtn,
         outline && g.pillBtnOutline,
@@ -796,6 +831,7 @@ export function QuietAction({
 }) {
   return (
     <TouchableOpacity
+      accessibilityRole="button"
       style={g.quietAction}
       onPress={onPress}
       disabled={loading}
@@ -871,7 +907,7 @@ export interface PacketField {
  * caller toast.
  */
 export function PacketCard({
-  title = "Referral Packet",
+  title = "Referral packet",
   fields,
   onCopied,
 }: {

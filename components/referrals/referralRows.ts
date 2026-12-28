@@ -19,6 +19,8 @@
 // always exactly the number of rows under "Your move" (the Up next card plus
 // the rest of the queue).
 
+import { listingTitle } from "@/utils/listingText";
+import { toMs } from "@/utils/serverTime";
 import type { ConversationRow } from "@/lib/api";
 import type {
   InterestedApplicant,
@@ -88,19 +90,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const STALE_REFERRED_DAYS = 7;
 /** Interviews move slower — give them two weeks before asking. */
 export const STALE_INTERVIEWING_DAYS = 14;
-
-/** ISO → epoch ms, reading a zone-less timestamp as UTC (the backend
- * often omits the suffix; parsed bare, JS would treat it as local time and
- * skew both ordering and the "gone quiet" math by the UTC offset). */
-export const toMs = (iso?: string | null): number => {
-  if (!iso) return 0;
-  const t = iso.trim();
-  // A bare date ("2026-12-01") already parses as UTC and can't take a "Z".
-  const zoned =
-    /Z$/i.test(t) || /[+-]\d{2}:?\d{2}$/.test(t) || !t.includes("T");
-  const ms = Date.parse(zoned ? t : `${t}Z`);
-  return Number.isNaN(ms) ? 0 : ms;
-};
 
 /** The last moment anyone touched this referral's status. */
 export function lastReferralActivity(
@@ -179,8 +168,8 @@ export function threadFromRow(c: ConversationRow, role: ReferralRole): ThreadLik
       : 0,
     jobContext: {
       jobId: c.JOB_ID,
-      jobTitle: c.TITLE,
-      company: c.COMPANY || "",
+      jobTitle: listingTitle(c.TITLE),
+      company: listingTitle(c.COMPANY),
     },
   };
 }

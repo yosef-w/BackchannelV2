@@ -7,7 +7,7 @@ import {
   STALE_MS,
   currentStageIndex,
   isStale,
-  latestCheckInTimes,
+  lastCheckInTimes,
   nextPendingIndex,
   referralsForPass,
   sortStaleFirst,
@@ -128,7 +128,12 @@ describe("a pass knows where each referral stands", () => {
   });
 
   it("the other side's newer update counts", () => {
-    const times = latestCheckInTimes({ a: "2026-12-01T00:00:00Z", c: "2026-12-02T00:00:00Z" }, stages);
-    expect(times).toEqual({ a: "2026-12-07T00:00:00.000Z", c: "2026-12-02T00:00:00Z" });
+    expect(
+      lastCheckInTimes([
+        { referralId: "a", checkInUpdatedAt: "2026-12-07T00:00:00", lastLocalCheckInAt: "2026-12-01T00:00:00Z" },
+        { referralId: "c", checkInUpdatedAt: null, lastLocalCheckInAt: "2026-12-02T00:00:00Z" },
+        { referralId: "d", checkInUpdatedAt: null, lastLocalCheckInAt: null },
+      ]),
+    ).toEqual({ a: "2026-12-07T00:00:00.000Z", c: "2026-12-02T00:00:00.000Z" });
   });
 });

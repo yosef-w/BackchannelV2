@@ -12,7 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { DismissibleSheet } from "@/components/ui/DismissibleSheet";
+import { DismissibleSheet, SheetScrollView } from "@/components/ui/DismissibleSheet";
 import { Colors, Fonts, Glass, Radii, Type } from "@/constants/theme";
 import { sheetMaxHeight } from "@/lib/responsive";
 import type { ReferralRole } from "./referralRows";
@@ -80,9 +80,12 @@ export function HowItWorksSheet({
         </TouchableOpacity>
 
         <DismissibleSheet
+          scrollDismiss
+          fitsScreen
           onDismiss={onClose}
           style={[styles.sheet, { maxHeight: sheetMaxHeight(windowHeight, 0.82) }]}
         >
+          <SheetScrollView>
           <Text style={styles.title} accessibilityRole="header">
             How it <Text style={styles.titleEm}>works.</Text>
           </Text>
@@ -109,6 +112,7 @@ export function HowItWorksSheet({
               back until you open the app again.
             </Text>
           </View>
+          </SheetScrollView>
         </DismissibleSheet>
       </View>
     </Modal>

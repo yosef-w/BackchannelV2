@@ -1,3 +1,4 @@
+import { formatPay } from "@/utils/pay";
 import { AlertTriangle, ChevronLeft } from "@/components/ui/icons";
 import { BlurView } from "expo-blur";
 import React from "react";
@@ -21,10 +22,12 @@ import {
     SkillChips,
     StatStrip,
 } from "./JobSheetKit";
+import { formatExperienceLevel } from "../jobs/jobTransforms";
 import { parseSkillsField } from "./matchesQueries";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
 
 import type { SilverJobDetail } from "@/lib/api";
+import { parseEmploymentType } from "@/types/jobs";
 import { Colors, Fonts } from "@/constants/theme";
 
 interface SrJobDetailModalProps {
@@ -53,20 +56,16 @@ export function SrJobDetailModal({
   const sizing = useModalSizing();
   const stats: { label: string; value: string }[] = [];
   if (detail) {
-    if (detail.SALARY_ANNUAL_MIN && detail.SALARY_ANNUAL_MAX) {
-      stats.push({
-        label: "Salary",
-        value:
-          `$${Math.round(detail.SALARY_ANNUAL_MIN / 1000)}–${Math.round(detail.SALARY_ANNUAL_MAX / 1000)}k` +
-          (detail.SALARY_CURRENCY && detail.SALARY_CURRENCY !== "USD"
-            ? ` ${detail.SALARY_CURRENCY}`
-            : ""),
-      });
-    }
-    if (detail.EXPERIENCE_LEVEL)
-      stats.push({ label: "Level", value: detail.EXPERIENCE_LEVEL });
-    if (detail.EMPLOYMENT_TYPES)
-      stats.push({ label: "Type", value: detail.EMPLOYMENT_TYPES });
+    const pay = formatPay(
+      detail.SALARY_ANNUAL_MIN,
+      detail.SALARY_ANNUAL_MAX,
+      detail.SALARY_CURRENCY,
+    );
+    if (pay) stats.push({ label: "Salary", value: pay });
+    const level = formatExperienceLevel(detail.EXPERIENCE_LEVEL);
+    if (level) stats.push({ label: "Level", value: level });
+    const type = parseEmploymentType(detail.EMPLOYMENT_TYPES);
+    if (type) stats.push({ label: "Type", value: type });
   }
   const skills = detail ? parseSkillsField(detail.SKILLS) : [];
 
@@ -97,12 +96,13 @@ export function SrJobDetailModal({
       >
         {/* Header row — drill-in affordance back to the request. */}
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.backRow}
           onPress={onBack}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           <ChevronLeft size={18} color={Colors.ink} />
-          <Text style={styles.backText}>Back to Request</Text>
+          <Text style={styles.backText}>Back to request</Text>
         </TouchableOpacity>
 
         {loading ? (
@@ -132,7 +132,11 @@ export function SrJobDetailModal({
                 title={detail.TITLE || "Open role"}
                 company={detail.ORGANIZATION}
                 location={detail.FULL_LOCATION || undefined}
-                remote={!!detail.IS_REMOTE}
+                // Also set on hybrid roles.
+                remote={
+                  !!detail.IS_REMOTE &&
+                  !/hybrid/i.test(detail.WORK_ARRANGEMENT ?? "")
+                }
               />
 
               <StatStrip stats={stats} />
@@ -155,7 +159,7 @@ export function SrJobDetailModal({
 
             <BarFooter
               button={{
-                label: "Back to Request",
+                label: "Back to request",
                 icon: <ChevronLeft size={17} color={Colors.paper} strokeWidth={2.5} />,
                 onPress: onBack,
               }}

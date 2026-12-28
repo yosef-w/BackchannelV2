@@ -6,12 +6,26 @@
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
 );
-jest.mock("expo-notifications", () => ({}));
+const mockScheduled = new Map<string, any>();
+jest.mock("expo-notifications", () => ({
+  SchedulableTriggerInputTypes: { DATE: "date", TIME_INTERVAL: "timeInterval" },
+  scheduleNotificationAsync: jest.fn(async (n: any) => {
+    mockScheduled.set(n.identifier, n);
+  }),
+  cancelScheduledNotificationAsync: jest.fn(async (id: string) => {
+    mockScheduled.delete(id);
+  }),
+}));
 
 import {
   DAILY_DECK_WINDOW_DAYS,
+  cancelDailyDeckReminder,
   nextDeckReminderDates,
+  scheduleDailyDeckReminder,
+  scheduleUnfinishedDeckReminder,
+  unfinishedNudgeFits,
 } from "../localNotifications";
+import { useJobsStore } from "@/stores/useJobsStore";
 
 describe("nextDeckReminderDates", () => {
   it("starts today when 9:00 hasn't happened yet", () => {
@@ -46,5 +60,56 @@ describe("nextDeckReminderDates", () => {
   it("crosses a month boundary correctly", () => {
     const dates = nextDeckReminderDates(new Date(2026, 8, 29, 12, 0)); // Sep 29
     expect(dates.map((d) => d.getDate())).toEqual([30, 1, 2, 3, 4, 5, 6]);
+  });
+});
+
+describe("what gets armed", () => {
+  beforeEach(() => {
+    mockScheduled.clear();
+    useJobsStore.getState().reset();
+  });
+  const sponsorsOne = () =>
+    useJobsStore.getState().addSponsoredJob({ jobId: "1", atsJobId: "", title: "PM", company: "Acme" });
+
+  it("skips today once today's deck has been opened", () => {
+    const now = new Date(2026, 8, 26, 7, 30);
+    expect(nextDeckReminderDates(now, 7, true)[0].getDate()).toBe(27);
+  });
+
+  it("promises a sponsor applicants only when they have a role", async () => {
+    sponsorsOne();
+    await scheduleDailyDeckReminder("sponsor");
+    expect(mockScheduled.size).toBe(DAILY_DECK_WINDOW_DAYS);
+    // Not loaded yet isn't none: what's armed stays.
+    useJobsStore.getState().reset();
+    await scheduleDailyDeckReminder("sponsor");
+    expect(mockScheduled.size).toBe(DAILY_DECK_WINDOW_DAYS);
+    useJobsStore.getState().setRolesLoaded();
+    await scheduleDailyDeckReminder("sponsor");
+    expect(mockScheduled.size).toBe(0);
+  });
+
+  it("a cancel right after a schedule wins", async () => {
+    scheduleDailyDeckReminder("applicant");
+    await cancelDailyDeckReminder();
+    expect(mockScheduled.size).toBe(0);
+  });
+
+  it("nudges about today's cards only while it's still today, and not late", () => {
+    expect(unfinishedNudgeFits(new Date(2026, 8, 26, 10, 0))).toBe(true);
+    expect(unfinishedNudgeFits(new Date(2026, 8, 26, 14, 59))).toBe(true);
+    expect(unfinishedNudgeFits(new Date(2026, 8, 26, 15, 0))).toBe(false);
+    expect(unfinishedNudgeFits(new Date(2026, 8, 26, 21, 0))).toBe(false);
+  });
+
+  it("too late for a new nudge still clears the old one", async () => {
+    mockScheduled.set("unfinished-deck-reminder", {});
+    jest.useFakeTimers({ now: new Date(2026, 8, 26, 22, 0), doNotFake: ["nextTick", "setImmediate"] });
+    try {
+      await scheduleUnfinishedDeckReminder(3, "applicant");
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(mockScheduled.size).toBe(0);
   });
 });

@@ -1,5 +1,6 @@
 import {
   EMPTY_JOB_INSIGHTS,
+  insightPassages,
   promptAnswersToInsights,
 } from "../jobPromptInsights";
 
@@ -68,5 +69,32 @@ describe("promptAnswersToInsights", () => {
     expect(result.insiderInsights).toBe(
       "A PROMPT WE REMOVED FROM THE CATALOG — Still ships",
     );
+  });
+});
+
+describe("insightPassages", () => {
+  it("splits a saved field back into its prompts, blank lines and dashes included", () => {
+    const { dayToDay } = promptAnswersToInsights([
+      { question: "A TYPICAL WEEK HERE", answer: "Sprints — two weeks.\n\nThen demos." },
+      { question: "THE PACE OF THIS TEAM", answer: "Fast" },
+    ]);
+    expect(insightPassages(dayToDay, "Day-to-day")).toEqual([
+      { label: "A TYPICAL WEEK HERE", text: "Sprints — two weeks.\n\nThen demos." },
+      { label: "THE PACE OF THIS TEAM", text: "Fast" },
+    ]);
+  });
+
+  it("still recognises the saved spelling of a prompt it shows with accents", () => {
+    expect(insightPassages("WHAT MATTERS MORE THAN THE RESUME — Curiosity", "x")).toEqual([
+      { label: "WHAT MATTERS MORE THAN THE RÉSUMÉ", text: "Curiosity" },
+    ]);
+  });
+
+  it("keeps text that came from no prompt under the field's own name", () => {
+    expect(insightPassages("We ship on Fridays", "Day-to-day")).toEqual([
+      { label: "Day-to-day", text: "We ship on Fridays" },
+    ]);
+    expect(insightPassages("  ", "Day-to-day")).toEqual([]);
+    expect(insightPassages(null, "Day-to-day")).toEqual([]);
   });
 });

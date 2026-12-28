@@ -26,7 +26,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { DismissibleSheet } from "./DismissibleSheet";
+import { DismissibleSheet, SheetScrollView } from "./DismissibleSheet";
 import type { ReportReason } from "@/lib/api";
 import { Colors, Fonts, Radii, Type } from "@/constants/theme";
 
@@ -84,7 +84,7 @@ export function ReportUserSheet({
     // happens to be Modal-wrapped already — some are (ProfileDetailSheet),
     // some aren't (JobDetailModal's own root is a plain View, presented by
     // whatever screen embeds it). One Modal here is correct either way.
-    <Modal visible={visible} transparent animationType="none">
+    <Modal visible={visible} transparent animationType="none" onRequestClose={handleDismiss}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.overlay}
@@ -97,7 +97,11 @@ export function ReportUserSheet({
           <BlurView intensity={60} style={StyleSheet.absoluteFill} tint="dark" />
         </TouchableOpacity>
 
-        <DismissibleSheet scrollDismiss onDismiss={handleDismiss} style={styles.sheet}>
+        <DismissibleSheet scrollDismiss fitsScreen locked={isSubmitting} onDismiss={handleDismiss} style={styles.sheet}>
+        <SheetScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
         <Text style={styles.title}>Report {reportedName}</Text>
         <Text style={styles.subtitle}>
           {subtitle ?? "Reporting also blocks them: you won't be shown to each other again. What happened?"}
@@ -112,6 +116,8 @@ export function ReportUserSheet({
                 style={[styles.reasonRow, isSelected && styles.reasonRowSelected]}
                 onPress={() => setReason(value)}
                 activeOpacity={0.7}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isSelected }}
               >
                 <Text
                   style={[styles.reasonText, isSelected && styles.reasonTextSelected]}
@@ -125,7 +131,9 @@ export function ReportUserSheet({
             );
           })}
         </View>
+        </SheetScrollView>
 
+        {/* Below the scrolling part, so it stays in view above the keyboard. */}
         <TextInput
           style={styles.detailInput}
           placeholder="Add details (optional)"
@@ -134,6 +142,9 @@ export function ReportUserSheet({
           onChangeText={setDetail}
           multiline
           maxLength={500}
+          returnKeyType="done"
+          submitBehavior="blurAndSubmit"
+          accessibilityLabel="Details, optional"
         />
 
         <TouchableOpacity
@@ -141,6 +152,9 @@ export function ReportUserSheet({
           onPress={() => reason && onSubmit(reason, detail)}
           disabled={isSubmitting || !reason}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isSubmitting || !reason, busy: isSubmitting }}
+          accessibilityHint={reason ? undefined : "Choose a reason first"}
         >
           {isSubmitting ? (
             <ActivityIndicator size="small" color={Colors.paper} />
@@ -153,6 +167,7 @@ export function ReportUserSheet({
           onPress={handleDismiss}
           disabled={isSubmitting}
           activeOpacity={0.7}
+          accessibilityRole="button"
         >
           <Text style={styles.cancelBtnText}>Cancel</Text>
         </TouchableOpacity>

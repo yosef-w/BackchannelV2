@@ -26,7 +26,8 @@ import {
   likeJob,
   requestSponsorForJob,
 } from "@/lib/api";
-import { formatSalary } from "@/types/jobs";
+import { parseEmploymentType, workArrangementLabel } from "@/types/jobs";
+import { formatPay } from "@/utils/pay";
 import type { BrowseJobResponse } from "@/types/jobs";
 import { Check, Heart, Lock, MapPin, Search, X } from "@/components/ui/icons";
 import {
@@ -102,6 +103,7 @@ import {
   trackSponsorRequested,
 } from "@/lib/analytics/mixpanel";
 import { factLabel } from "./jobs/factLabel";
+import { formatExperienceLevel } from "./jobs/jobTransforms";
 import { placeFilter } from "./jobs/placeFilter";
 
 function parseSkillsField(raw: string | null | undefined): string[] {
@@ -309,9 +311,12 @@ function MarketplaceJobCard({
   }));
 
   const pills: string[] = [];
-  if (job.IS_REMOTE) pills.push("Remote");
-  if (job.EMPLOYMENT_TYPES) pills.push(factLabel(job.EMPLOYMENT_TYPES));
-  if (job.EXPERIENCE_LEVEL) pills.push(factLabel(job.EXPERIENCE_LEVEL));
+  const arrangement = workArrangementLabel(null, job.IS_REMOTE, job.FULL_LOCATION);
+  if (arrangement) pills.push(arrangement);
+  const type = parseEmploymentType(job.EMPLOYMENT_TYPES);
+  if (type) pills.push(type);
+  const level = factLabel(formatExperienceLevel(job.EXPERIENCE_LEVEL));
+  if (level) pills.push(level);
   const hasSalary = !!(job.SALARY_ANNUAL_MIN || job.SALARY_ANNUAL_MAX);
 
   return (
@@ -396,11 +401,11 @@ function MarketplaceJobCard({
             ) : hasSalary ? (
               <View style={styles.salaryBadge}>
                 <Text style={styles.salaryBadgeText} numberOfLines={1}>
-                  {formatSalary(
+                  {formatPay(
                     job.SALARY_ANNUAL_MIN,
                     job.SALARY_ANNUAL_MAX,
                     job.SALARY_CURRENCY,
-                  ).replace(" - ", "–")}
+                  )}
                 </Text>
               </View>
             ) : null}
@@ -784,17 +789,17 @@ export function ApplicantJobsBrowseView() {
     if (selectedJob.SALARY_ANNUAL_MIN || selectedJob.SALARY_ANNUAL_MAX) {
       detailStats.push({
         label: "Salary",
-        value: formatSalary(
+        value: formatPay(
           selectedJob.SALARY_ANNUAL_MIN,
           selectedJob.SALARY_ANNUAL_MAX,
           selectedJob.SALARY_CURRENCY,
-        ).replace(" - ", "–"),
+        ),
       });
     }
-    if (selectedJob.EXPERIENCE_LEVEL)
-      detailStats.push({ label: "Level", value: selectedJob.EXPERIENCE_LEVEL });
-    if (selectedJob.EMPLOYMENT_TYPES)
-      detailStats.push({ label: "Type", value: selectedJob.EMPLOYMENT_TYPES });
+    const level = factLabel(formatExperienceLevel(selectedJob.EXPERIENCE_LEVEL));
+    if (level) detailStats.push({ label: "Level", value: level });
+    const type = parseEmploymentType(selectedJob.EMPLOYMENT_TYPES);
+    if (type) detailStats.push({ label: "Type", value: type });
   }
   const detailSkills = selectedJob ? parseSkillsField(selectedJob.SKILLS) : [];
 
@@ -1016,7 +1021,13 @@ export function ApplicantJobsBrowseView() {
                   title={selectedJob.TITLE}
                   company={selectedJob.ORGANIZATION}
                   location={selectedJob.FULL_LOCATION || undefined}
-                  remote={!!selectedJob.IS_REMOTE}
+                  remote={
+                    workArrangementLabel(
+                      null,
+                      selectedJob.IS_REMOTE,
+                      selectedJob.FULL_LOCATION,
+                    ) === "Remote"
+                  }
                   onClose={closeDetail}
                 />
                 <StatStrip stats={detailStats} />

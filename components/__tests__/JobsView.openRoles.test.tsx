@@ -19,13 +19,26 @@ jest.mock("@/components/ui/DismissibleSheet", () => {
 jest.mock("expo-blur", () => ({ BlurView: jest.requireActual("react-native").View }));
 jest.mock("expo-haptics", () => new Proxy({}, { get: () => () => Promise.resolve() }));
 jest.mock("@/lib/analytics/mixpanel", () => new Proxy({}, { get: () => () => {} }));
-jest.mock("@/components/jobs/create/CreateJobFlowScreen", () => ({ CreateJobFlowScreen: () => null }));
-jest.mock("@/components/ui/ProfileDetailSheet", () => ({ ProfileDetailSheet: () => null }));
+const mockFlow: { props: any } = { props: null };
+jest.mock("@/components/jobs/create/CreateJobFlowScreen", () => ({
+  CreateJobFlowScreen: (props: any) => {
+    mockFlow.props = props;
+    return null;
+  },
+}));
+const mockPerson: { props: any } = { props: null };
+jest.mock("@/components/ui/ProfileDetailSheet", () => ({
+  ProfileDetailSheet: (props: any) => {
+    mockPerson.props = props;
+    return null;
+  },
+}));
 jest.mock("@/components/shell/ShellContext", () => ({
   useShell: () => ({ navigateToMessages: jest.fn() }),
 }));
+const mockInvalidate = jest.fn();
 jest.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: jest.fn() }),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
 }));
 jest.mock("@/lib/api", () => ({
   browseJobs: jest.fn(),
@@ -205,5 +218,117 @@ it("the logo field doesn't open on a stock photo link", async () => {
   fireEvent.press(t.getByLabelText("More for Mine m1"));
   fireEvent.press(t.getByText("Replace logo"));
   expect(t.getByLabelText("Logo image link").props.value).toBe("");
+  t.unmount();
+});
+
+const asker = (id: string, name: string) => ({
+  APPLICANT_USER_ID: id,
+  FIRST_NAME: name,
+  LAST_NAME: "X",
+  POSITIONS: '["Designer"]',
+  LOCATION: "Austin, TX",
+  STATUS: "ACTIVE",
+  LIKED_AT: "2026-12-01T00:00:00Z",
+});
+const waitingRole = (id: string) => ({ ...mine(id), PENDING_LIKES_COUNT: 1 });
+const deferred = () => {
+  let resolve: (v: unknown) => void = () => {};
+  const promise = new Promise((r) => (resolve = r));
+  return { promise, resolve };
+};
+const review = (t: ReturnType<typeof render>, id: string) =>
+  fireEvent.press(t.getByLabelText(`Review who wants your referral for Mine ${id}`));
+
+it("says they're all sponsored, not that there are none", async () => {
+  mocked.getMyJobs.mockResolvedValue({ jobs: [mine("m1", "1")] });
+  const t = render(<JobsView />);
+  await settle();
+  expect(t.getByText("You're sponsoring every open role at Meta.")).toBeTruthy();
+  expect(t.queryByText(/can.t see open roles/)).toBeNull();
+  t.unmount();
+});
+
+it("a slow answer for one role never fills another role's list", async () => {
+  mocked.getMyJobs.mockResolvedValue({ jobs: [waitingRole("s1"), waitingRole("s2")] });
+  mocked.getJobApplicantsLikes.mockResolvedValue({ applicants: [] });
+  const t = render(<JobsView />);
+  await settle();
+  const slow = deferred();
+  const quick = deferred();
+  mocked.getJobApplicantsLikes.mockImplementation((id: string) =>
+    id === "s1" ? slow.promise : quick.promise,
+  );
+  review(t, "s1");
+  review(t, "s2");
+  await act(async () => quick.resolve({ applicants: [asker("u2", "Bo")] }));
+  await act(async () => slow.resolve({ applicants: [asker("u1", "Ana")] }));
+  await settle();
+  expect(t.getByText("Bo X")).toBeTruthy();
+  expect(t.queryByText("Ana X")).toBeNull();
+  t.unmount();
+});
+
+it("a failed connect leaves the person open; a report takes them off the list", async () => {
+  mocked.getMyJobs.mockResolvedValue({ jobs: [waitingRole("p1")] });
+  mocked.getJobApplicantsLikes.mockResolvedValue({ applicants: [asker("u1", "Ana")] });
+  mocked.likeProfile.mockRejectedValue(new Error("offline"));
+  const t = render(<JobsView />);
+  await settle();
+  review(t, "p1");
+  await settle();
+  // The place is a place, not an employer.
+  expect(t.getByText("Designer · Austin, TX")).toBeTruthy();
+  fireEvent.press(t.getByLabelText("Ana X, Designer · Austin, TX"));
+  await settle(300);
+  expect(mockPerson.props.initial.company).toBe("");
+  await act(async () => mockPerson.props.primaryCta.onPress());
+  expect(mockPerson.props.primaryCta.label).toBe("Connect with Ana");
+  await act(async () => mockPerson.props.onReported());
+  expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["matchesScreen"] });
+  expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["conversations"] });
+  mocked.getJobApplicantsLikes.mockReturnValue(new Promise(() => {}));
+  t.unmount();
+});
+
+const publish = (url: string, title: string) => ({
+  url,
+  structured: { title },
+  canRefer: true,
+  rawText: "",
+  insights: { dayToDay: "", teamCulture: "", idealCandidate: "", insiderInsights: "" },
+});
+
+it("closing the flow mid-publish doesn't block the next role, and still says how it went", async () => {
+  const slow = deferred();
+  mocked.createJobFromUrl.mockReturnValueOnce(slow.promise).mockResolvedValueOnce({ job_id: "b" });
+  const t = render(<JobsView />);
+  await settle();
+  await act(async () => {
+    void mockFlow.props.onPublish(publish("https://a.co/a", "Role A"));
+  });
+  act(() => mockFlow.props.onClose());
+  fireEvent.press(t.getByText("New role"));
+  await act(async () => mockFlow.props.onPublish(publish("https://a.co/b", "Role B")));
+  await settle();
+  expect(mockFlow.props.published).toBe(true);
+  await act(async () => slow.resolve({ job_id: "a" }));
+  await settle();
+  expect(useToastStore.getState().message).toBe("Published Role A.");
+  t.unmount();
+});
+
+it("a publish whose answer was lost isn't called a failure when the role is there", async () => {
+  mocked.createJobFromUrl.mockRejectedValue(Object.assign(new Error("lost"), { name: "NetworkError" }));
+  const t = render(<JobsView />);
+  await settle();
+  mocked.getMyJobs.mockResolvedValue({
+    jobs: [mine("m1"), { ...mine("new"), URL: "https://a.co/lost" }],
+  });
+  fireEvent.press(t.getByText("New role"));
+  await act(async () => {
+    mockFlow.props.onPublish(publish("https://a.co/lost", "Role L"));
+  });
+  await settle(1700);
+  expect(mockFlow.props.published).toBe(true);
   t.unmount();
 });

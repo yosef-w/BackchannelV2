@@ -21,6 +21,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { SheetScrollView } from "@/components/ui/DismissibleSheet";
 import { Colors, Fonts } from "@/constants/theme";
+import { hitSlopTo44 } from "@/lib/responsive";
 import type { Applicant } from "../jobTransforms";
 import { RoleSheet } from "./RoleSheet";
 
@@ -128,7 +129,7 @@ export function ReviewInterestSheet({
               ordered.map((a) => {
                 const done = isDone(a);
                 const busy = connectingId === a.id;
-                const line = [a.role, a.company].filter(Boolean).join(" · ");
+                const line = [a.role, a.location].filter(Boolean).join(" · ");
                 return (
                   <View key={a.id} style={styles.row}>
                     <TouchableOpacity
@@ -155,6 +156,7 @@ export function ReviewInterestSheet({
                       <TouchableOpacity
                         onPress={() => onSayHi(a)}
                         style={styles.sayHi}
+                        hitSlop={hitSlopTo44(60, 38)}
                         accessibilityRole="button"
                         accessibilityLabel={`Connected with ${a.name}. Say hi`}
                       >
@@ -166,6 +168,7 @@ export function ReviewInterestSheet({
                         onPress={() => !busy && onConnect(a)}
                         pressedScale={0.95}
                         style={styles.connect}
+                        hitSlop={hitSlopTo44(92, 38)}
                         accessibilityRole="button"
                         accessibilityLabel={`Connect with ${a.name}`}
                       >

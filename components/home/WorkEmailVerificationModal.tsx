@@ -1,3 +1,4 @@
+import { isRateLimited } from "@/lib/apiError";
 import { SheetOverlay } from "@/components/ui/SheetOverlay";
 import { ChevronRight, Info } from "@/components/ui/icons";
 import React, { useEffect, useState } from "react";
@@ -18,9 +19,10 @@ import {
   trackWorkEmailVerifyChecked,
 } from "@/lib/analytics/mixpanel";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
-import { DismissibleSheet } from "../ui/DismissibleSheet";
+import { DismissibleSheet, SheetScrollView } from "../ui/DismissibleSheet";
 import { DoorPop } from "@/components/brand/DoorPieces";
 import { Colors, Fonts, Radii, Type } from "@/constants/theme";
+import { hitSlopTo44 } from "@/lib/responsive";
 
 interface WorkEmailVerificationModalProps {
   visible: boolean;
@@ -95,7 +97,10 @@ export function WorkEmailVerificationModal({
     onClose();
   };
 
-  const displayedEmail = pendingWorkEmail ?? profileData?.personal?.workEmail ?? "";
+  const displayedEmail = (pendingWorkEmail || profileData?.personal?.workEmail || "").trim();
+  // With no address on file nothing was sent, so there is no mail to open or
+  // link to resend: ask for the address first.
+  const editing = isEditingWorkEmail || !displayedEmail;
 
   // Extracted so both the "Save & resend" button's onPress AND the
   // TextInput's Return key (added for keyboard-only submission — a short
@@ -142,9 +147,8 @@ export function WorkEmailVerificationModal({
         tone: "success",
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Couldn't send.";
       setEmailVerifStatus({
-        text: msg.toLowerCase().includes("rate")
+        text: isRateLimited(err)
           ? "Too many sends. Please wait a bit and try again."
           : "Couldn't send to that address. Please try again.",
         tone: "error",
@@ -162,7 +166,8 @@ export function WorkEmailVerificationModal({
     >
       <DismissibleSheet
         onDismiss={resetAndClose}
-        fullSheetGesture
+        scrollDismiss
+        fitsScreen
         style={styles.emailVerifModal}
       >
         {showVerifiedBeat ? (
@@ -177,68 +182,25 @@ export function WorkEmailVerificationModal({
           </View>
         ) : (
           <>
+        <SheetScrollView keyboardShouldPersistTaps="handled">
         <Text style={styles.emailVerifEyebrow}>
           {heldFor ? `YOUR CONNECT WITH ${heldFor.toUpperCase()} IS SAVED` : "FOR SPONSORS"}
         </Text>
         <Text style={styles.emailVerifTitle}>
-          Verify your <Text style={styles.emailVerifTitleEm}>work email.</Text>
+          {displayedEmail ? "Verify" : "Add"} your <Text style={styles.emailVerifTitleEm}>work email.</Text>
         </Text>
 
-        {isEditingWorkEmail ? (
-          <View style={styles.emailVerifEditBlock}>
-            <Text style={styles.emailVerifEditLabel}>
-              Update your work email
-            </Text>
-            <TextInput
-              value={editedWorkEmail}
-              onChangeText={setEditedWorkEmail}
-              placeholder="name@company.com"
-              placeholderTextColor={Colors.muted}
-              style={styles.emailVerifEditInput}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoFocus
-              returnKeyType="send"
-              onSubmitEditing={handleSaveWorkEmail}
-              editable={!emailVerifyLoading}
-            />
-            <View style={styles.emailVerifEditActions}>
-              <TouchableOpacity
-                onPress={() => {
-                  setIsEditingWorkEmail(false);
-                  setEditedWorkEmail("");
-                  setEmailVerifStatus(null);
-                }}
-                style={styles.emailVerifEditCancel}
-                activeOpacity={0.7}
-                disabled={emailVerifyLoading}
-              >
-                <Text style={styles.emailVerifEditCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSaveWorkEmail}
-                style={styles.emailVerifEditSave}
-                activeOpacity={0.8}
-                disabled={emailVerifyLoading}
-              >
-                {emailVerifyLoading ? (
-                  <ActivityIndicator size="small" color={Colors.paper} />
-                ) : (
-                  <Text style={styles.emailVerifEditSaveText}>
-                    Save & resend
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
+        {editing ? (
+          <Text style={styles.emailVerifSubtitle}>
+            {displayedEmail
+              ? "We'll send a new link to the address you enter."
+              : "To connect with applicants, confirm where you work. We'll send a link to this address."}
+          </Text>
         ) : (
           <>
             <Text style={styles.emailVerifSubtitle}>
-              To connect with candidates, open the link we sent to{" "}
-              <Text style={styles.emailVerifAddress}>
-                {displayedEmail || "your work address"}
-              </Text>
+              To connect with applicants, open the link we sent to{" "}
+              <Text style={styles.emailVerifAddress}>{displayedEmail}</Text>
             </Text>
             <TouchableOpacity
               onPress={() => {
@@ -247,31 +209,91 @@ export function WorkEmailVerificationModal({
                 setEmailVerifStatus(null);
               }}
               activeOpacity={0.7}
+              hitSlop={hitSlopTo44(160, 30)}
+              accessibilityRole="button"
             >
               <Text style={styles.emailVerifEditLink}>
                 Wrong email? Update it
               </Text>
             </TouchableOpacity>
+
+            <View style={styles.emailVerifSpamHint}>
+              <Info color={Colors.muted} size={13} strokeWidth={2} />
+              <Text style={styles.emailVerifSpamHintText}>
+                Don&apos;t see it? Check your spam or junk folder. It can take a
+                minute to arrive.
+              </Text>
+            </View>
+
+            <View style={styles.emailVerifInfoBox}>
+              <Text style={styles.emailVerifInfoText}>
+                This keeps the network trusted. Every applicant knows
+                they&apos;re talking to a real, verified professional.
+              </Text>
+            </View>
           </>
         )}
+        </SheetScrollView>
 
-        <View style={styles.emailVerifSpamHint}>
-          <Info color={Colors.muted} size={13} strokeWidth={2} />
-          <Text style={styles.emailVerifSpamHintText}>
-            Don&apos;t see it? Check your spam or junk folder. It can take a
-            minute to arrive.
-          </Text>
-        </View>
-
-        <View style={styles.emailVerifInfoBox}>
-          <Text style={styles.emailVerifInfoText}>
-            This keeps the network trusted. Every candidate knows they&apos;re
-            talking to a real, verified professional.
-          </Text>
-        </View>
-
+        {/* Below the scrolling part, so it stays in view above the keyboard. */}
+        {editing ? (
+          <View style={styles.emailVerifEditBlock}>
+            <TextInput
+              value={editedWorkEmail}
+              onChangeText={setEditedWorkEmail}
+              placeholder="name@company.com"
+              placeholderTextColor={Colors.muted}
+              style={styles.emailVerifEditInput}
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              returnKeyType="send"
+              onSubmitEditing={handleSaveWorkEmail}
+              editable={!emailVerifyLoading}
+              accessibilityLabel="Work email"
+            />
+            <View style={styles.emailVerifEditActions}>
+              {!!displayedEmail && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setIsEditingWorkEmail(false);
+                    setEditedWorkEmail("");
+                    setEmailVerifStatus(null);
+                  }}
+                  style={styles.emailVerifEditCancel}
+                  activeOpacity={0.7}
+                  disabled={emailVerifyLoading}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.emailVerifEditCancelText}>Cancel</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                onPress={handleSaveWorkEmail}
+                style={styles.emailVerifEditSave}
+                activeOpacity={0.8}
+                disabled={emailVerifyLoading}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: emailVerifyLoading, busy: emailVerifyLoading }}
+              >
+                {emailVerifyLoading ? (
+                  <ActivityIndicator size="small" color={Colors.paper} />
+                ) : (
+                  <Text style={styles.emailVerifEditSaveText}>
+                    {displayedEmail ? "Save and resend" : "Send link"}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <>
         <TouchableOpacity
           style={styles.emailVerifPrimaryBtn}
+          accessibilityRole="button"
           onPress={() => {
             Linking.openURL("message:").catch(() => {
               setEmailVerifStatus({
@@ -288,6 +310,7 @@ export function WorkEmailVerificationModal({
 
         <TouchableOpacity
           style={styles.emailVerifSecondaryBtn}
+          accessibilityRole="button"
           onPress={async () => {
             setEmailVerifyLoading(true);
             setEmailVerifStatus(null);
@@ -335,6 +358,8 @@ export function WorkEmailVerificationModal({
             </Text>
           )}
         </TouchableOpacity>
+          </>
+        )}
 
         {emailVerifStatus ? (
           <Text
@@ -355,8 +380,10 @@ export function WorkEmailVerificationModal({
           never received it. Prefers the in-modal pendingWorkEmail (the
           corrected address from the "Update it" flow) over whatever's on
           file. Backend rate-limits to 5/hour per user. */}
+        {!editing && (
         <TouchableOpacity
           style={styles.emailVerifTesterBtn}
+          accessibilityRole="button"
           disabled={resending}
           onPress={async () => {
             // Only async action in this file with no in-flight guard before
@@ -365,27 +392,18 @@ export function WorkEmailVerificationModal({
             // with no UI feedback either; guard it like every sibling
             // action in this file.
             if (resending) return;
-            const workEmail = pendingWorkEmail ?? profileData?.personal?.workEmail;
-            if (!workEmail) {
-              setEmailVerifStatus({
-                text: "We don't have your work email. Tap 'Update it' to add one.",
-                tone: "error",
-              });
-              return;
-            }
             setEmailVerifStatus(null);
             setResending(true);
             try {
-              await authApi.sendWorkEmailVerification(workEmail);
+              await authApi.sendWorkEmailVerification(displayedEmail);
               trackWorkEmailResendRequested();
               setEmailVerifStatus({
                 text: "Sent! Check your inbox and spam folder.",
                 tone: "success",
               });
             } catch (err) {
-              const msg = err instanceof Error ? err.message : "Couldn't resend.";
               setEmailVerifStatus({
-                text: msg.toLowerCase().includes("rate")
+                text: isRateLimited(err)
                   ? "Too many resends. Please wait a bit and try again."
                   : "Couldn't resend. Please try again.",
                 tone: "error",
@@ -402,6 +420,7 @@ export function WorkEmailVerificationModal({
             <Text style={styles.emailVerifTesterBtnText}>Resend email</Text>
           )}
         </TouchableOpacity>
+        )}
 
         {/* Dev-only bypass for internal testing — never shown in a
             production build. This gate exists to keep unverified
@@ -576,14 +595,6 @@ const styles = StyleSheet.create({
   emailVerifEditBlock: {
     width: "100%",
     marginVertical: 8,
-  },
-  emailVerifEditLabel: {
-    fontSize: 12,
-    fontFamily: Fonts.sansBold,
-    color: Colors.body,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    marginBottom: 8,
   },
   emailVerifEditInput: {
     width: "100%",

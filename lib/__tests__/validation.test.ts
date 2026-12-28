@@ -102,7 +102,13 @@ describe("isValidUrl / normalizeUrl", () => {
     expect(isValidUrl("https://site.com")).toBe(true);
   });
 
+  it.each(["site.com?x=1", "site.com:8080/a", "a.com#h", "https://a.com/?b=c"])(
+    "accepts %s",
+    (url) => expect(isValidUrl(url)).toBe(true),
+  );
+
   it("rejects non-URLs", () => {
+    expect(isValidUrl("site.com:port")).toBe(false);
     expect(isValidUrl("not a url")).toBe(false);
     expect(isValidUrl("")).toBe(false);
   });

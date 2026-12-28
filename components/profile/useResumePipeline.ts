@@ -1,8 +1,5 @@
-import {
-    classifyResume,
-    getExtractedResumeText,
-    uploadAndParseResume,
-} from "@/lib/api";
+import { getExtractedResumeText, uploadAndParseResume } from "@/lib/api";
+import { errorText } from "@/lib/apiError";
 import { trackResumeReuploaded } from "@/lib/analytics/mixpanel";
 import { Sentry } from "@/lib/sentry";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -10,6 +7,7 @@ import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import * as DocumentPicker from "expo-document-picker";
 import { useEffect } from "react";
 import { create } from "zustand";
+import { classifyKeepingTyped, typedAnswersNow } from "./classifyKeepingTyped";
 
 // Matches the onboarding uploader's cap (ApplicantQuestionnaire.tsx) — this
 // screen had no size guard at all, so a résumé too large to realistically
@@ -31,8 +29,14 @@ type ResumeUploadStep = "idle" | "uploading" | "analyzing" | "done" | "error";
 interface ResumePipelineState {
   step: ResumeUploadStep;
   fieldsUpdated: string[];
-  /** When the résumé on file was uploaded. */
+  /** There's a résumé on file. */
+  onFile: boolean;
+  /** When it was uploaded, if that happened in this session. The server only
+   * says when the profile last changed (see `profileChangedAt`). */
   lastUpdated: string | null;
+  /** When the applicant's profile last changed at all, so the résumé is at
+   * least this old. */
+  profileChangedAt: string | null;
   error: string | null;
   elapsedSecs: number;
 }
@@ -40,7 +44,9 @@ interface ResumePipelineState {
 const INITIAL: ResumePipelineState = {
   step: "idle",
   fieldsUpdated: [],
+  onFile: false,
   lastUpdated: null,
+  profileChangedAt: null,
   error: null,
   elapsedSecs: 0,
 };
@@ -101,7 +107,9 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
   const {
     step: resumeUploadStep,
     fieldsUpdated: resumeFieldsUpdated,
+    onFile: resumeOnFile,
     lastUpdated: resumeLastUpdated,
+    profileChangedAt: resumeProfileChangedAt,
     error: resumeUploadError,
     elapsedSecs: resumeElapsedSecs,
   } = useResumePipelineStore();
@@ -133,8 +141,9 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
           "[Resume] ✅ Resume status response:",
           JSON.stringify(r, null, 2),
         );
-        if (r.extracted_resume_text && r.updated_at)
-          setPipeline({ lastUpdated: r.updated_at });
+        if (r.extracted_resume_text) {
+          setPipeline({ onFile: true, profileChangedAt: r.updated_at });
+        }
         if (!r.extracted_resume_text) {
           console.log(
             "[Resume] ℹ️ No resume text on file yet — user hasn't uploaded a resume.",
@@ -191,9 +200,44 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
   };
 
   const formatFieldName = (field: string): string =>
-    field.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    field.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+  /** The chosen PDF, or null if there's nothing to upload. */
+  const pickResume = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf"],
+        copyToCacheDirectory: true,
+      });
+      const file = result.canceled ? undefined : result.assets?.[0];
+      if (!file) return null;
+      if (file.size && file.size > RESUME_MAX_SIZE_BYTES) {
+        setPipeline({
+          step: "error",
+          error: "That résumé is over 10 MB. Please upload a smaller file.",
+        });
+        return null;
+      }
+      return file;
+    } catch (err) {
+      // A double tap: the picker from the first one is already open.
+      if (err instanceof Error && /in progress/i.test(err.message)) return null;
+      Sentry.captureException(err, { tags: { flow: "resume_pick" } });
+      setPipeline({
+        step: "error",
+        error: "Couldn't open your files. Please try again.",
+      });
+      return null;
+    }
+  };
 
   const handleResumeUpload = async () => {
+    // Picked first: opening the picker and backing out must not end an
+    // earlier upload that's still being checked on (attemptLateRecovery).
+    const pickedIn = session;
+    const file = await pickResume();
+    if (!file || pickedIn !== session) return;
+
     // Supersede whatever attempt (if any) is still in flight: stop this
     // hook from reacting to it going forward, and stop listening on its
     // controller. The real request may keep running server-side regardless
@@ -219,16 +263,6 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       null;
 
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["application/pdf"],
-        copyToCacheDirectory: true,
-      });
-      if (result.canceled || !result.assets?.[0]) {
-        console.log("[Resume] ℹ️ File picker cancelled or no file selected.");
-        return;
-      }
-
-      const file = result.assets[0];
       console.log("[Resume] 📄 File selected:", {
         name: file.name,
         mimeType: file.mimeType,
@@ -236,13 +270,8 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
         uri: file.uri,
       });
 
-      if (file.size && file.size > RESUME_MAX_SIZE_BYTES) {
-        setPipeline({
-          step: "error",
-          error: "That résumé is over 10 MB. Please upload a smaller file.",
-        });
-        return;
-      }
+      // Their own name and bio, to survive the reading.
+      const typed = typedAnswersNow();
 
       // Fresh abort controller for this upload session
       controller = new AbortController();
@@ -272,7 +301,7 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
               () =>
                 reject(
                   new Error(
-                    `${label} is taking too long (>${ms / 1000}s). We'll keep checking in the background and update this automatically if it finishes.`,
+                    `${label} is taking longer than usual. We'll keep checking and update your profile if it finishes.`,
                   ),
                 ),
               ms,
@@ -315,6 +344,7 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
         setPipeline({
           step: "done",
           fieldsUpdated,
+          onFile: true,
           lastUpdated: new Date().toISOString(),
           error: null,
           elapsedSecs: 0,
@@ -375,12 +405,9 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
           console.log(
             "[Resume] ✅ Late recheck found extracted text — resuming with classify.",
           );
-          const classifyResult = await classifyResume(activeController.signal);
-          const allUpdated = [
-            ...(classifyResult.applicant_fields_updated || []),
-            ...(classifyResult.user_fields_updated || []),
-          ];
-          await finishSuccess(allUpdated);
+          await finishSuccess(
+            await classifyKeepingTyped(typed, activeController.signal),
+          );
         } catch (err) {
           const name = err instanceof Error ? err.name : "";
           if (name === "AbortError") return; // superseded/cancelled meanwhile — expected
@@ -404,7 +431,7 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       const parseResult = await withTimeout(
         uploadAndParseResume(form, activeController.signal),
         120_000,
-        "Resume upload",
+        "Your résumé upload",
       );
       console.log("[Resume] ✅ Upload+parse response:", {
         message: parseResult.message,
@@ -429,8 +456,8 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
           serverMsg?.includes("configured");
         const err: Error & { resumeDefinitiveFailure?: boolean } = new Error(
           isServiceError
-            ? `Resume uploaded but text could not be read — ${serverMsg}`
-            : "Resume uploaded but text extraction failed. Please try a PDF with selectable (non-scanned) text.",
+            ? "Your résumé uploaded, but we couldn't read it just now. Please try again in a few minutes."
+            : "We couldn't read any text in that PDF. Please try one that isn't a scan or a photo.",
         );
         err.resumeDefinitiveFailure = true;
         throw err;
@@ -440,22 +467,13 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       if (isCurrent()) setPipeline({ step: "analyzing" });
       phaseStartedAt = Date.now();
       console.log("[Resume] 🤖 Calling POST /api/resume/classify/ ...");
-      const classifyResult = await withTimeout(
-        classifyResume(activeController.signal),
+      const fieldsUpdated = await withTimeout(
+        classifyKeepingTyped(typed, activeController.signal),
         120_000,
-        "AI analysis",
+        "Reading your résumé",
       );
-      console.log("[Resume] ✅ Classify response:", {
-        message: classifyResult.message,
-        applicant_fields_updated: classifyResult.applicant_fields_updated,
-        user_fields_updated: classifyResult.user_fields_updated,
-      });
-
-      const allUpdated = [
-        ...(classifyResult.applicant_fields_updated || []),
-        ...(classifyResult.user_fields_updated || []),
-      ];
-      await finishSuccess(allUpdated);
+      console.log("[Resume] ✅ Classify filled:", fieldsUpdated);
+      await finishSuccess(fieldsUpdated);
     } catch (err) {
       if (isCurrent()) {
         stopElapsedTimer();
@@ -486,7 +504,7 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
       Sentry.captureException(err, { tags: { flow: "resume_upload" } });
       setPipeline({
         step: "error",
-        error: errMessage || "Upload failed. Please try again.",
+        error: errorText(err, "Upload failed. Please try again."),
       });
 
       const isDefinitive =
@@ -507,7 +525,9 @@ export function useResumePipeline(userType: "applicant" | "sponsor") {
     resumeUploadStep,
     setResumeUploadStep,
     resumeFieldsUpdated,
+    resumeOnFile,
     resumeLastUpdated,
+    resumeProfileChangedAt,
     resumeUploadError,
     resumeElapsedSecs,
     handleResumeUpload,

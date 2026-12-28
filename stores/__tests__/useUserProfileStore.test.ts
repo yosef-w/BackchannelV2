@@ -46,6 +46,7 @@ beforeEach(async () => {
   // Reset the sync-relevant slice between tests (module-scope zustand store
   // persists across tests otherwise).
   useUserProfileStore.setState({
+    isLoaded: true, // nothing is sent before that: useUserProfileStore.load.test
     dirtyFields: new Set(),
     needsSync: false,
     isSyncing: false,

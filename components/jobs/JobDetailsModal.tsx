@@ -7,7 +7,7 @@ import {
     MapPin,
 } from "@/components/ui/icons";
 import type { Job } from "@/types/jobs";
-import { formatSalary } from "@/types/jobs";
+import { formatPay } from "@/utils/pay";
 import { BlurView } from "expo-blur";
 import React from "react";
 import {
@@ -58,9 +58,8 @@ export function JobDetailsModal({
   // Stage Manager window.
   const { height: windowHeight } = useWindowDimensions();
   const salaryText = job
-    ? job.salaryMin && job.salaryMax
-      ? formatSalary(job.salaryMin, job.salaryMax, job.salaryCurrency)
-      : (job.salary || "").trim()
+    ? formatPay(job.salaryMin, job.salaryMax, job.salaryCurrency) ||
+      (job.salary || "").trim()
     : "";
   return (
     <View style={jobsModalStyles.modalOverlay}>

@@ -8,20 +8,30 @@ import { act, renderHook } from "@testing-library/react-native";
 jest.mock("@/lib/sentry", () => ({ Sentry: { captureException: jest.fn() } }));
 jest.mock("@/lib/analytics/mixpanel", () => ({ trackResumeReuploaded: jest.fn() }));
 jest.mock("expo-document-picker", () => ({
-  getDocumentAsync: async () => ({ canceled: false, assets: [{ uri: "file:///cv.pdf", name: "cv.pdf", size: 10 }] }),
+  getDocumentAsync: async () =>
+    mockCancelPicker
+      ? { canceled: true, assets: null }
+      : { canceled: false, assets: [{ uri: "file:///cv.pdf", name: "cv.pdf", size: 10 }] },
 }));
+let mockCancelPicker = false;
+let mockChangedAt: string | null = null;
+const mockPutBack = jest.fn();
 let mockOnFile: string | null = null;
 let mockFailUpload: (e: Error) => void = () => {};
-const mockClassify = jest.fn(async () => ({ applicant_fields_updated: ["skills"], user_fields_updated: [] }));
+const mockClassify = jest.fn(async () => ({
+  applicant_fields_updated: ["skills", "resume_data"],
+  user_fields_updated: [] as string[],
+}));
 let mockFinishUpload: (v: unknown) => void = () => {};
 jest.mock("@/lib/api", () => ({
-  getExtractedResumeText: async () => ({ extracted_resume_text: mockOnFile, updated_at: null, message: "" }),
+  getExtractedResumeText: async () => ({ extracted_resume_text: mockOnFile, updated_at: mockChangedAt, message: "" }),
   uploadAndParseResume: () =>
     new Promise((resolve, reject) => {
       mockFinishUpload = resolve;
       mockFailUpload = reject;
     }),
   classifyResume: () => mockClassify(),
+  updateGeneralProfile: (...a: unknown[]) => mockPutBack(...a),
 }));
 const mockFetchProfile = jest.fn(async () => {});
 jest.mock("@/stores/useUserProfileStore", () => {
@@ -29,7 +39,7 @@ jest.mock("@/stores/useUserProfileStore", () => {
   return {
     useUserProfileStore: create(() => ({
       fetchFromBackend: () => mockFetchProfile(),
-      data: { professional: { experiences: [] }, education: { entries: [] }, skills: [] },
+      data: { personal: { firstName: "Liz", lastName: "Chen" }, professional: { experiences: [], summary: "" }, education: { entries: [] }, skills: [] },
     })),
   };
 });
@@ -55,6 +65,9 @@ beforeEach(() => {
   mockFetchProfile.mockClear();
   mockClassify.mockClear();
   mockOnFile = null;
+  mockCancelPicker = false;
+  mockChangedAt = null;
+  mockPutBack.mockReset().mockResolvedValue({});
   useAuthStore.setState({ isAuthenticated: true, role: "Applicant" } as never);
   resetResumePipeline();
 });
@@ -111,4 +124,52 @@ it.each([
   });
   expect(mockClassify).toHaveBeenCalledTimes(classified);
   expect(hook.result.current.resumeUploadStep).toBe(classified ? "done" : "error");
+});
+
+it("keeps the name someone typed, and counts only what the résumé filled", async () => {
+  mockClassify.mockResolvedValueOnce({
+    applicant_fields_updated: ["skills", "resume_data"],
+    // The bio was empty, so the résumé's stays.
+    user_fields_updated: ["first_name", "last_name", "bio"],
+  });
+  mockPutBack.mockRejectedValueOnce(new Error("dropped"));
+  const hook = open();
+  await start(hook);
+  await act(async () => {
+    mockFinishUpload({ extracted_text: "text", message: "" });
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(mockPutBack).toHaveBeenCalledTimes(2); // tried again
+  expect(mockPutBack).toHaveBeenLastCalledWith({ first_name: "Liz", last_name: "Chen" });
+  expect(mockPutBack.mock.invocationCallOrder[1]).toBeLessThan(mockFetchProfile.mock.invocationCallOrder[0]);
+  expect(hook.result.current.resumeFieldsUpdated).toEqual(["skills", "bio"]);
+});
+
+it("knows a résumé is on file without inventing its date", async () => {
+  mockOnFile = "text";
+  mockChangedAt = "2026-12-27T10:00:00Z"; // the profile's last edit
+  const hook = open();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  expect(hook.result.current.resumeOnFile).toBe(true);
+  expect(hook.result.current.resumeLastUpdated).toBeNull();
+});
+
+it("keeps checking on a slow upload when the picker is opened and closed", async () => {
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+  mockOnFile = "OLD";
+  const hook = open();
+  await start(hook);
+  mockOnFile = "NEW";
+  await act(async () => {
+    mockFailUpload(new Error("dropped"));
+    await jest.advanceTimersByTimeAsync(10);
+  });
+  mockCancelPicker = true;
+  await start(hook);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(200_000);
+  });
+  expect(hook.result.current.resumeUploadStep).toBe("done");
 });

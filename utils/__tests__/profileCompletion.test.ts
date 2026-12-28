@@ -62,6 +62,12 @@ describe("checkProfileCompleteness — applicant", () => {
     ]);
   });
 
+  it.each(["applicant", "sponsor"] as const)("asks a %s who finished sign-up without a name for it", (side) => {
+    const res = checkProfileCompleteness(makeData({ personal: { firstName: "", lastName: "" } }), side);
+    expect(res.isComplete).toBe(false);
+    expect(res.missingFields.map((f) => f.label)).toEqual(["First name", "Last name"]);
+  });
+
   it("treats 'Not set' placeholder values as missing", () => {
     const res = checkProfileCompleteness(
       makeData({ personal: { firstName: "Not set" } }),

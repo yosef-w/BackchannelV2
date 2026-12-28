@@ -1,3 +1,5 @@
+import { listingTitle } from "@/utils/listingText";
+import { toMs } from "@/utils/serverTime";
 import type { PublicProfileUserData } from "@/types/profiles";
 import { PageHeader } from "@/components/ui/PageHeader";
 import {
@@ -6,8 +8,6 @@ import {
 } from "@/lib/analytics/mixpanel";
 import {
     getBasicProfile,
-    getConversations,
-    listReferrals,
     sendMessage,
     WS_BASE_URL,
     type ConversationRow,
@@ -17,7 +17,7 @@ import { Sentry } from "@/lib/sentry";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     AppState,
     Keyboard,
@@ -39,12 +39,24 @@ import { InboxSection } from "./messages/InboxSection";
 import { InboxEmpty, InboxError, InboxLoading } from "./messages/InboxStates";
 import { ThreadScreen } from "./messages/ThreadScreen";
 import {
+    CONVERSATIONS_PAGE,
+    fetchConversationRows,
+} from "./messages/conversationPages";
+import {
     describeSendFailure,
     loadThreadHistory,
     mergeHistory,
     mergeIncomingMessage,
     type ThreadMessage,
 } from "./messages/threadMessages";
+import { markThreadRead, readsSettled } from "./messages/threadRead";
+import {
+    matchesScreenKeys,
+    parseSkillsField,
+    referralsQuery,
+    type Referral,
+} from "./matches/matchesQueries";
+import { useIsOffline } from "@/lib/network";
 import { MessageCircle } from "@/components/ui/icons";
 import { QuietAction } from "./matches/JobSheetKit";
 import { Layout, useResponsive } from "@/lib/responsive";
@@ -66,8 +78,12 @@ export interface Conversation {
     id: string;
     name: string;
     profileImageUrl: string | null;
+    /** A role they hold. Absent for applicants: the server only says what
+     * they're looking for. */
     role?: string;
     company?: string;
+    /** Applicants: the first role they want. */
+    lookingFor?: string;
   };
   lastMessage?: {
     content: string;
@@ -88,6 +104,13 @@ export interface Conversation {
 }
 
 export type { ThreadMessage } from "./messages/threadMessages";
+
+interface PendingSend {
+  senderId: string;
+  content: string;
+  /** The server's id, once a socket has shown the message arrived. */
+  deliveredId?: string;
+}
 
 interface MessagesViewProps {
   onThreadActiveChange?: (isThreadActive: boolean) => void;
@@ -141,6 +164,9 @@ export interface ConversationListContext {
   loadMore: () => void;
 }
 
+/** How long after a live message the server is told it was read. */
+const READ_DELAY_MS = 1500;
+
 export function MessagesView({
   onThreadActiveChange,
   userType = "sponsor",
@@ -158,16 +184,23 @@ export function MessagesView({
   showReferralStatus = false,
   onOpenCheckIn,
 }: MessagesViewProps) {
-  // Store current user ID from profile API to determine which participant to show
-  // Seeded from the profile store (filled at sign-in by fetchFromBackend) so
-  // the cached conversations query is keyed — and paints — on the very first
-  // render. Waiting on the getBasicProfile() round trip below left the list
-  // keyed on nothing for a beat on every tab visit (the tabs unmount on
-  // blur), which read as the whole Referrals list reloading. The fetch still
-  // runs and corrects it if the store hasn't been filled yet.
-  const [currentUserId, setCurrentUserId] = useState<string | null>(
-    () => useUserProfileStore.getState().userId,
-  );
+  // Who we are decides which participant is "the other person", and keys the
+  // conversations query. The profile store has it from sign-in, so the cached
+  // list paints on the very first render (the tabs unmount on blur). It has
+  // nothing after a cold start whose profile load failed; then ask directly,
+  // and use whichever answers first.
+  const storeUserId = useUserProfileStore((state) => state.userId);
+  const {
+    data: fetchedUserId,
+    error: userIdError,
+    refetch: refetchUserId,
+  } = useQuery({
+    queryKey: ["currentUserId"],
+    enabled: !storeUserId,
+    refetchOnWindowFocus: false, // the AppState listener below does it
+    queryFn: async () => (await getBasicProfile()).USER_ID,
+  });
+  const currentUserId = storeUserId ?? fetchedUserId ?? null;
   const showToast = useToastStore((state) => state.showToast);
   const queryClient = useQueryClient();
 
@@ -192,7 +225,7 @@ export function MessagesView({
   const { isSplit } = useResponsive();
 
   // Real data state
-  const [conversationsTotalCount, setConversationsTotalCount] = useState(0);
+  const [hasMoreConversations, setHasMoreConversations] = useState(false);
 
   // Conversations list — backed by React Query so it survives tab switches and
   // paints instantly on re-entry. staleTime: Infinity + refetchOnWindowFocus:
@@ -233,16 +266,15 @@ export function MessagesView({
             "list",
             currentUserId,
           ])?.length ?? 0;
-        const response = await getConversations({
-          limit: Math.max(20, alreadyLoaded),
-          offset: 0,
-        });
-        setConversationsTotalCount(
-          response.total_count ?? response.conversations.length,
+        await readsSettled();
+        const { rows, hasMore } = await fetchConversationRows(
+          0,
+          Math.max(CONVERSATIONS_PAGE, alreadyLoaded),
         );
+        setHasMoreConversations(hasMore);
         // The open thread is being read right now: a list requested just
         // before its history loaded can still call it unread.
-        return response.conversations.map(transformConversation).map((c) =>
+        return rows.map(transformConversation).map((c) =>
           c.id === selectedConversationRef.current && c.unreadCount > 0
             ? { ...c, unreadCount: 0 }
             : c,
@@ -257,12 +289,15 @@ export function MessagesView({
       }
     },
   });
-  // Before the user id resolves we're still "loading" (matches the old
-  // initial `true`); after that, follow the query's first-load state only —
+  // Until the user id resolves we're still "loading", unless asking for it
+  // failed; after that, follow the query's first-load state only —
   // background refetches keep `conversations` visible (no flash).
-  const conversationsLoading = !currentUserId || conversationsQueryLoading;
+  const conversationsLoading = currentUserId
+    ? conversationsQueryLoading
+    : !userIdError;
+  const loadError = currentUserId ? conversationsErrorObj : userIdError;
   const conversationsError =
-    conversationsErrorObj instanceof Error ? conversationsErrorObj.message : null;
+    loadError instanceof Error ? loadError.message : null;
 
   // Shim with the exact (value | updater) signature of a useState setter, so
   // every existing setConversations(...) call site works unchanged while the
@@ -291,17 +326,62 @@ export function MessagesView({
   // Bumped by the thread's "Try again" to rerun the history fetch.
   const [historyAttempt, setHistoryAttempt] = useState(0);
 
-  const [sendingMessage, setSendingMessage] = useState(false);
+  // Conversations with a send on its way. Per conversation, so a slow one
+  // doesn't block the others. The state is for rendering; the ref also holds
+  // what the sockets have confirmed since.
+  const [sendingIn, setSendingIn] = useState<Set<string>>(new Set());
+  const sendsRef = useRef(new Map<string, PendingSend>());
+  /** Our own message came back over a socket: it arrived, even if the reply
+   * to the send itself never does. */
+  const noteDelivered = (
+    conversationId: string,
+    data: { message_id?: string; sender_user_id: string; body: string },
+  ) => {
+    const send = sendsRef.current.get(conversationId);
+    if (
+      send &&
+      data.message_id &&
+      String(data.sender_user_id) === send.senderId &&
+      data.body === send.content
+    ) {
+      send.deliveredId ??= data.message_id;
+    }
+  };
 
-  // Tracks which (applicantUserId:jobId) pairs have already been referred so
-  // the header button reflects the referral status without a separate lookup.
-  const [referredSet, setReferredSet] = useState<Set<string>>(new Set());
+  // Which applicant and role pairs are already referred. Read from the same
+  // cache as the list, so withdrawing there shows up here too.
+  const { data: referrals } = useQuery({
+    ...referralsQuery(userType),
+    enabled: userType === "sponsor",
+  });
+  const referredKeys = useMemo(
+    () =>
+      new Set(
+        (referrals ?? [])
+          .filter((r) => r.status === "REFERRED")
+          .map((r) => `${r.applicantUserId}:${r.jobId}`),
+      ),
+    [referrals],
+  );
+  // Just referred here, until the refetched list has it.
+  const [justReferred, setJustReferred] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    setJustReferred((prev) => {
+      const waiting = [...prev].filter((key) => !referredKeys.has(key));
+      return waiting.length === prev.size ? prev : new Set(waiting);
+    });
+  }, [referredKeys]);
+  const referredSet = useMemo(
+    () => new Set([...referredKeys, ...justReferred]),
+    [referredKeys, justReferred],
+  );
 
   // Refs mirror state for use inside the long-lived inbox WebSocket handler,
   // which is created once and must read the *current* values without the
   // socket reconnecting every time selection or the list changes.
   const selectedConversationRef = useRef<string | null>(selectedConversation);
   const conversationsRef = useRef<Conversation[]>(conversations);
+  const currentUserIdRef = useRef(currentUserId);
   const prevSelectedRef = useRef<string | null>(selectedConversation);
   // How many messages were already in the thread the moment it was opened —
   // only messages at or past this index get the entering fade (see the
@@ -315,36 +395,9 @@ export function MessagesView({
   useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);
-
-  // Fetch existing referrals (sponsor only) so the button reflects prior
-  // referrals correctly even before the sponsor submits a new one.
   useEffect(() => {
-    if (userType !== "sponsor") return;
-    listReferrals({ limit: 100 })
-      .then((res) => {
-        const keys = (res.referrals || [])
-          .filter((r) => r.STATUS === "REFERRED")
-          .map((r) => `${r.APPLICANT_USER_ID}:${r.JOB_ID}`);
-        setReferredSet(new Set(keys));
-      })
-      .catch(() => {
-        // Non-fatal — button just stays in the default state
-      });
-  }, [userType]);
-
-  // Fetch current user profile to get USER_ID
-  useEffect(() => {
-    const fetchCurrentUser = async () => {
-      try {
-        const profile = await getBasicProfile();
-        console.log("[MessagesView] Current user profile:", profile);
-        setCurrentUserId(profile.USER_ID);
-      } catch (err) {
-        console.warn("[MessagesView] Failed to fetch current user:", err);
-      }
-    };
-    fetchCurrentUser();
-  }, []);
+    currentUserIdRef.current = currentUserId;
+  }, [currentUserId]);
 
   // (Initial fetch is handled by the conversations useQuery above, which runs
   // automatically once `currentUserId` is set — no manual effect needed.)
@@ -364,18 +417,7 @@ export function MessagesView({
     const otherPersonId = isCurrentUserApplicant
       ? c.SPONSOR_USER_ID
       : c.APPLICANT_USER_ID;
-    const otherPersonRole = isCurrentUserApplicant
-      ? c.SPONSOR_JOB_TITLE
-      : c.APPLICANT_POSITIONS
-        ? (() => {
-            try {
-              const arr = JSON.parse(c.APPLICANT_POSITIONS);
-              return Array.isArray(arr) && arr.length ? arr[0] : "Job Seeker";
-            } catch {
-              return "Job Seeker";
-            }
-          })()
-        : "Job Seeker";
+    const otherPersonRole = isCurrentUserApplicant ? c.SPONSOR_JOB_TITLE : "";
     const otherPersonCompany = isCurrentUserApplicant ? c.SPONSOR_COMPANY : "";
     return {
       id: c.CONVERSATION_ID,
@@ -384,8 +426,9 @@ export function MessagesView({
       name:
         `${otherPersonFirstName || ""} ${otherPersonLastName || ""}`.trim() ||
         "Unknown",
-      role: otherPersonRole || "Unknown Role",
-      company: otherPersonCompany || c.COMPANY || "Unknown Company",
+      role: otherPersonRole || "",
+      // Theirs, not the job's: the profile screen shows it as where they work.
+      company: otherPersonCompany || "",
       profileImageUrl: otherPersonPhoto,
       // GET /api/messages/conversations/ doesn't return SKILLS or
       // YEARS_EXPERIENCE — this was reading fields that don't exist on the
@@ -402,6 +445,9 @@ export function MessagesView({
         profileImageUrl: otherPersonPhoto,
         role: otherPersonRole || undefined,
         company: otherPersonCompany || undefined,
+        lookingFor: isCurrentUserApplicant
+          ? undefined
+          : parseSkillsField(c.APPLICANT_POSITIONS)[0],
       },
       lastMessage: c.LAST_BODY
         ? {
@@ -418,8 +464,8 @@ export function MessagesView({
           : 0,
       jobContext: {
         jobId: c.JOB_ID,
-        jobTitle: c.TITLE,
-        company: c.COMPANY || "",
+        jobTitle: listingTitle(c.TITLE),
+        company: listingTitle(c.COMPANY),
         // Forward-compat — /api/messages/conversations/ doesn't currently
         // join LOGO_URL onto the row. Pull whichever naming surfaces if
         // backend adds it later; otherwise stays undefined and downstream
@@ -432,9 +478,8 @@ export function MessagesView({
       // but never actually set here, so the Hidden section was permanently
       // empty; typing this transform's output surfaced the gap.
       isHidden: (() => {
-        if (!c.LAST_AT) return false;
-        const lastActivityMs = new Date(c.LAST_AT).getTime();
-        if (Number.isNaN(lastActivityMs)) return false;
+        const lastActivityMs = toMs(c.LAST_AT);
+        if (!lastActivityMs) return false;
         const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
         return Date.now() - lastActivityMs > THIRTY_DAYS_MS;
       })(),
@@ -448,9 +493,20 @@ export function MessagesView({
   // list — the `silent` param is kept for call-site compatibility but is no
   // longer needed.
   const refreshConversations = async (_silent = false) => {
-    if (!currentUserId) return;
-    await refetchConversations();
+    // No id yet: getting one starts the list by itself.
+    if (!currentUserId) await refetchUserId();
+    else await refetchConversations();
   };
+
+  // Back online: nothing else retries a first load that failed (the socket
+  // only refreshes after it has connected once).
+  const offline = useIsOffline();
+  const wasOfflineRef = useRef(false);
+  useEffect(() => {
+    if (wasOfflineRef.current && !offline) refreshConversations(true);
+    wasOfflineRef.current = offline;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offline]);
 
   // Freshness on foreground, independent of the inbox WebSocket's own
   // reconnect logic. That logic only refreshes once ITS onclose/reconnect
@@ -467,7 +523,7 @@ export function MessagesView({
   // silently truncate anyone who had paginated past the first page.)
   useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active" && currentUserId) {
+      if (nextState === "active") {
         refreshConversations(true);
       }
     });
@@ -479,18 +535,18 @@ export function MessagesView({
   // below stop instead of asking for the same page forever.
   const loadMoreStalledRef = useRef(false);
   const loadMoreConversations = async () => {
-    if (isLoadingMore || conversations.length >= conversationsTotalCount)
-      return;
+    if (isLoadingMore || !hasMoreConversations) return;
     loadMoreStalledRef.current = false;
     try {
       setIsLoadingMore(true);
-      const response = await getConversations({
-        limit: 20,
-        offset: conversations.length,
-      });
+      const { rows, hasMore } = await fetchConversationRows(
+        conversations.length,
+        CONVERSATIONS_PAGE,
+      );
+      setHasMoreConversations(hasMore);
       // Pages shift when a new message reorders the list: skip repeats.
       const known = new Set(conversationsRef.current.map((c) => c.id));
-      const more = response.conversations
+      const more = rows
         .map((conv) => transformConversation(conv))
         .filter((c) => !known.has(c.id));
       if (more.length === 0) loadMoreStalledRef.current = true;
@@ -518,11 +574,35 @@ export function MessagesView({
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
     let attempt = 0;
-    // True once messages could have been missed: a drop, a failed first
-    // connection, or time in the background.
-    let missedSome = false;
+    // Messages could have been missed: between the first history answer and
+    // the first connection, in a drop, or in the background.
+    let missedSome = true;
+    let foreground =
+      AppState.currentState !== "background" &&
+      AppState.currentState !== "inactive";
+
+    // A message read live is still unread on the server until it's told so.
+    // Only for messages that arrived in this thread while it was on screen,
+    // and at most once per READ_DELAY_MS in a busy chat.
+    let owesRead = false;
+    let readTimer: ReturnType<typeof setTimeout> | null = null;
+    const sendRead = () => {
+      if (readTimer) clearTimeout(readTimer);
+      readTimer = null;
+      if (!owesRead || !foreground) return;
+      owesRead = false;
+      markThreadRead(selectedConversation).catch(() => {
+        owesRead = true; // with the next message, or on the way out
+      });
+    };
+    const scheduleRead = () => {
+      if (!owesRead || !foreground || readTimer) return;
+      readTimer = setTimeout(sendRead, READ_DELAY_MS);
+    };
 
     const catchUpHistory = async () => {
+      const owed = owesRead;
+      owesRead = false; // loading the history marks it read
       try {
         const history = await loadThreadHistory(
           selectedConversation,
@@ -533,6 +613,8 @@ export function MessagesView({
         setMessagesError(null); // the first load may have failed offline
         onConversationRead?.(selectedConversation);
       } catch (err) {
+        owesRead ||= owed;
+        missedSome = true;
         console.warn("[MessagesView] Reconnect catch-up fetch failed:", err);
       }
     };
@@ -563,8 +645,10 @@ export function MessagesView({
         attempt = 0;
         console.log("[MessagesView] WebSocket connected");
         if (cancelled || ws !== socket) return;
-        if (missedSome) catchUpHistory();
-        missedSome = false;
+        if (missedSome) {
+          missedSome = false;
+          catchUpHistory();
+        }
       };
 
       socket.onmessage = (event) => {
@@ -585,6 +669,14 @@ export function MessagesView({
             };
 
             setMessages((prev) => mergeIncomingMessage(prev, newMessage));
+            if (
+              String(data.sender_user_id) === String(currentUserIdRef.current)
+            ) {
+              noteDelivered(selectedConversation, data);
+            } else {
+              owesRead = true;
+              scheduleRead();
+            }
 
             // Keep the inbox list's last-message preview in sync so the
             // conversation row updates live instead of going stale until
@@ -675,6 +767,8 @@ export function MessagesView({
     // a reply just after locking the phone never notified anyone. Close it
     // on the way out; reconnect and catch up on the way back.
     const appStateSub = AppState.addEventListener("change", (state) => {
+      foreground = state === "active";
+      if (foreground && ws) scheduleRead();
       if (state === "background") {
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -691,6 +785,8 @@ export function MessagesView({
     });
 
     return () => {
+      // Leaving: say so now, before the list is fetched again.
+      sendRead();
       cancelled = true;
       appStateSub.remove();
       if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -726,12 +822,14 @@ export function MessagesView({
     // re-checked below since malformed frames shouldn't touch state.
     const applyInboxUpdate = (data: {
       conversation_id?: string;
+      message_id?: string;
       sender_user_id: string;
       body: string;
       created_at: string;
     }) => {
       const convId = data.conversation_id;
       if (!convId) return;
+      noteDelivered(convId, data);
 
       // Message landed in a conversation not in our list yet (e.g. a
       // brand-new match's first message) — pull the fresh list instead.
@@ -941,7 +1039,8 @@ export function MessagesView({
       pendingSearchRef.current = null;
       return;
     }
-    if (conversationsLoading) return;
+    // Still finding out who we are (an offline start): keep it for later.
+    if (!currentUserId || conversationsLoading) return;
     const conv = pendingUserId
       ? conversations.find(
           (c) =>
@@ -967,10 +1066,7 @@ export function MessagesView({
       refreshConversations(true).finally(() => setSearchTick((n) => n + 1));
       return;
     }
-    if (
-      conversations.length < conversationsTotalCount &&
-      !loadMoreStalledRef.current
-    ) {
+    if (hasMoreConversations && !loadMoreStalledRef.current) {
       loadMoreConversations();
       return;
     }
@@ -985,6 +1081,7 @@ export function MessagesView({
   }, [
     pendingJobId,
     pendingUserId,
+    currentUserId,
     conversations,
     conversationsLoading,
     conversationsFetching,
@@ -1005,7 +1102,8 @@ export function MessagesView({
       pendingConvRefetchedRef.current = null;
       return;
     }
-    if (conversationsLoading) return;
+    // Still finding out who we are (an offline start): keep it for later.
+    if (!currentUserId || conversationsLoading) return;
     const conv = conversations.find((c) => c.id === pendingConversationId);
     if (conv) {
       pendingConvRefetchedRef.current = null;
@@ -1020,10 +1118,7 @@ export function MessagesView({
       refreshConversations(true).finally(() => setSearchTick((n) => n + 1));
       return;
     }
-    if (
-      conversations.length < conversationsTotalCount &&
-      !loadMoreStalledRef.current
-    ) {
+    if (hasMoreConversations && !loadMoreStalledRef.current) {
       loadMoreConversations();
       return;
     }
@@ -1039,6 +1134,7 @@ export function MessagesView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     pendingConversationId,
+    currentUserId,
     conversations,
     conversationsLoading,
     conversationsFetching,
@@ -1053,8 +1149,11 @@ export function MessagesView({
   // before, just with ThreadScreen owning the text itself.
   const handleSendMessage = async (text: string): Promise<boolean> => {
     const messageToSend = text.trim();
-    if (!messageToSend || !selectedConversation || sendingMessage)
+    const conversationId = selectedConversation;
+    if (!messageToSend || !conversationId || sendsRef.current.has(conversationId))
       return false;
+    // They can move to another thread before this finishes.
+    const stillOpen = () => selectedConversationRef.current === conversationId;
 
     const tempMessage = {
       id: `temp-${Date.now()}`,
@@ -1065,13 +1164,23 @@ export function MessagesView({
       createdAt: new Date().toISOString(),
     };
 
+    const send: PendingSend = {
+      senderId: tempMessage.senderId,
+      content: messageToSend,
+    };
+    sendsRef.current.set(conversationId, send);
+    setSendingIn((prev) => new Set(prev).add(conversationId));
+    const previousLast = conversationsRef.current.find(
+      (c) => c.id === conversationId,
+    )?.lastMessage;
+
     // Optimistically add message to UI
     setMessages((prev) => [...prev, tempMessage]);
     // Mirror it into the inbox list so the conversation row's preview and
     // timestamp update immediately, without waiting for a list refetch.
     setConversations((prev) =>
       prev.map((c) =>
-        c.id === selectedConversation
+        c.id === conversationId
           ? {
               ...c,
               lastMessage: {
@@ -1086,18 +1195,25 @@ export function MessagesView({
     );
 
     try {
-      setSendingMessage(true);
       console.log("[MessagesView] Sending message:", messageToSend);
 
-      const response = await sendMessage(selectedConversation, messageToSend);
-      console.log("[MessagesView] Message sent:", response);
+      let messageId: string;
+      try {
+        messageId = (await sendMessage(conversationId, messageToSend))
+          .message_id;
+      } catch (err) {
+        // The reply was lost, not the message.
+        if (!send.deliveredId) throw err;
+        messageId = send.deliveredId;
+      }
       trackMessageSent({
-        conversationId: selectedConversation,
+        conversationId,
         messageLength: messageToSend.length,
       });
       onFirstMessageSent?.();
 
       // Reconcile temp message: stamp serverId, keep stable id to avoid flicker
+      const open = stillOpen();
       setMessages((prev) => {
         // Only drop the temp if a DIFFERENT, separate entry already has this server ID.
         // Do NOT treat the temp itself as a reason to remove it — the WebSocket reconciler
@@ -1105,8 +1221,7 @@ export function MessagesView({
         const existsAsSeparateEntry = prev.some(
           (m) =>
             m.id !== tempMessage.id &&
-            (m.serverId === response.message_id ||
-              m.id === response.message_id),
+            (m.serverId === messageId || m.id === messageId),
         );
 
         if (existsAsSeparateEntry) {
@@ -1114,16 +1229,21 @@ export function MessagesView({
           return prev.filter((m) => m.id !== tempMessage.id);
         }
 
+        // They left the thread and came back meanwhile, so it isn't here.
+        if (open && !prev.some((m) => m.id === tempMessage.id)) {
+          return [...prev, { ...tempMessage, serverId: messageId }];
+        }
+
         // Keep the temp, just ensure serverId is stamped (WebSocket may have done this already)
         return prev.map((msg) =>
           msg.id === tempMessage.id
-            ? { ...msg, serverId: response.message_id, isRead: true }
+            ? { ...msg, serverId: messageId, isRead: true }
             : msg,
         );
       });
 
       // Scroll to bottom after sending
-      setTimeout(() => scrollToBottom(true), 100);
+      if (open) setTimeout(() => scrollToBottom(true), 100);
       return true;
     } catch (err) {
       console.warn("[MessagesView] Failed to send message:", err);
@@ -1137,12 +1257,23 @@ export function MessagesView({
       }
       // Remove optimistic message on error
       setMessages((prev) => prev.filter((msg) => msg.id !== tempMessage.id));
+      // The list goes back to the message before it, unless something newer
+      // has arrived since.
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === conversationId &&
+          c.lastMessage?.createdAt === tempMessage.createdAt &&
+          c.lastMessage.content === tempMessage.content
+            ? { ...c, lastMessage: previousLast }
+            : c,
+        ),
+      );
       if (failure.closed) {
         // The other person unmatched or left while this thread was open:
         // show it as closed instead of a composer that can't work.
         setConversations((prev) =>
           prev.map((c) =>
-            c.id === selectedConversation
+            c.id === conversationId
               ? { ...c, status: "CLOSED" as const }
               : c,
           ),
@@ -1151,7 +1282,12 @@ export function MessagesView({
       showToast(failure.message, "error");
       return false;
     } finally {
-      setSendingMessage(false);
+      sendsRef.current.delete(conversationId);
+      setSendingIn((prev) => {
+        const next = new Set(prev);
+        next.delete(conversationId);
+        return next;
+      });
     }
   };
 
@@ -1220,7 +1356,25 @@ export function MessagesView({
       selectedConversation={selectedConversation}
       userType={userType}
       referredSet={referredSet}
-      setReferredSet={setReferredSet}
+      onReferred={(applicantId, jobId) =>
+        setJustReferred((prev) => new Set(prev).add(`${applicantId}:${jobId}`))
+      }
+      onReferralWithdrawn={(applicantId, jobId) => {
+        setJustReferred((prev) => {
+          const next = new Set(prev);
+          next.delete(`${applicantId}:${jobId}`);
+          return next;
+        });
+        queryClient.setQueryData<Referral[]>(
+          matchesScreenKeys.referrals(userType),
+          (prev) =>
+            prev?.map((r) =>
+              r.applicantUserId === applicantId && r.jobId === jobId
+                ? { ...r, status: "WITHDRAWN" }
+                : r,
+            ),
+        );
+      }}
       messages={messages}
       currentUserId={currentUserId}
       conversationsLoading={conversationsLoading}
@@ -1232,7 +1386,7 @@ export function MessagesView({
       messagesError={messagesError}
       onRetryMessages={() => setHistoryAttempt((n) => n + 1)}
       initialMessageCountRef={initialMessageCountRef}
-      sendingMessage={sendingMessage}
+      sendingMessage={sendingIn.has(selectedConversation)}
       handleSendMessage={handleSendMessage}
       onShowPublicProfile={onShowPublicProfile}
       showReferralStatus={showReferralStatus}
@@ -1304,7 +1458,10 @@ export function MessagesView({
       {conversationsLoading ? (
         <InboxLoading />
       ) : conversationsError ? (
-        <InboxError message={conversationsError} />
+        <InboxError
+          message={conversationsError}
+          onRetry={() => refreshConversations()}
+        />
       ) : conversations.length === 0 ? (
         <InboxEmpty />
       ) : (
@@ -1337,7 +1494,7 @@ export function MessagesView({
               users can review the prior thread, but the send-message input
               below is disabled. */}
           <InboxSection
-            title="Past Connections"
+            title="Past connections"
             count={pastConversations.length}
             hidden={pastConversations.length === 0}
             collapsible
@@ -1367,10 +1524,10 @@ export function MessagesView({
           </InboxSection>
 
           {/* Load More */}
-          {conversations.length < conversationsTotalCount && (
+          {hasMoreConversations && (
             <View style={styles.loadMoreRow}>
               <QuietAction
-                label={`Load more (${conversationsTotalCount - conversations.length})`}
+                label="Load older conversations"
                 onPress={loadMoreConversations}
                 loading={isLoadingMore}
               />
@@ -1393,7 +1550,7 @@ export function MessagesView({
         selectedConversationId: selectedConversation,
         onSelect: handleConversationSelect,
         refresh: () => refreshConversations(true),
-        hasMore: conversations.length < conversationsTotalCount,
+        hasMore: hasMoreConversations,
         loadingMore: isLoadingMore,
         loadMore: loadMoreConversations,
       })}

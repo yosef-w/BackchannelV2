@@ -1,4 +1,5 @@
 import { DoorLoader, EmptyDoor } from "@/components/brand/DoorPieces";
+import { QuietAction } from "../matches/JobSheetKit";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Colors, Fonts } from "@/constants/theme";
@@ -17,11 +18,18 @@ export function InboxLoading() {
   );
 }
 
-export function InboxError({ message }: { message: string }) {
+export function InboxError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
   return (
     <View style={styles.center}>
       <Text style={styles.errorTitle}>Failed to load conversations</Text>
       <Text style={styles.errorDetail}>{message}</Text>
+      <QuietAction label="Try again" onPress={onRetry} />
     </View>
   );
 }

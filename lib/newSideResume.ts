@@ -10,7 +10,11 @@
 // (components/profile/useResumePipeline), without its retry machinery: a
 // failure here just points to that card, which has it.
 
-import { classifyResume, uploadAndParseResume } from "@/lib/api";
+import {
+  classifyKeepingTyped,
+  typedAnswersNow,
+} from "@/components/profile/classifyKeepingTyped";
+import { uploadAndParseResume } from "@/lib/api";
 import { Sentry } from "@/lib/sentry";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
@@ -41,7 +45,12 @@ export async function readResumeForNewSide(file: PickedResume): Promise<void> {
     if (!parsed.extracted_text) {
       throw new Error(parsed.parsing_error || "no text extracted");
     }
-    await classifyResume();
+    // Switching sides cleared the profile: without the name in hand there is
+    // nothing to put back after the résumé's replaces it.
+    if (!(await useUserProfileStore.getState().ensureLoaded())) {
+      throw new Error("profile not loaded");
+    }
+    await classifyKeepingTyped(typedAnswersNow());
     await useUserProfileStore.getState().fetchFromBackend();
     toast("Résumé added. Your job-search profile is filled in.", "success");
   } catch (err) {

@@ -1,6 +1,8 @@
+import { formatServerDate } from "@/utils/serverTime";
 import { Check, MessageCircle } from "@/components/ui/icons";
 import { Colors } from "@/constants/theme";
 import { reportUser } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { BlurView } from "expo-blur";
 import React, { useState } from "react";
 import {
@@ -28,7 +30,7 @@ import {
     StatStrip,
     Timeline,
 } from "./JobSheetKit";
-import { JobOpportunity } from "./matchesQueries";
+import { JobOpportunity, matchesScreenKeys } from "./matchesQueries";
 import { modalStyles, useModalSizing } from "./sharedModalStyles";
 
 interface JobDetailModalProps {
@@ -87,13 +89,14 @@ export function JobDetailModal({
   const matched = job?.status === "MATCHED";
   const counterpartFirstName =
     messageName ||
-    (job && job.sponsorInfo.name && job.sponsorInfo.name !== "Pending"
+    (job && job.sponsorInfo.name && job.sponsorInfo.name !== "Sponsor"
       ? job.sponsorInfo.name.split(" ")[0]
       : "the sponsor");
 
   const [reportSheetOpen, setReportSheetOpen] = useState(false);
   const [isReporting, setIsReporting] = useState(false);
   const showToast = useToastStore((s) => s.showToast);
+  const queryClient = useQueryClient();
   const sponsorUserId = job?.sponsorInfo.userId;
 
   const handleSubmitReport = async (
@@ -107,6 +110,9 @@ export function JobDetailModal({
     setReportSheetOpen(false);
     if (ok) {
       showToast("Reported and blocked. You won't be shown to each other again.", "success");
+      // The server ended everything between the two; drop them on screen too.
+      queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root });
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
       onClose();
     } else {
       showToast(
@@ -119,14 +125,7 @@ export function JobDetailModal({
   const stats: { label: string; value: string }[] = [];
   if (job) {
     if (job.salary) {
-      stats.push({
-        label: "Salary",
-        value:
-          job.salary +
-          (job.salaryCurrency && job.salaryCurrency !== "USD"
-            ? ` ${job.salaryCurrency}`
-            : ""),
-      });
+      stats.push({ label: "Salary", value: job.salary });
     }
     if (job.experienceLevel)
       stats.push({ label: "Level", value: job.experienceLevel });
@@ -186,7 +185,8 @@ export function JobDetailModal({
                 title={job.title}
                 company={job.company}
                 location={job.location}
-                remote={job.remoteOption}
+                // REMOTE_OPTION is also set on hybrid roles; the Setting row says that.
+                remote={job.remoteOption && job.workArrangement !== "Hybrid"}
                 sourceUrl={job.url}
                 onClose={onClose}
               />
@@ -204,7 +204,7 @@ export function JobDetailModal({
               )}
 
               {!!job.coreResponsibilities && (
-                <SectionCard title="What You'll Do">
+                <SectionCard title="What you'll do">
                   <Text style={modalStyles.jobSectionText}>
                     {job.coreResponsibilities}
                   </Text>
@@ -233,7 +233,7 @@ export function JobDetailModal({
                   moved up under the stats; the human context and the
                   progression state read as the wrap-up). */}
               <HostCard
-                label="Your Insider"
+                label="Your insider"
                 name={job.sponsorInfo.name}
                 role={
                   job.sponsorInfo.role !== "Sponsor"
@@ -272,10 +272,7 @@ export function JobDetailModal({
                   steps={[
                     {
                       label: "Interested",
-                      sub: new Date(job.likedAt).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      }),
+                      sub: formatServerDate(job.likedAt) || undefined,
                       state: "done",
                     },
                     {

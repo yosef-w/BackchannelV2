@@ -36,6 +36,8 @@ export function ThreadContextStrip({
       // The strip is ~40pt tall (paddingVertical 9 + ~22pt content); its
       // width is text-driven, so only pad the vertical axis to 44.
       hitSlop={hitSlopTo44(999, 40)}
+      accessibilityRole="button"
+      accessibilityLabel={`View job: ${label}`}
     >
       <CompanyLogo
         logoUrl={logoUrl}

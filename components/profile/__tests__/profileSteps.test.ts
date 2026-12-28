@@ -36,6 +36,19 @@ describe("profileSteps order", () => {
     ).toEqual(["skills", "background"]);
   });
 
+  it("asks for a missing name before anything else, once", () => {
+    for (const role of ["sponsor", "applicant"] as const) {
+      const steps = profileSteps({
+        role,
+        missing: ["lastName", "email", "profileImage", "experiences"],
+        promptsAnswered: 0,
+        hasResume: false,
+      });
+      expect(steps[0]).toBe("basics");
+      expect(steps.filter((s) => s === "basics")).toHaveLength(1);
+    }
+  });
+
   it("never asks a sponsor for a résumé or background", () => {
     expect(
       profileSteps({

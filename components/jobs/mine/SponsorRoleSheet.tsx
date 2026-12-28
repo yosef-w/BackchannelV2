@@ -10,7 +10,6 @@ import type { Job } from "@/types/jobs";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -24,14 +23,18 @@ import { promptAnswersToInsights, type JobInsights } from "../create/jobPromptIn
 import { openRoleMeta } from "./OpenRoles";
 import { RELATIONSHIPS } from "./yourRoles";
 import { RoleSheet } from "./RoleSheet";
+import { SheetScrollView } from "@/components/ui/DismissibleSheet";
+import { hitSlopTo44 } from "@/lib/responsive";
 
 const PROMPTS = JOB_PROMPT_CATEGORIES.flatMap((c) => c.prompts);
 const TAKE_MAX = 300;
+/** The chips sit 8 apart: half the gap each, so neighbours don't overlap. */
+const CHIP_SLOP = { top: 4, bottom: 4 };
 
 /** "THE TEAM YOU'D JOIN" → "The team you'd join". */
 export function promptLabel(q: string): string {
   const lower = q.toLowerCase();
-  return lower.charAt(0).toUpperCase() + lower.slice(1);
+  return (lower.charAt(0).toUpperCase() + lower.slice(1)).replace(/\bresume\b/g, "résumé");
 }
 
 export interface SponsorChoice {
@@ -54,7 +57,7 @@ export function SponsorRoleSheet({
   onConfirm: (choice: SponsorChoice) => void;
 }) {
   return (
-    <RoleSheet visible={!!job} onClose={onClose}>
+    <RoleSheet visible={!!job} onClose={onClose} scrollDismiss fitsScreen locked={isSponsoring}>
       {job && (
         // Keyed by role so every open starts clean.
         <SponsorBody
@@ -101,7 +104,7 @@ function SponsorBody({
 
   return (
     <>
-      <ScrollView
+      <SheetScrollView
         style={styles.scroll}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -122,6 +125,7 @@ function SponsorBody({
                 onPress={() => setRelationship(r.value)}
                 pressedScale={0.96}
                 style={[styles.chip, on && styles.chipOn]}
+                hitSlop={CHIP_SLOP}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
               >
@@ -148,33 +152,7 @@ function SponsorBody({
           />
         </View>
 
-        {takeOpen ? (
-          <View style={styles.takeBox}>
-            <View style={styles.takeHead}>
-              <Text style={styles.takeQ} numberOfLines={1}>
-                {promptLabel(question)}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setPromptIdx((i) => i + 1)}
-                accessibilityRole="button"
-              >
-                <Text style={styles.takeSwap}>Another prompt</Text>
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              style={styles.takeInput}
-              value={take}
-              onChangeText={setTake}
-              placeholder={example ? `e.g., ${example}` : "One line about the team"}
-              placeholderTextColor={Colors.faint}
-              multiline
-              autoFocus
-              maxLength={TAKE_MAX}
-              autoCapitalize="sentences"
-              accessibilityLabel={promptLabel(question)}
-            />
-          </View>
-        ) : (
+        {takeOpen ? null : (
           <TouchableOpacity
             style={styles.takeAdd}
             onPress={() => setTakeOpen(true)}
@@ -190,7 +168,37 @@ function SponsorBody({
             </Text>
           </TouchableOpacity>
         )}
-      </ScrollView>
+      </SheetScrollView>
+
+      {/* Below the scrolling part, so it stays in view above the keyboard. */}
+      {takeOpen && (
+        <View style={styles.takeBox}>
+          <View style={styles.takeHead}>
+            <Text style={styles.takeQ} numberOfLines={2}>
+              {promptLabel(question)}
+            </Text>
+            <TouchableOpacity
+              onPress={() => setPromptIdx((i) => i + 1)}
+              hitSlop={hitSlopTo44(96, 17)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.takeSwap}>Another prompt</Text>
+            </TouchableOpacity>
+          </View>
+          <TextInput
+            style={styles.takeInput}
+            value={take}
+            onChangeText={setTake}
+            placeholder={example ? `e.g., ${example}` : "One line about the team"}
+            placeholderTextColor={Colors.faint}
+            multiline
+            autoFocus
+            maxLength={TAKE_MAX}
+            autoCapitalize="sentences"
+            accessibilityLabel={promptLabel(question)}
+          />
+        </View>
+      )}
 
       <PressableScale
         onPress={() => {

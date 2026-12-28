@@ -138,6 +138,52 @@ interface AuthState {
   refreshAccessToken: () => Promise<boolean>;
 }
 
+/** How long a launch waits on a token refresh before opening the app anyway. */
+const LAUNCH_REFRESH_WAIT_MS = 8_000;
+const REFRESH_TIMEOUT_MS = 30_000;
+/** Longest a refresh waits on a token swap. Never forever: the swap's own
+ * request can be the one that got the 401. */
+const TOKEN_SWAP_WAIT_MS = 10_000;
+
+/** Bumped when a session ends, so whatever was still running for it can't
+ * sign the person back in. */
+let authSession = 0;
+
+/** Which signed-in session this is, for work that must not finish in another.
+ * (The profile's userId can't tell: it's null until the first fetch.) */
+export const currentAuthSession = () => authSession;
+
+/** The refresh in flight. Shared: the server accepts each refresh token once,
+ * so a second request with the same one would read as an expired session. */
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Runs a call that ends this account's tokens and returns new ones (changing
+ * the password). Anything else that gets a 401 meanwhile waits for it, or its
+ * refresh would be refused and sign the person out mid-change.
+ */
+let tokenSwap: Promise<unknown> | null = null;
+export async function whileSwappingTokens<T>(
+  run: (refreshToken: string | null, stillSignedIn: () => boolean) => Promise<T>,
+): Promise<T> {
+  // Settle any refresh first: it replaces the refresh token this sends, and
+  // this call can't refresh for itself while refreshes wait on it.
+  const { accessToken, refreshAccessToken } = useAuthStore.getState();
+  if (refreshInFlight || (accessToken && isTokenExpired(accessToken))) {
+    await refreshAccessToken();
+  }
+  // For a session that has ended meanwhile: new tokens for it would sign
+  // the person back in by themselves.
+  const session = authSession;
+  const work = run(useAuthStore.getState().refreshToken, () => session === authSession);
+  tokenSwap = work;
+  try {
+    return await work;
+  } finally {
+    if (tokenSwap === work) tokenSwap = null;
+  }
+}
+
 /**
  * 🔐 Zustand auth store with SecureStore persistence
  */
@@ -161,6 +207,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     refreshToken: string,
     role?: "Applicant" | "Sponsor",
   ) => {
+    const session = authSession;
     try {
       await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken);
       await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
@@ -176,6 +223,19 @@ export const useAuthStore = create<AuthState>((set) => ({
       // release builds — see babel.config.js).
       console.warn("[Auth] Failed to persist tokens:", error);
       Sentry.captureException(error, { tags: { flow: "auth_token_persist" } });
+    }
+    if (session !== authSession) {
+      // Signed out while those were being written: put storage back to what
+      // the app is actually showing.
+      const now = useAuthStore.getState();
+      if (now.accessToken && now.refreshToken) {
+        await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, now.accessToken).catch(() => {});
+        await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, now.refreshToken).catch(() => {});
+      } else {
+        await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY).catch(() => {});
+        await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY).catch(() => {});
+      }
+      return;
     }
     set({
       accessToken,
@@ -271,15 +331,10 @@ export const useAuthStore = create<AuthState>((set) => ({
    * Clear all auth data from SecureStore and Zustand.
    */
   clearAuth: async () => {
-    try {
-      await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
-      await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
-      await SecureStore.deleteItemAsync(ROLE_KEY);
-      await SecureStore.deleteItemAsync(ROLES_KEY);
-      await SecureStore.deleteItemAsync(HAS_PASSWORD_KEY);
-    } catch (error) {
-      console.warn("[Auth] Failed to clear tokens:", error);
-    }
+    authSession += 1;
+    refreshInFlight = null;
+    // First in memory: a token write still under way checks this to know
+    // what to leave on disk.
     set({
       accessToken: null,
       refreshToken: null,
@@ -289,6 +344,15 @@ export const useAuthStore = create<AuthState>((set) => ({
       deviceToken: null,
       isAuthenticated: false,
     });
+    try {
+      await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
+      await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+      await SecureStore.deleteItemAsync(ROLE_KEY);
+      await SecureStore.deleteItemAsync(ROLES_KEY);
+      await SecureStore.deleteItemAsync(HAS_PASSWORD_KEY);
+    } catch (error) {
+      console.warn("[Auth] Failed to clear tokens:", error);
+    }
   },
 
   /**
@@ -348,7 +412,16 @@ export const useAuthStore = create<AuthState>((set) => ({
       if (isTokenExpired(accessToken)) {
         // Stage the refresh token + role so refreshAccessToken() can read them.
         set({ refreshToken, role, roles, hasPassword });
-        const refreshed = await useAuthStore.getState().refreshAccessToken();
+        // On a connection that hangs, open the app after a few seconds: the
+        // refresh keeps going and whatever loads first waits for it.
+        let waited: ReturnType<typeof setTimeout> | undefined;
+        const refreshed = await Promise.race([
+          useAuthStore.getState().refreshAccessToken(),
+          new Promise<boolean>((resolve) => {
+            waited = setTimeout(() => resolve(false), LAUNCH_REFRESH_WAIT_MS);
+          }),
+        ]);
+        clearTimeout(waited);
         if (!refreshed) {
           // refreshAccessToken() only calls clearAuth() (which nulls
           // refreshToken) on a genuine 401/403 rejection — a transient
@@ -418,57 +491,86 @@ export const useAuthStore = create<AuthState>((set) => ({
    * failure here, including a plain fetch() throw from being offline, as
    * full session expiry.
    */
-  refreshAccessToken: async () => {
-    const { refreshToken } = useAuthStore.getState();
+  refreshAccessToken: () => {
+    if (refreshInFlight) return refreshInFlight;
+    const current = refreshTokens().finally(() => {
+      if (refreshInFlight === current) refreshInFlight = null;
+    });
+    refreshInFlight = current;
+    return current;
+  },
+}));
 
-    if (!refreshToken) {
+async function refreshTokens(): Promise<boolean> {
+  const session = authSession;
+  if (tokenSwap) {
+    const before = useAuthStore.getState().accessToken;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      tokenSwap.catch(() => {}),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, TOKEN_SWAP_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (session !== authSession) return false;
+    if (useAuthStore.getState().accessToken !== before) return true;
+  }
+  const { refreshToken } = useAuthStore.getState();
+  if (!refreshToken) return false;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/token/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh: refreshToken }),
+      signal: controller.signal,
+    });
+    const data = response.ok ? await response.json() : null;
+
+    // Signed out, or new tokens arrived, while this was out: the answer is
+    // about a token nobody uses any more, good or bad.
+    if (session !== authSession) return false;
+    const now = useAuthStore.getState();
+    if (now.refreshToken !== refreshToken) return !!now.accessToken;
+
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        // The refresh token itself was rejected — a real expiry.
+        await now.clearAuth();
+      } else {
+        console.warn(
+          `[Auth] Token refresh got a transient error (${response.status}) — leaving the session intact for a later retry.`,
+        );
+      }
       return false;
     }
 
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/token/refresh/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh: refreshToken }),
-      });
-
-      if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-          // The refresh token itself was rejected — a real expiry.
-          await useAuthStore.getState().clearAuth();
-        } else {
-          console.warn(
-            `[Auth] Token refresh got a transient error (${response.status}) — leaving the session intact for a later retry.`,
-          );
-        }
-        return false;
-      }
-
-      const data = await response.json();
-      if (!data?.access) {
-        // A 2xx with a missing field reads as a backend hiccup, not proof
-        // the session is invalid (a genuinely rejected refresh token comes
-        // back as 401/403, not 200) — don't clear auth over it.
-        console.warn(
-          "[Auth] Token refresh returned 200 with no access token — leaving the session intact for a later retry.",
-        );
-        return false;
-      }
-
-      // The backend rotates refresh tokens and blacklists the old one, so the
-      // rotated token must replace ours or the next refresh is rejected.
-      await useAuthStore
-        .getState()
-        .setAuthTokens(data.access, data.refresh ?? refreshToken);
-      return true;
-    } catch (error) {
-      // fetch() itself threw — offline, DNS, timeout, TLS blip. Not
-      // evidence the session is invalid; leave auth intact.
+    if (!data?.access) {
+      // A 2xx with a missing field reads as a backend hiccup, not proof
+      // the session is invalid (a genuinely rejected refresh token comes
+      // back as 401/403, not 200) — don't clear auth over it.
       console.warn(
-        "[Auth] Token refresh request failed (network) — leaving the session intact for a later retry:",
-        error,
+        "[Auth] Token refresh returned 200 with no access token — leaving the session intact for a later retry.",
       );
       return false;
     }
-  },
-}));
+
+    // The backend rotates refresh tokens and blacklists the old one, so the
+    // rotated token must replace ours or the next refresh is rejected.
+    await now.setAuthTokens(data.access, data.refresh ?? refreshToken);
+    return session === authSession;
+  } catch (error) {
+    // fetch() itself threw — offline, DNS, timeout, TLS blip. Not
+    // evidence the session is invalid; leave auth intact.
+    console.warn(
+      "[Auth] Token refresh request failed (network) — leaving the session intact for a later retry:",
+      error,
+    );
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}

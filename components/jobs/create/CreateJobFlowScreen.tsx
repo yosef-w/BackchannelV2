@@ -2,8 +2,9 @@ import type { PromptAnswer } from "@/components/ui/PromptsIntake";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { normalizeUrl } from "@/lib/validation";
 import { Colors } from "@/constants/theme";
+import { parseEmploymentType } from "@/types/jobs";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
     KeyboardAvoidingView,
     Modal,
@@ -26,6 +27,7 @@ import {
 import { CreateJobFetchingScreen, type ScrapedJobData } from "./CreateJobFetchingScreen";
 import { CreateJobReviewScreen, type EditableJobFields } from "./CreateJobReviewScreen";
 import { CreateJobUrlScreen } from "./CreateJobUrlScreen";
+import { confirmDiscard } from "../confirmDiscard";
 import {
     checkListingCompany,
     type CompanySource,
@@ -69,6 +71,8 @@ const EMPTY_FIELDS: EditableJobFields = {
   description: "",
 };
 
+const sameFields = (a: EditableJobFields, b: EditableJobFields) =>
+  (Object.keys(a) as (keyof EditableJobFields)[]).every((k) => a[k] === b[k]);
 
 /**
  * Create-a-job-from-URL, reimagined as a pushed full-screen flow (matching
@@ -100,6 +104,12 @@ export function CreateJobFlowScreen({
   const [fields, setFields] = useState<EditableJobFields>(EMPTY_FIELDS);
   const [insightAnswers, setInsightAnswers] = useState<PromptAnswer[]>([]);
   const [companyCheck, setCompanyCheck] = useState<ListingCompanyCheck>({ status: "ok" });
+  // The fields as the page gave them, and as they stand now (the review step
+  // holds its own copy while they type).
+  const readRef = useRef<EditableJobFields>(EMPTY_FIELDS);
+  const draftRef = useRef<EditableJobFields>(EMPTY_FIELDS);
+  /** The link those fields came from: a newer one may have been typed since. */
+  const readUrlRef = useRef<string | null>(null);
   // A listing is always for the sponsor's own company (listingCompany.ts).
   const ownCompany = useUserProfileStore(
     (state) => state.data.professional.company,
@@ -118,20 +128,42 @@ export function CreateJobFlowScreen({
       setFields(EMPTY_FIELDS);
       setInsightAnswers([]);
       setCompanyCheck({ status: "ok" });
+      readRef.current = EMPTY_FIELDS;
+      draftRef.current = EMPTY_FIELDS;
+      readUrlRef.current = null;
     }
   }, [visible]);
 
   if (!visible) return null;
 
+  const edited = () => !sameFields(draftRef.current, readRef.current);
+
+  const handleClose = () =>
+    confirmDiscard(
+      // A publish on its way isn't lost by closing.
+      !published &&
+        !isPublishing &&
+        (edited() || insightAnswers.some((a) => a.answer.trim().length > 0)),
+      "Discard this role?",
+      onClose,
+    );
+
   const handleUrlContinue = (link?: string) => {
     const next = link ?? url;
+    const nextUrl = normalizeUrl(next.trim());
     setUrl(next);
-    setNormalizedUrl(normalizeUrl(next.trim()));
+    // Same link, already fixed up: reading it again would undo their edits.
+    if (scraped && nextUrl === readUrlRef.current && edited()) {
+      setStep("review");
+      return;
+    }
+    setNormalizedUrl(nextUrl);
     setStep("fetching");
   };
 
   const handleScraped = (data: ScrapedJobData) => {
     setScraped(data);
+    readUrlRef.current = normalizedUrl;
     const source = data.structured?.companySource;
     setCompanyCheck(
       checkListingCompany({
@@ -143,22 +175,30 @@ export function CreateJobFlowScreen({
           source === "posting" || source === "site" ? (source as CompanySource) : null,
       }),
     );
-    setFields({
+    const read: EditableJobFields = {
       title: decodeHtmlEntities(data.structured?.title || "").trim(),
       // Never the page's company: the listing is for the sponsor's own.
       company: (ownCompany || "").trim(),
-      location: decodeHtmlEntities(data.structured?.location || ""),
+      // A remote posting with no place says so in the field, where it can
+      // be seen and changed.
+      location:
+        decodeHtmlEntities(data.structured?.location || "") ||
+        (data.structured?.remote === "true" ? "Remote" : ""),
       salary: scrapedPay(data.structured),
-      type: formatEmploymentType(data.structured?.employmentType ?? null),
+      type: parseEmploymentType(data.structured?.employmentType),
       // JSON-LD descriptions often arrive with inline HTML — strip it before
       // the sponsor sees it in the review editor.
       description: cleanListingText(data.structured?.description),
-    });
+    };
+    readRef.current = read;
+    draftRef.current = read;
+    setFields(read);
     setStep("review");
   };
 
-  const handleReviewContinue = (edited: EditableJobFields) => {
-    setFields(edited);
+  const handleReviewContinue = (next: EditableJobFields) => {
+    draftRef.current = next;
+    setFields(next);
     setStep("insights");
   };
 
@@ -175,7 +215,7 @@ export function CreateJobFlowScreen({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={published ? onDone : handleClose}>
       <SafeAreaView style={styles.safeArea}>
         {/* One keyboard-avoider for the whole flow, sitting exactly
             insets.top below the real screen top — KAV measures its frame
@@ -206,23 +246,29 @@ export function CreateJobFlowScreen({
               url={url}
               onSetUrl={setUrl}
               onContinue={handleUrlContinue}
-              onClose={onClose}
+              onClose={handleClose}
             />
             <CreateJobFetchingScreen
               visible={step === "fetching"}
               url={normalizedUrl}
               onContinue={handleScraped}
               onBack={() => setStep("url")}
-              onClose={onClose}
+              onClose={handleClose}
             />
             <CreateJobReviewScreen
               visible={step === "review"}
               initial={fields}
               wasAutoFilled={!!scraped?.structured}
               companyCheck={companyCheck}
+              onChange={(next) => {
+                draftRef.current = next;
+              }}
               onContinue={handleReviewContinue}
-              onBack={() => setStep("url")}
-              onClose={onClose}
+              onBack={() => {
+                setFields(draftRef.current);
+                setStep("url");
+              }}
+              onClose={handleClose}
             />
             <CreateJobInsightsScreen
               visible={step === "insights"}
@@ -232,7 +278,7 @@ export function CreateJobFlowScreen({
               isPublishing={isPublishing}
               onPublish={handlePublish}
               onBack={() => setStep("review")}
-              onClose={onClose}
+              onClose={handleClose}
             />
           </ScreenContainer>
         )}
@@ -246,12 +292,3 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: Colors.paper },
   flex: { flex: 1 },
 });
-
-/** Rough employment-type label from JSON-LD's SCREAMING_SNAKE_CASE enum. */
-function formatEmploymentType(raw: string | null): string {
-  if (!raw) return "";
-  return raw
-    .replace(/_/g, " ")
-    .toLowerCase()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}

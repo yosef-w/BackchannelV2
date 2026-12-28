@@ -299,6 +299,8 @@ export interface ProfileResponse {
     JOB_TITLE?: string | null;
     WORK_EMAIL?: string | null;
     WORK_EMAIL_VERIFIED?: boolean;
+    /** Time at COMPANY as answered at sign-up, e.g. "1-3 years". */
+    DURATION?: string | null;
     SKILLS?: string | string[] | null;
     COMPANIES_CAN_REFER_TO?: string | string[] | null;
     INSIGHTS?: string | { question?: string; answer?: string }[] | null;
@@ -783,6 +785,14 @@ export const authApi = {
         }
         if (data.professional.title?.trim()) {
           rolePayload.job_title = data.professional.title;
+        }
+        // Blank only goes out beside a company: changing that clears it.
+        const { company, yearsAtCompany } = data.professional;
+        if (
+          yearsAtCompany?.trim() ||
+          (yearsAtCompany !== undefined && company?.trim())
+        ) {
+          rolePayload.duration = yearsAtCompany;
         }
       }
       if (dirtyFields.has("skills")) rolePayload.skills = data.skills;

@@ -1,4 +1,5 @@
 import { trackApiError } from "@/lib/analytics/mixpanel";
+import { toApiError } from "@/lib/apiError";
 import {
   sendRequest,
   toFriendlyNetworkError,
@@ -26,6 +27,18 @@ export const WS_BASE_URL = API_BASE_URL.replace(/^http/, "ws");
  * stalled request fails visibly instead of hanging indefinitely.
  */
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
+/** The server's own deadline is 95s. Giving up before it does means telling
+ * someone their role failed while it's still being created. */
+const CREATE_JOB_TIMEOUT_MS = 100_000;
+
+/** The most rows any list endpoint returns in one call (the default is 20). */
+const MAX_LIST_LIMIT = 200;
+
+type ApiRequestInit = RequestInit & {
+  /** Overrides DEFAULT_REQUEST_TIMEOUT_MS; ignored with a caller's signal. */
+  timeoutMs?: number;
+};
 
 /**
  * 🌐 API Client with automatic auth header injection
@@ -160,6 +173,7 @@ class ApiClient {
    */
   private resolveRequestSignal(
     existingSignal: AbortSignal | null | undefined,
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
   ): {
     signal: AbortSignal | undefined;
     usingDefaultTimeout: boolean;
@@ -169,10 +183,7 @@ class ApiClient {
       return { signal: existingSignal, usingDefaultTimeout: false, cleanup: () => {} };
     }
     const controller = new AbortController();
-    const timeoutId = setTimeout(
-      () => controller.abort(),
-      DEFAULT_REQUEST_TIMEOUT_MS,
-    );
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     return {
       signal: controller.signal,
       usingDefaultTimeout: true,
@@ -182,17 +193,19 @@ class ApiClient {
 
   private async request<T>(
     endpoint: string,
-    options: RequestInit = {},
+    options: ApiRequestInit = {},
     skipAuth = false,
     jsonContentType = true,
   ): Promise<T> {
     const url = `${this.baseUrl}${endpoint}`;
+    const { timeoutMs, ...init } = options;
     const { signal, usingDefaultTimeout, cleanup } = this.resolveRequestSignal(
       options.signal,
+      timeoutMs,
     );
 
     const config: RequestInit = {
-      ...options,
+      ...init,
       signal,
       headers: {
         ...options.headers,
@@ -284,28 +297,18 @@ class ApiClient {
 
     if (!response.ok) {
       const rawText = await response.text().catch(() => "");
-      // Parsed error body — shape varies by endpoint, so type just the
-      // three message fields we actually read.
-      let errorData: { error?: string; detail?: string; message?: string } = {};
-      try {
-        errorData = JSON.parse(rawText);
-      } catch {}
       console.warn(
         `[API ${response.status}] ${endpoint}`,
         rawText.slice(0, 500),
       );
-      const errorMessage =
-        errorData?.error ||
-        errorData?.detail ||
-        errorData?.message ||
-        `API Error: ${response.status}`;
+      const { raw, error } = toApiError(response.status, rawText);
       this.reportRequestFailure(
         options.method ?? "GET",
         endpoint,
         response.status,
-        errorMessage,
+        raw,
       );
-      throw new Error(errorMessage);
+      throw error;
     }
 
     return response.json();
@@ -314,7 +317,7 @@ class ApiClient {
   /** Retry a request using an explicit Bearer token (called after a refresh). */
   private async retryWithToken<T>(
     url: string,
-    options: RequestInit,
+    options: ApiRequestInit,
     token: string,
     jsonContentType = true,
   ): Promise<T> {
@@ -322,11 +325,13 @@ class ApiClient {
     // previously unguarded even when the ORIGINAL call had gone through
     // the default-timeout path, since retryConfig is rebuilt from the raw
     // `options` here, not from request()'s own local config.
+    const { timeoutMs, ...init } = options;
     const { signal, usingDefaultTimeout, cleanup } = this.resolveRequestSignal(
       options.signal,
+      timeoutMs,
     );
     const retryConfig: RequestInit = {
-      ...options,
+      ...init,
       signal,
       headers: {
         ...options.headers,
@@ -355,30 +360,20 @@ class ApiClient {
     }
     if (!retryResponse.ok) {
       const rawText = await retryResponse.text().catch(() => "");
-      // Parsed error body — shape varies by endpoint, so type just the
-      // three message fields we actually read.
-      let errorData: { error?: string; detail?: string; message?: string } = {};
-      try {
-        errorData = JSON.parse(rawText);
-      } catch {}
       console.warn(
         `[API retry ${retryResponse.status}] ${url}`,
         rawText.slice(0, 500),
       );
-      const errorMessage =
-        errorData?.error ||
-        errorData?.detail ||
-        errorData?.message ||
-        `API Error: ${retryResponse.status}`;
+      const { raw, error } = toApiError(retryResponse.status, rawText);
       // This is the post-refresh retry, so the failure is final. Strip the
       // base URL so grouping matches the primary path's endpoint format.
       this.reportRequestFailure(
         options.method ?? "GET",
         endpointForReporting,
         retryResponse.status,
-        errorMessage,
+        raw,
       );
-      throw new Error(errorMessage);
+      throw error;
     }
     return retryResponse.json();
   }
@@ -406,6 +401,7 @@ class ApiClient {
     data?: unknown,
     skipAuth = false,
     signal?: AbortSignal,
+    timeoutMs?: number,
   ): Promise<T> {
     return this.request<T>(
       endpoint,
@@ -413,6 +409,7 @@ class ApiClient {
         method: "POST",
         body: data ? JSON.stringify(data) : undefined,
         signal,
+        timeoutMs,
       },
       skipAuth,
     );
@@ -613,6 +610,7 @@ export interface SilverJobDetail {
   ORGANIZATION_LOGO?: string | null;
   FULL_LOCATION?: string | null;
   IS_REMOTE?: boolean;
+  WORK_ARRANGEMENT?: string | null;
   SALARY_ANNUAL_MIN?: number | null;
   SALARY_ANNUAL_MAX?: number | null;
   SALARY_CURRENCY?: string | null;
@@ -622,8 +620,46 @@ export interface SilverJobDetail {
   DESCRIPTION_TEXT?: string | null;
 }
 
+/** What the endpoint really sends: lowercase, under the feed's old names,
+ * unlike every other jobs endpoint. */
+interface SilverJobDetailWire {
+  id?: string;
+  title?: string | null;
+  organization?: string | null;
+  organization_logo?: string | null;
+  locations_derived?: string | null;
+  remote_derived?: boolean | null;
+  ai_work_arrangement?: string | null;
+  ai_salary_minvalue?: number | null;
+  ai_salary_maxvalue?: number | null;
+  ai_salary_currency?: string | null;
+  ai_experience_level?: string | null;
+  employment_type?: string | null;
+  ai_key_skills?: string | null;
+  description_text?: string | null;
+}
+
 export async function getJobDetail(jobId: string): Promise<SilverJobDetail> {
-  return api.get<SilverJobDetail>(`/api/jobs/silver/${jobId}/`);
+  const raw = await api.get<SilverJobDetailWire & SilverJobDetail>(
+    `/api/jobs/silver/${jobId}/`,
+  );
+  // Uppercase keys win if the server is ever brought in line with the rest.
+  return {
+    JOB_ID: raw.JOB_ID ?? raw.id,
+    TITLE: raw.TITLE ?? raw.title ?? undefined,
+    ORGANIZATION: raw.ORGANIZATION ?? raw.organization ?? undefined,
+    ORGANIZATION_LOGO: raw.ORGANIZATION_LOGO ?? raw.organization_logo,
+    FULL_LOCATION: raw.FULL_LOCATION ?? raw.locations_derived,
+    IS_REMOTE: raw.IS_REMOTE ?? raw.remote_derived ?? undefined,
+    WORK_ARRANGEMENT: raw.WORK_ARRANGEMENT ?? raw.ai_work_arrangement,
+    SALARY_ANNUAL_MIN: raw.SALARY_ANNUAL_MIN ?? raw.ai_salary_minvalue,
+    SALARY_ANNUAL_MAX: raw.SALARY_ANNUAL_MAX ?? raw.ai_salary_maxvalue,
+    SALARY_CURRENCY: raw.SALARY_CURRENCY ?? raw.ai_salary_currency,
+    EXPERIENCE_LEVEL: raw.EXPERIENCE_LEVEL ?? raw.ai_experience_level,
+    EMPLOYMENT_TYPES: raw.EMPLOYMENT_TYPES ?? raw.employment_type,
+    SKILLS: raw.SKILLS ?? raw.ai_key_skills,
+    DESCRIPTION_TEXT: raw.DESCRIPTION_TEXT ?? raw.description_text,
+  };
 }
 
 export interface AtsOrganization {
@@ -759,6 +795,11 @@ export interface MyJobRow {
   /** "Remote" | "Hybrid" | "On-site" as posted; REMOTE_OPTION is also set
    * for hybrid roles. */
   WORK_ARRANGEMENT?: string | null;
+  /** The posting the role came from. */
+  URL?: string | null;
+  /** JSON list. */
+  BENEFITS?: string | string[] | null;
+  RESPONSIBILITIES?: string | null;
 }
 
 export async function getMyJobs(): Promise<{
@@ -766,7 +807,7 @@ export async function getMyJobs(): Promise<{
   total_count: number;
 }> {
   // The server returns 20 by default, which hid the rest.
-  return api.get("/api/jobs/mine/?limit=200");
+  return api.get(`/api/jobs/mine/?limit=${MAX_LIST_LIMIT}`);
 }
 
 // ============================================================
@@ -822,7 +863,7 @@ export async function getWaitlistedJobs(): Promise<{
   }>;
   total_count: number;
 }> {
-  return api.get("/api/jobs/waitlist/mine/");
+  return api.get(`/api/jobs/waitlist/mine/?limit=${MAX_LIST_LIMIT}`);
 }
 
 /**
@@ -2004,15 +2045,12 @@ export async function getSponsorRequests(params?: {
   }>;
   total_count: number;
 }> {
-  const queryParams = new URLSearchParams();
-  if (params?.limit !== undefined)
-    queryParams.append("limit", String(params.limit));
+  const queryParams = new URLSearchParams({
+    limit: String(params?.limit ?? MAX_LIST_LIMIT),
+  });
   if (params?.offset !== undefined)
     queryParams.append("offset", String(params.offset));
-  const qs = queryParams.toString();
-  return api.get(
-    qs ? `/api/jobs/sponsor-requests/?${qs}` : "/api/jobs/sponsor-requests/",
-  );
+  return api.get(`/api/jobs/sponsor-requests/?${queryParams.toString()}`);
 }
 
 /**
@@ -2106,7 +2144,13 @@ export async function createJobFromUrl(data: {
   message: string;
   expires_at: string;
 }> {
-  return api.post("/api/jobs/create-from-url/", data);
+  return api.post(
+    "/api/jobs/create-from-url/",
+    data,
+    false,
+    undefined,
+    CREATE_JOB_TIMEOUT_MS,
+  );
 }
 
 /**
@@ -2313,13 +2357,12 @@ export async function listReferrals(params?: {
   }>;
   total_count: number;
 }> {
-  const queryParams = new URLSearchParams();
-  if (params?.limit !== undefined)
-    queryParams.append("limit", String(params.limit));
+  const queryParams = new URLSearchParams({
+    limit: String(params?.limit ?? MAX_LIST_LIMIT),
+  });
   if (params?.offset !== undefined)
     queryParams.append("offset", String(params.offset));
-  const qs = queryParams.toString();
-  return api.get(qs ? `/api/referrals/?${qs}` : "/api/referrals/");
+  return api.get(`/api/referrals/?${queryParams.toString()}`);
 }
 
 /**

@@ -32,6 +32,8 @@ interface CreateJobReviewScreenProps {
   wasAutoFilled: boolean;
   /** Whether the pasted link is a role at the sponsor's own company. */
   companyCheck: ListingCompanyCheck;
+  /** Every edit as it's typed, so the flow knows there's work to lose. */
+  onChange?: (fields: EditableJobFields) => void;
   onContinue: (fields: EditableJobFields) => void;
   onBack: () => void;
   onClose: () => void;
@@ -49,6 +51,7 @@ export function CreateJobReviewScreen({
   initial,
   wasAutoFilled,
   companyCheck,
+  onChange,
   onContinue,
   onBack,
   onClose,
@@ -56,27 +59,37 @@ export function CreateJobReviewScreen({
   const [fields, setFields] = useState(initial);
   const keyboardVisible = useKeyboardVisible();
   // The description is the longest thing here and rarely needs fixing:
-  // folded to a line until asked for.
-  const [descOpen, setDescOpen] = useState(false);
+  // folded to a line until asked for. Missing, it has to be written (the
+  // server won't take a role without one), so it opens.
+  const [descOpen, setDescOpen] = useState(!initial.description.trim());
 
   // Re-seed local edit state whenever a fresh scrape result arrives.
   useEffect(() => {
     if (!visible) return;
     setFields(initial);
-    setDescOpen(false);
+    setDescOpen(!initial.description.trim());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, initial.title, initial.company]);
+  }, [visible, initial]);
 
   if (!visible) return null;
 
-  const set = (key: keyof EditableJobFields) => (value: string) =>
-    setFields((prev) => ({ ...prev, [key]: value }));
+  const set = (key: keyof EditableJobFields) => (value: string) => {
+    const next = { ...fields, [key]: value };
+    setFields(next);
+    onChange?.(next);
+  };
 
   const blocked = companyCheck.status !== "ok";
-  const canContinue =
-    !blocked && fields.title.trim().length > 0 && fields.company.trim().length > 0;
   const company = fields.company.trim();
   const desc = fields.description.trim();
+  const canContinue =
+    !blocked && fields.title.trim().length > 0 && company.length > 0 && desc.length > 0;
+  const missing =
+    blocked || !company || canContinue
+      ? null
+      : !fields.title.trim()
+        ? "Add a title to continue."
+        : "Add a short description to continue.";
   const words = desc ? desc.split(/\s+/).length : 0;
 
   return (
@@ -185,7 +198,7 @@ export function CreateJobReviewScreen({
                     style={[styles.chip, on && styles.chipOn]}
                     onPress={() => set("type")(on ? "" : t.label)}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: on }}
+                    accessibilityState={{ checked: on }}
                     activeOpacity={0.85}
                   >
                     <Text style={[styles.chipText, on && styles.chipTextOn]}>{t.label}</Text>
@@ -197,6 +210,7 @@ export function CreateJobReviewScreen({
           {descOpen ? (
             <Field
               label="Description"
+              required
               value={fields.description}
               onChangeText={set("description")}
               placeholder="What does this role involve?"
@@ -220,11 +234,14 @@ export function CreateJobReviewScreen({
         </ScrollView>
 
         <View style={[styles.footer, keyboardVisible && styles.footerKeyboard]}>
+          {!!missing && <Text style={styles.missing}>{missing}</Text>}
           <TouchableOpacity
             style={[styles.continueBtn, !canContinue && styles.continueBtnDisabled]}
             disabled={!canContinue}
             onPress={() => onContinue(fields)}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canContinue }}
           >
             <Text
               style={[
@@ -270,6 +287,7 @@ function Field({
         value={value}
         onChangeText={onChangeText}
         placeholderTextColor={Colors.muted}
+        accessibilityLabel={required ? `${label}, required` : label}
         {...inputProps}
       />
     </View>
@@ -392,6 +410,13 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+  },
+  missing: {
+    fontFamily: Fonts.sansMedium,
+    fontSize: 13,
+    color: Colors.body,
+    textAlign: "center",
+    marginBottom: 10,
   },
   // The 24px bottom padding clears the home indicator when the keyboard is
   // down; once the keyboard is docked at the bottom, that same padding reads

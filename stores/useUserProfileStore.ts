@@ -4,7 +4,12 @@ import { create } from "zustand";
 import { DUAL_SIDES_PREVIEW } from "@/constants/config";
 import { Sentry } from "@/lib/sentry";
 import type { Role } from "@/lib/sides";
-import type { RawEducationRow, RawExperienceRow } from "@/lib/auth-api";
+import { normalizeEducation, normalizeExperience } from "@/utils/profileEntries";
+import {
+  blankProfileData,
+  mergeUnseenEdits,
+  withProfileDefaults,
+} from "@/utils/profileMerge";
 
 // NOTE: Profile cache is stored in AsyncStorage (not SecureStore) because
 // SecureStore has a 2 KB per-value limit, which a full resume-classified
@@ -73,6 +78,8 @@ export interface AutofillData {
     targetIndustry: string;
     seekingPosition: string;
     experiences: ProfessionalExperience[];
+    /** Sponsors: how long they've been at `company` (server DURATION). */
+    yearsAtCompany?: string;
   };
   education: {
     degree: string;
@@ -182,7 +189,16 @@ export interface SignupProfilePayload {
 
 interface UserProfileStore {
   data: AutofillData;
+  /**
+   * `data` is this account's real profile: the server sent it (now or in an
+   * earlier launch) or sign-up just wrote it. While false, `data` is the
+   * empty default plus whatever was typed since, and NOTHING is sent: whole
+   * groups go out, so a bio typed after a failed load used to erase the
+   * work history, role and industry on the server.
+   */
   isLoaded: boolean;
+  /** Why the last load failed, while there's still nothing loaded. */
+  loadError: "offline" | "failed" | null;
   isSyncing: boolean;
   lastSyncedAt: Date | null;
   syncError: string | null;
@@ -274,6 +290,8 @@ interface UserProfileStore {
   /** Bypass the 2s debounce and sync immediately if there's anything dirty. */
   flushSyncNow: () => Promise<void>;
   fetchFromBackend: () => Promise<void>;
+  /** Load the profile unless it already is; resolves to whether it is now. */
+  ensureLoaded: () => Promise<boolean>;
 
   workEmailVerified: boolean;
   setWorkEmailVerified: (verified: boolean) => void;
@@ -299,6 +317,8 @@ interface UserProfileStore {
 }
 
 const STORAGE_KEY = "autofill_data";
+/** Set once the stored profile is known to be the real one — see isLoaded. */
+const LOADED_KEY = "autofill_loaded";
 const PENDING_WORK_EMAIL_KEY = "pending_work_email";
 /** Persists `dirtyFields` (as a JSON array) so a sync interrupted by the app
  * being killed — the 2s debounce never fired, or fired but the request
@@ -316,66 +336,7 @@ const SYNC_FAILURE_COUNT_KEY = "autofill_sync_failure_count";
  * signal of a real, non-transient problem, not a bad connection). */
 const MAX_SYNC_FAILURES_BEFORE_ABANDONING = 5;
 
-const defaultData: AutofillData = {
-  personal: {
-    firstName: "",
-    lastName: "",
-    fullName: "",
-    email: "",
-    phone: "",
-    portfolio: "",
-    workEmail: "",
-    address: {
-      street: "",
-      city: "",
-      state: "",
-      zip: "",
-      country: "",
-    },
-  },
-  professional: {
-    title: "",
-    company: "",
-    currentRole: "",
-    yearsExperience: "",
-    summary: "",
-    desiredSalary: "",
-    availableStartDate: "",
-    targetIndustry: "",
-    seekingPosition: "",
-    experiences: [],
-  },
-  education: {
-    degree: "",
-    major: "",
-    university: "",
-    graduationYear: "",
-    gpa: "",
-    entries: [],
-  },
-  preferences: {
-    workAuthorization: "",
-    willingToRelocate: "",
-    requiresSponsorship: "",
-    securityClearance: "",
-  },
-  demographics: {
-    gender: "",
-    ethnicity: "",
-    veteran: "",
-    disability: "",
-  },
-  skills: [],
-  insights: [],
-  workPreferences: [],
-  desiredRoles: [],
-  resumeUrl: null,
-  certifications: [],
-  languages: [],
-  achievements: "",
-  sponsorCompanies: [],
-  notificationPreferences: {},
-};
+const defaultData: AutofillData = blankProfileData();
 
 /** Returns a new Set with `field` added — never mutates `prev` in place. */
 function withDirty(
@@ -399,6 +360,15 @@ async function persistDirtyFields(fields: Set<SyncableField>) {
   }
 }
 
+/** Remember across launches that the stored profile is the real one. */
+async function persistLoaded() {
+  try {
+    await AsyncStorage.setItem(LOADED_KEY, "1");
+  } catch (error) {
+    console.warn("Failed to persist profile state:", error);
+  }
+}
+
 /** Persist the current sync-failure count so a run of failures survives a
  * killed app instead of resetting to 0 on relaunch. */
 async function persistSyncFailureCount(count: number) {
@@ -412,6 +382,7 @@ async function persistSyncFailureCount(count: number) {
 export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
   data: defaultData,
   isLoaded: false,
+  loadError: null,
   isSyncing: false,
   lastSyncedAt: null,
   syncError: null,
@@ -700,6 +671,14 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
   },
 
   updateNotificationPreferences: async (updates) => {
+    // The whole set is sent, so it has to start from the saved one: from an
+    // unloaded profile, one switch turned every other choice back on.
+    const session = dataSession;
+    if (!get().isLoaded) {
+      const loaded = await get().ensureLoaded();
+      if (session !== dataSession) return;
+      if (!loaded) throw new Error("Profile not loaded");
+    }
     const prev = get().data.notificationPreferences || {};
     const merged: NotificationPreferences = { ...prev, ...updates };
 
@@ -805,6 +784,7 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
         targetIndustry: profileData.profileData?.targetIndustry || "",
         seekingPosition: profileData.profileData?.seekingPosition || "",
         experiences: profileData.experiences || [],
+        yearsAtCompany: profileData.profileData?.yearsAtCompany || "",
       },
       education: {
         degree: profileData.education?.degree || "",
@@ -841,10 +821,12 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
       notificationPreferences: profileData.notificationPreferences || {},
     };
 
-    set({ data: autofillData, isLoaded: true });
+    set({ data: autofillData, isLoaded: true, loadError: null });
 
+    const session = dataSession;
     try {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(autofillData));
+      if (session === dataSession) await persistLoaded();
     } catch (error) {
       console.warn("Failed to save autofill data:", error);
     }
@@ -855,21 +837,34 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
 
     if (isSyncing || dirtyFields.size === 0) return;
 
-    // Snapshot exactly what we're about to send. Only dirty fields are
-    // included, and they're sent in full (including now-empty arrays/
-    // strings) — this is what makes a cleared field actually clear
-    // server-side instead of being silently dropped by a truthy guard.
-    const fieldsToSync = new Set(dirtyFields);
-    const dataSnapshot = get().data;
     const session = dataSession;
 
     set({ isSyncing: true });
 
     const run = async () => {
+      // Load first — see isLoaded. The load merges the waiting edits into
+      // the real profile; without one they stay queued for the next try.
+      if (!get().isLoaded) {
+        const loaded = await get().ensureLoaded();
+        if (session !== dataSession) return;
+        if (!loaded) {
+          set({ syncError: "offline", needsSync: true, isSyncing: false });
+          return;
+        }
+      }
+
+      // Snapshot exactly what we're about to send. Only dirty fields are
+      // included, and they're sent in full (including now-empty arrays/
+      // strings) — this is what makes a cleared field actually clear
+      // server-side instead of being silently dropped by a truthy guard.
+      const fieldsToSync = new Set(get().dirtyFields);
+      const dataSnapshot = get().data;
       try {
         const { authApi } = await import("../lib/auth-api");
         await authApi.updateProfile(dataSnapshot, fieldsToSync);
         if (session !== dataSession) return; // signed out meanwhile
+        saveCount += 1;
+        for (const field of fieldsToSync) savedAt.set(field, saveCount);
 
         // Only clear a field's dirty flag if it still holds the exact value
         // we just sent — if the user edited it again while this request was
@@ -959,8 +954,22 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
     }
   },
 
+  ensureLoaded: async () => {
+    if (get().isLoaded) return true;
+    // The one already out (launch starts it) will do.
+    await (inFlightLoad ?? get().fetchFromBackend());
+    return get().isLoaded;
+  },
+
   fetchFromBackend: async () => {
     const session = dataSession;
+    const savesAtStart = saveCount;
+    let settle!: () => void;
+    const thisLoad = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    inFlightLoad = thisLoad;
+    if (get().loadError) set({ loadError: null }); // trying again
     try {
       const { authApi } = await import("../lib/auth-api");
       const { useOnboardingStore } = await import("./useOnboardingStore");
@@ -1080,10 +1089,10 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
       const mergedInsights =
         backendInsights.length > 0 ? backendInsights : existing.insights;
 
-      const backendExperiences = parseVariant(
+      const backendExperiences = parseVariant<object>(
         profile.applicant_profile?.PROFESSIONAL_EXPERIENCES,
       );
-      const backendEducationEntries = parseVariant(
+      const backendEducationEntries = parseVariant<object>(
         profile.applicant_profile?.EDUCATION_ENTRIES,
       );
       const backendCertifications = parseVariant<{
@@ -1098,57 +1107,32 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
       const backendAchievements: string =
         profile.applicant_profile?.ACHIEVEMENTS || profile.ACHIEVEMENTS || "";
 
-      // ── FIELD SHAPE NORMALIZERS ───────────────────────────────────────────
-      // The AI classify endpoint stores experiences/education with different
-      // key names than our ProfessionalExperience / EducationEntry interfaces.
-      // Map them here so the edit modals and autofill always see the right keys.
-
-      /**
-       * Backend shape: { title, company, dates, description }
-       * Our interface:  { id, jobTitle, company, startDate, endDate, current, description }
-       * "dates" is a combined string like "2022 – Present" or "2019 – 2022".
-       */
-      const mapExperience = (raw: RawExperienceRow, idx: number) => {
-        // Experiences saved through the app already have startDate/endDate/current
-        // as direct fields.  AI-classified experiences use a combined "dates" string
-        // like "2022 – Present".  Prefer direct fields; fall back to parsing "dates".
-        let startDate: string = raw.startDate || "";
-        let endDate: string = raw.endDate || "";
-        let isCurrent: boolean = raw.current ?? false;
-
-        if (!startDate && raw.dates) {
-          const datesStr: string = raw.dates;
-          const parts = datesStr.split(/\s*[\u2013\u2014-]\s*/); // en-dash, em-dash, or hyphen
-          startDate = parts[0]?.trim() || "";
-          const endRaw = parts[1]?.trim() || "";
-          isCurrent = /present/i.test(endRaw);
-          endDate = isCurrent ? "" : endRaw;
-        }
-
+      // The résumé reader stores other key names and one combined "dates"
+      // string (utils/profileEntries). Only our own keys are kept: a
+      // leftover `dates` would refill a start date the user cleared.
+      const mapExperience = (raw: object, idx: number): ProfessionalExperience => {
+        const e = normalizeExperience(raw);
         return {
-          id: raw.id || `exp-${idx}`,
-          jobTitle: raw.jobTitle || raw.title || "", // backend sends "title"
-          company: raw.company || "",
-          startDate,
-          endDate,
-          current: isCurrent,
-          description: raw.description || "",
+          id: e.id || `exp-${idx}`,
+          jobTitle: e.jobTitle,
+          company: e.company,
+          startDate: e.startDate,
+          endDate: e.endDate,
+          current: e.current,
+          description: e.description,
         };
       };
-
-      /**
-       * Backend shape: { degree, school, year }
-       * Our interface:  { id, degree, major, university, graduationYear, gpa }
-       */
-      const mapEducation = (raw: RawEducationRow, idx: number) => ({
-        id: raw.id || `edu-${idx}`,
-        degree: raw.degree || "",
-        major: raw.major || "",
-        university: raw.university || raw.school || "", // backend sends "school"
-        graduationYear: raw.graduationYear || raw.year || "", // backend sends "year"
-        gpa: raw.gpa || "",
-      });
-      // ─────────────────────────────────────────────────────────────────────
+      const mapEducation = (raw: object, idx: number): EducationEntry => {
+        const e = normalizeEducation(raw);
+        return {
+          id: e.id || `edu-${idx}`,
+          degree: e.degree,
+          major: e.major,
+          university: e.university,
+          graduationYear: e.graduationYear,
+          gpa: e.gpa,
+        };
+      };
 
       const autofillData: AutofillData = {
         personal: {
@@ -1218,6 +1202,10 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
             backendExperiences.length > 0
               ? backendExperiences.map(mapExperience)
               : existing.professional.experiences,
+          yearsAtCompany:
+            profile.sponsor_profile?.DURATION ??
+            existing.professional.yearsAtCompany ??
+            "",
         },
         education: {
           ...existing.education,
@@ -1312,32 +1300,53 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
         persistDirtyFields(new Set<SyncableField>());
         persistSyncFailureCount(0);
       }
-      if (dirtyFields.has("personal"))
-        autofillData.personal = existing.personal;
-      if (dirtyFields.has("professional"))
-        autofillData.professional = existing.professional;
-      if (dirtyFields.has("education"))
-        autofillData.education = existing.education;
-      if (dirtyFields.has("skills")) autofillData.skills = existing.skills;
-      if (dirtyFields.has("insights"))
-        autofillData.insights = existing.insights;
-      if (dirtyFields.has("workPreferences"))
-        autofillData.workPreferences = existing.workPreferences;
-      if (dirtyFields.has("desiredRoles"))
-        autofillData.desiredRoles = existing.desiredRoles;
-      if (dirtyFields.has("certifications"))
-        autofillData.certifications = existing.certifications;
-      if (dirtyFields.has("languages"))
-        autofillData.languages = existing.languages;
-      if (dirtyFields.has("achievements"))
-        autofillData.achievements = existing.achievements;
+      const wasLoaded = get().isLoaded;
+      // Also a group saved while this was loading: the answer may be from
+      // before that save, so what's on screen is newer.
+      const keepLocal = new Set(dirtyFields);
+      for (const [field, at] of savedAt) {
+        if (at > savesAtStart) keepLocal.add(field);
+      }
+      for (const field of keepLocal) {
+        Object.assign(autofillData, {
+          [field]: wasLoaded
+            ? existing[field]
+            : wholeLists.has(field)
+              ? existing[field]
+            : // Typed before the profile was here: lay just those changes
+              // over the real one instead of replacing it.
+              mergeUnseenEdits(
+                unloadedBase[field],
+                existing[field],
+                autofillData[field],
+              ),
+        });
+      }
+      if (!wasLoaded && dirtyFields.has("personal")) {
+        const { firstName, lastName, email } = autofillData.personal;
+        autofillData.personal = {
+          ...autofillData.personal,
+          fullName: `${firstName} ${lastName}`.trim(),
+          email: profile.EMAIL || email, // seeded at sign-in, not an edit
+        };
+      }
       // notificationPreferences isn't a SyncableField (see its own doc
       // comment) so it isn't covered by the dirtyFields checks above —
       // this is its equivalent protection against a concurrent fetch.
       if (get().notificationPreferencesPending > 0)
         autofillData.notificationPreferences = existing.notificationPreferences;
 
-      set({ data: autofillData, isLoaded: true, lastSyncedAt: new Date() });
+      // An answer without the side's own row isn't the whole profile, and
+      // saving over it would send blanks for whatever is really there.
+      const isLoaded = wasLoaded || !activeRole || !!ownProfile;
+      set({
+        data: autofillData,
+        isLoaded,
+        loadError: isLoaded ? null : "failed",
+        lastSyncedAt: new Date(),
+      });
+      // What was waiting for this.
+      if (isLoaded && !wasLoaded && dirtyFields.size > 0) queueSync();
 
       // Update work email verification status. Backend now ships this field
       // (PR #42 — `sponsor_profiles.work_email_verified`), so read it
@@ -1370,25 +1379,39 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
       }
 
       try {
+        if (session !== dataSession) return;
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(autofillData));
+        if (isLoaded && session === dataSession) await persistLoaded();
       } catch (error) {
         console.warn("Failed to save fetched profile locally:", error);
       }
     } catch (error) {
-      // Silently handle errors when backend is disabled - just use cached data
-      console.log("Using locally cached profile data");
+      if (session !== dataSession) return;
+      console.warn("Couldn't load the profile, keeping what's saved:", error);
+      if (!get().isLoaded) {
+        set({ loadError: isConnectionError(error) ? "offline" : "failed" });
+      }
+    } finally {
+      if (inFlightLoad === thisLoad) inFlightLoad = null;
+      settle();
     }
   },
 
   loadFromStorage: async () => {
     try {
-      const [stored, storedPending, storedDirty, storedFailureCount] =
-        await Promise.all([
-          AsyncStorage.getItem(STORAGE_KEY),
-          AsyncStorage.getItem(PENDING_WORK_EMAIL_KEY),
-          AsyncStorage.getItem(DIRTY_FIELDS_KEY),
-          AsyncStorage.getItem(SYNC_FAILURE_COUNT_KEY),
-        ]);
+      const [
+        stored,
+        storedLoaded,
+        storedPending,
+        storedDirty,
+        storedFailureCount,
+      ] = await Promise.all([
+        AsyncStorage.getItem(STORAGE_KEY),
+        AsyncStorage.getItem(LOADED_KEY),
+        AsyncStorage.getItem(PENDING_WORK_EMAIL_KEY),
+        AsyncStorage.getItem(DIRTY_FIELDS_KEY),
+        AsyncStorage.getItem(SYNC_FAILURE_COUNT_KEY),
+      ]);
       const patch: Partial<{
         data: AutofillData;
         isLoaded: boolean;
@@ -1398,8 +1421,8 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
         syncFailureCount: number;
       }> = {};
       if (stored) {
-        patch.data = JSON.parse(stored);
-        patch.isLoaded = true;
+        patch.data = withProfileDefaults(JSON.parse(stored));
+        patch.isLoaded = storedLoaded === "1";
       }
       if (storedPending) {
         patch.pendingWorkEmail = storedPending;
@@ -1428,6 +1451,23 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
           patch.syncFailureCount = count;
         }
       }
+      if (patch.data && !patch.isLoaded) {
+        // Saved by a version that didn't note whether it was ever loaded.
+        // Edits made from here on are changes to it; ones already waiting
+        // can't be told from what was there, so they're compared to blank.
+        unloadedBase = { ...patch.data };
+        for (const field of patch.dirtyFields ?? []) {
+          Object.assign(unloadedBase, { [field]: defaultData[field] });
+        }
+        // With a name it had been loaded (sign-in alone saves none), so a
+        // waiting list is the whole list: merging would bring back what was
+        // removed from it and double what was renamed.
+        if (patch.data.personal.firstName && !patch.dirtyFields?.has("personal")) {
+          wholeLists = new Set(
+            [...(patch.dirtyFields ?? [])].filter((f) => Array.isArray(patch.data![f])),
+          );
+        }
+      }
       if (Object.keys(patch).length > 0) {
         set(patch);
       }
@@ -1441,6 +1481,10 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
     // shell's teardown) must not reset a profile loaded in between.
     dataSession += 1;
     inFlightSync = null;
+    inFlightLoad = null;
+    unloadedBase = defaultData;
+    wholeLists = new Set();
+    savedAt.clear();
     if (syncTimeout) {
       clearTimeout(syncTimeout);
       syncTimeout = null;
@@ -1448,6 +1492,7 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
     set({
       data: defaultData,
       isLoaded: false,
+      loadError: null,
       isSyncing: false,
       lastSyncedAt: null,
       syncError: null,
@@ -1461,6 +1506,7 @@ export const useUserProfileStore = create<UserProfileStore>((set, get) => ({
     try {
       await Promise.all([
         AsyncStorage.removeItem(STORAGE_KEY),
+        AsyncStorage.removeItem(LOADED_KEY),
         AsyncStorage.removeItem(PENDING_WORK_EMAIL_KEY),
         AsyncStorage.removeItem(DIRTY_FIELDS_KEY),
         AsyncStorage.removeItem(SYNC_FAILURE_COUNT_KEY),
@@ -1496,6 +1542,20 @@ let syncTimeout: ReturnType<typeof setTimeout> | null = null;
 /** The running syncToBackend, if any — see flushSyncNow. */
 let inFlightSync: Promise<void> | null = null;
 
+/** The running fetchFromBackend, if any — see ensureLoaded. */
+let inFlightLoad: Promise<void> | null = null;
+
+/** What an unloaded profile held before anyone typed in it. */
+let unloadedBase: AutofillData = defaultData;
+
+/** Waiting lists that replace the server's instead of joining it. */
+let wholeLists: ReadonlySet<SyncableField> = new Set();
+
+/** When each group last saved, counted in saves, so a fetch that started
+ * before one doesn't put the old value back. */
+let saveCount = 0;
+const savedAt = new Map<SyncableField, number>();
+
 /** Bumped by clearData. A request that started under an older number
  * belongs to a session that has ended, and its result is dropped. */
 let dataSession = 0;
@@ -1525,7 +1585,11 @@ const queueSync = () => {
 // the backend never heard about it, and nothing retried since `needsSync`
 // wasn't persisted (see loadFromStorage for the launch-time counterpart).
 AppState.addEventListener("change", (status) => {
+  const store = useUserProfileStore.getState();
   if (status !== "active") {
-    useUserProfileStore.getState().flushSyncNow();
+    store.flushSyncNow();
+  } else if (store.loadError) {
+    // Back with a profile that never loaded: try again.
+    store.ensureLoaded();
   }
 });

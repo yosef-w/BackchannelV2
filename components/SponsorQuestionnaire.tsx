@@ -12,6 +12,8 @@ import {
   updateGeneralProfile,
   uploadProfileImage,
 } from "@/lib/api";
+import { errorText } from "@/lib/apiError";
+import { requestCamera } from "@/lib/cameraPermission";
 import { clearLocalAccountData } from "@/lib/sessionTeardown";
 import { isValidEmail } from "@/lib/validation";
 import {
@@ -19,6 +21,8 @@ import {
   holdWelcomeMessage,
   welcomeMessage,
 } from "@/lib/welcomeMessage";
+import { listedAtCompany } from "@/components/jobs/create/listingCompany";
+import { TENURE_OPTIONS } from "@/constants/profileOptions";
 import { BroadcastMoment } from "@/components/cinema/BroadcastMoment";
 import { Colors, Fonts, Type } from "@/constants/theme";
 import type { BrowseJobResponse } from "@/types/jobs";
@@ -78,6 +82,7 @@ import {
 } from "@/constants/prompts";
 import { CompanyAutocomplete } from "./ui/CompanyAutocomplete";
 import { PromptsIntake } from "./ui/PromptsIntake";
+import { SignupNameFields, useSignupName, type TypedName } from "./SignupName";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { hitSlopTo44 } from "@/lib/responsive";
 
@@ -100,6 +105,13 @@ interface SponsorQuestionnaireProps {
 // never the password (security) and never the picked photo URI (temp path).
 const SPONSOR_DRAFT_KEY = "onboarding_draft_sponsor_v1";
 
+/** Roles fetched for the "sponsor one now" step. */
+const ROLE_PAGE = 10;
+
+// The server's own limits: a longer company or title fails the whole sign-up.
+const MAX_COMPANY_OR_TITLE = 200;
+const MAX_EMAIL = 254;
+
 const questions = [
   {
     id: 1,
@@ -117,11 +129,11 @@ const questions = [
     id: 3,
     question: "How long have you worked there?",
     type: "select",
-    options: ["< 1 year", "1-3 years", "3-5 years", "5+ years"],
+    options: [...TENURE_OPTIONS],
   },
   {
     id: 4,
-    question: "Are you open to referring qualified candidates?",
+    question: "Are you open to referring qualified applicants?",
     type: "select",
     options: ["Yes, absolutely", "Case by case basis", "Not at this time"],
   },
@@ -142,7 +154,7 @@ const questions = [
     question: "Share your professional personality",
     type: "insights",
     subtitle:
-      "Answer 2 prompts so candidates get a feel for how you work.",
+      "Answer 2 prompts so applicants get a feel for how you work.",
   },
   {
     id: 8,
@@ -155,7 +167,7 @@ const questions = [
     id: 9,
     question: "Add a profile photo",
     type: "photo",
-    subtitle: "Candidates see this on your profile. A clear headshot builds trust",
+    subtitle: "Applicants see this on your profile. A clear headshot builds trust",
   },
   {
     id: 10,
@@ -189,8 +201,8 @@ export function SponsorQuestionnaire({
     "pick",
   );
   const [roleOptions, setRoleOptions] = useState<BrowseJobResponse[]>([]);
-  // Every open role at the company; roleOptions is only the first page.
-  const [roleTotal, setRoleTotal] = useState(0);
+  // The first page came back full, so there are more than these.
+  const [moreRoles, setMoreRoles] = useState(false);
   const [selectedRole, setSelectedRole] = useState<BrowseJobResponse | null>(
     null,
   );
@@ -223,7 +235,13 @@ export function SponsorQuestionnaire({
 
   const scrollViewRef = useRef<ScrollView>(null);
 
-  const sponsorData = useOnboardingStore((state) => state.sponsorData);
+  const signupData = useOnboardingStore((state) => state.sponsorData);
+  const name = useSignupName(signupData);
+  const sponsorData = {
+    ...signupData,
+    firstName: name.first,
+    lastName: name.last,
+  };
   const setAuthTokens = useAuthStore((state) => state.setAuthTokens);
   const clearOnboardingData = useOnboardingStore((state) => state.clearProfile);
   // Set by AuthScreen when this account was created via "Continue with
@@ -254,14 +272,25 @@ export function SponsorQuestionnaire({
           bioText?: string;
           draftedBio?: string;
           currentQuestion?: number;
+          typedName?: TypedName;
         }>(SPONSOR_DRAFT_KEY, sponsorData.email);
         if (d) {
+          const { typedName } = d;
+          if (typedName)
+            name.setTyped((t) => ({
+              first: t.first ?? typedName.first,
+              last: t.last ?? typedName.last,
+            }));
+          const hasName =
+            (name.first || typedName?.first?.trim()) &&
+            (name.last || typedName?.last?.trim());
           if (d.answers) setAnswers(d.answers);
           if (Array.isArray(d.selectedInsights))
             setSelectedInsights(d.selectedInsights);
           if (typeof d.bioText === "string") setBioText(d.bioText);
           if (typeof d.draftedBio === "string") setDraftedBio(d.draftedBio);
-          if (typeof d.currentQuestion === "number")
+          // The first step is the only one that asks for a missing name.
+          if (typeof d.currentQuestion === "number" && hasName)
             setCurrentQuestion(d.currentQuestion);
         }
       } catch {
@@ -282,6 +311,7 @@ export function SponsorQuestionnaire({
       bioText,
       draftedBio,
       currentQuestion,
+      typedName: name.typed,
     });
   }, [
     answers,
@@ -289,6 +319,7 @@ export function SponsorQuestionnaire({
     bioText,
     draftedBio,
     currentQuestion,
+    name.typed,
     sponsorData.email,
   ]);
 
@@ -354,11 +385,16 @@ export function SponsorQuestionnaire({
     // (the rest of the pre-existing success flow) runs once this either
     // completes or is skipped, from the role-picker overlay's handlers.
     try {
-      const response = await browseJobs({ limit: 10 });
-      const jobs = response.jobs || [];
+      const response = await browseJobs({ limit: ROLE_PAGE });
+      const page = response.jobs || [];
+      // The server matches names loosely (Meta also finds Metabase), and a
+      // sponsor can only vouch for roles at their own company.
+      const jobs = page.filter((j) =>
+        listedAtCompany(j.ORGANIZATION, answers[0]),
+      );
       if (jobs.length > 0) {
         setRoleOptions(jobs);
-        setRoleTotal(Math.max(response.total_count ?? 0, jobs.length));
+        setMoreRoles(page.length >= ROLE_PAGE);
         setRolePickerStep("pick");
         setShowRolePicker(true);
         setIsSubmitting(false);
@@ -419,7 +455,7 @@ export function SponsorQuestionnaire({
         errorMessage.includes("already exists")
       ) {
         showToast(
-          "This email is already registered. Taking you to Sign In.",
+          "This email is already registered. Taking you to sign in.",
           "error",
         );
         // Sponsor registration happens on the LAST question, so without this
@@ -430,7 +466,10 @@ export function SponsorQuestionnaire({
         showToast(`Choose a different password. ${error.message}`, "error");
         onPasswordRejected();
       } else {
-        showToast(`Registration failed: ${error.message}`, "error");
+        showToast(
+          errorText(error, "Couldn't create your account. Please try again."),
+          "error",
+        );
       }
     },
   });
@@ -494,7 +533,13 @@ export function SponsorQuestionnaire({
         error.message || "unknown",
         ssoSession?.provider ?? "email",
       );
-      showToast(`Couldn't finish setting up your account: ${error.message}`, "error");
+      showToast(
+        errorText(
+          error,
+          "Couldn't finish setting up your account. Please try again.",
+        ),
+        "error",
+      );
     },
   });
 
@@ -611,7 +656,7 @@ export function SponsorQuestionnaire({
           : undefined,
       });
       showToast(
-        `You're sponsoring ${selectedRole.TITLE || "this role"}. Candidates matched to it will start appearing for you.`,
+        `You're sponsoring ${selectedRole.TITLE || "this role"}. Applicants matched to it will start appearing for you.`,
         "success",
       );
     } catch (err) {
@@ -662,14 +707,6 @@ export function SponsorQuestionnaire({
   // uploaded — the upload endpoint requires auth.
   const handlePickPhoto = async () => {
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        showToast(
-          "Photo access is off. Enable it in Settings to add a photo.",
-          "info",
-        );
-        return;
-      }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: true,
@@ -688,14 +725,7 @@ export function SponsorQuestionnaire({
   // Capture a photo with the camera (alternative to the library).
   const handleTakePhoto = async () => {
     try {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        showToast(
-          "Camera access is off. Enable it in Settings to take a photo.",
-          "info",
-        );
-        return;
-      }
+      if (!(await requestCamera())) return;
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         aspect: [1, 1],
@@ -762,7 +792,8 @@ export function SponsorQuestionnaire({
         ? bioText.trim().length > 0
         : isEmailScreen
           ? true // Optional — blank is allowed; handleNext validates a typed value
-          : answers[currentQuestion] && answers[currentQuestion].length > 0;
+          : !!answers[currentQuestion]?.trim() &&
+            (currentQuestion > 0 || name.complete);
 
   const progressBarStyle = useAnimatedStyle(() => ({
     width: withTiming(`${progress}%`, { duration: 400 }),
@@ -809,6 +840,9 @@ export function SponsorQuestionnaire({
               layout={Layout.duration(250)}
               entering={FadeInDown.duration(500)}
             >
+              {currentQuestion === 0 && (
+                <SignupNameFields name={name} audience="applicants" />
+              )}
               <Text style={styles.questionText}>{question.question}</Text>
 
               {question.type === "insights" ? (
@@ -830,13 +864,16 @@ export function SponsorQuestionnaire({
                   <CompanyAutocomplete
                     value={answers[currentQuestion] || ""}
                     onChangeText={(v) =>
-                      setAnswers({ ...answers, [currentQuestion]: v })
+                      setAnswers({
+                        ...answers,
+                        [currentQuestion]: v.slice(0, MAX_COMPANY_OR_TITLE),
+                      })
                     }
                     onSelectOrganization={(org) =>
                       setAnswers({ ...answers, [currentQuestion]: org })
                     }
                     placeholder={question.placeholder}
-                    autoFocus
+                    autoFocus={!name.askFirst && !name.askLast}
                     inputWrapperStyle={styles.inputWrapper}
                     inputStyle={styles.textInput}
                   />
@@ -871,6 +908,7 @@ export function SponsorQuestionnaire({
                   </TouchableOpacity>
                   <View style={styles.photoBtnRow}>
                     <TouchableOpacity
+                      accessibilityRole="button"
                       onPress={handlePickPhoto}
                       style={styles.photoPickBtn}
                     >
@@ -879,6 +917,7 @@ export function SponsorQuestionnaire({
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
+                      accessibilityRole="button"
                       onPress={handleTakePhoto}
                       style={styles.photoPickBtn}
                     >
@@ -887,6 +926,7 @@ export function SponsorQuestionnaire({
                   </View>
                   {!selectedPhotoUri && (
                     <TouchableOpacity
+                      accessibilityRole="button"
                       onPress={handleNext}
                       style={styles.photoSkipBtn}
                     >
@@ -902,6 +942,7 @@ export function SponsorQuestionnaire({
                     value={bioText}
                     onChangeText={setBioText}
                     style={styles.bioInput}
+                    accessibilityLabel={question.question}
                     multiline
                     autoFocus
                     maxLength={300}
@@ -922,6 +963,20 @@ export function SponsorQuestionnaire({
                       }
                       style={styles.textInput}
                       autoFocus
+                      accessibilityLabel={question.question}
+                      maxLength={
+                        question.type === "email"
+                          ? MAX_EMAIL
+                          : MAX_COMPANY_OR_TITLE
+                      }
+                      textContentType={
+                        question.type === "email" ? "emailAddress" : "jobTitle"
+                      }
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => {
+                        if (canContinue && !isSubmitting) handleNext();
+                      }}
                       keyboardType={
                         question.type === "email" ? "email-address" : "default"
                       }
@@ -941,6 +996,8 @@ export function SponsorQuestionnaire({
                     return (
                       <TouchableOpacity
                         key={option}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: isSelected }}
                         onPress={() =>
                           setAnswers({
                             ...answers,
@@ -973,6 +1030,7 @@ export function SponsorQuestionnaire({
           <View style={styles.footer}>
             <ScreenContainer variant="form">
               <TouchableOpacity
+                accessibilityRole="button"
                 onPress={handleNext}
                 disabled={!canContinue || isSubmitting}
                 style={[
@@ -985,7 +1043,7 @@ export function SponsorQuestionnaire({
                 ) : (
                   <>
                     <Text style={styles.nextButtonText}>
-                      {isLastQuestion ? "Complete Profile" : "Continue"}
+                      {isLastQuestion ? "Complete profile" : "Continue"}
                     </Text>
                     <ArrowRight color={Colors.paper} size={20} />
                   </>
@@ -1010,13 +1068,15 @@ export function SponsorQuestionnaire({
                         <Briefcase color={Colors.ink} size={22} />
                       </View>
                       <Text style={styles.rolePickerTitle}>
-                        We found {roleTotal} open role
-                        {roleTotal === 1 ? "" : "s"} at {answers[0]}
+                        We found {roleOptions.length}
+                        {moreRoles ? "+" : ""} open role
+                        {roleOptions.length === 1 && !moreRoles ? "" : "s"} at{" "}
+                        {answers[0]}
                       </Text>
                       <Text style={styles.rolePickerSub}>
                         Sponsor one now and start with matched applicants
                         instead of an empty screen.
-                        {roleTotal > roleOptions.length
+                        {moreRoles
                           ? " You can see the rest in My Roles."
                           : ""}
                       </Text>
@@ -1030,6 +1090,7 @@ export function SponsorQuestionnaire({
                     <ScreenContainer variant="form">
                     {roleOptions.map((role) => (
                       <TouchableOpacity
+                        accessibilityRole="button"
                         key={role.JOB_ID}
                         style={styles.rolePickerRow}
                         onPress={() => handleSelectRole(role)}
@@ -1060,6 +1121,7 @@ export function SponsorQuestionnaire({
                   <View style={styles.rolePickerFooter}>
                     <ScreenContainer variant="form">
                       <TouchableOpacity
+                        accessibilityRole="button"
                         onPress={handleSkipRolePicker}
                         style={styles.rolePickerSkipBtn}
                         activeOpacity={0.7}
@@ -1090,6 +1152,9 @@ export function SponsorQuestionnaire({
                   <ScrollView
                     contentContainerStyle={styles.rolePickerScroll}
                     showsVerticalScrollIndicator={false}
+                    // Or the first tap after typing the note only closes the
+                    // keyboard.
+                    keyboardShouldPersistTaps="handled"
                   >
                     <ScreenContainer variant="form">
                     <Text style={styles.rolePickerQuestionLabel}>
@@ -1099,6 +1164,8 @@ export function SponsorQuestionnaire({
                       {[true, false].map((val) => (
                         <TouchableOpacity
                           key={String(val)}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: roleCanRefer === val }}
                           style={[
                             styles.rolePickerChoiceBtn,
                             roleCanRefer === val &&
@@ -1130,6 +1197,7 @@ export function SponsorQuestionnaire({
                     </Text>
                     <TextInput
                       style={styles.rolePickerNoteInput}
+                      accessibilityLabel="Anything applicants should know? Optional"
                       placeholder="e.g. what the team is like, what we look for..."
                       placeholderTextColor={Colors.muted}
                       value={roleInsiderNote}
@@ -1143,6 +1211,7 @@ export function SponsorQuestionnaire({
                   <View style={styles.rolePickerFooter}>
                     <ScreenContainer variant="form" style={{ flexDirection: "row", gap: 10 }}>
                     <TouchableOpacity
+                      accessibilityRole="button"
                       onPress={() => setRolePickerStep("pick")}
                       style={styles.rolePickerBackBtn}
                       activeOpacity={0.7}
@@ -1151,6 +1220,7 @@ export function SponsorQuestionnaire({
                       <Text style={styles.rolePickerBackText}>Back</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
+                      accessibilityRole="button"
                       onPress={handleSponsorSelectedRole}
                       style={[
                         styles.rolePickerSponsorBtn,

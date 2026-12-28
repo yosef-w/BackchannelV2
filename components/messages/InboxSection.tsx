@@ -46,6 +46,8 @@ export function InboxSection({
           style={styles.collapsedRow}
           onPress={() => setCollapsed((c) => !c)}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !collapsed }}
         >
           <Text style={styles.title}>{title}</Text>
           <View style={{ flex: 1 }} />

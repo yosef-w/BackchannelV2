@@ -134,7 +134,7 @@ export function SponsorMatchesSections({
     )),
     ...interestedApplicants.map((applicant) => (
       <OpportunityRow
-        key={applicant.applicantUserId}
+        key={`${applicant.applicantUserId}:${applicant.jobId}`}
         onPress={() => onSelectInterestedApplicant(applicant)}
         leading={
           <Avatar

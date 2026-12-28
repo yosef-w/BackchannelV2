@@ -107,6 +107,11 @@ interface CheckInStackProps {
   bulkAction?: { label: (pending: number) => string; stageIndex: number };
   /** Session finished and (if accumulate) finalized — dismiss the sheet. */
   onDone: () => void;
+  /** Accumulate mode: answers from a pass that was interrupted before they
+   * were sent. It carries on from the first card without one. */
+  draft?: SessionResults;
+  /** Every change to the answers, so an interrupted pass can be resumed. */
+  onDraftChange?: (results: SessionResults) => void;
 }
 
 export function CheckInStack({
@@ -122,12 +127,33 @@ export function CheckInStack({
   bulkAction,
   sheetTopOffset = 0,
   onDone,
+  draft,
+  onDraftChange,
 }: CheckInStackProps) {
   const ids = useMemo(() => items.map((i) => i.id), [items]);
 
-  const [index, setIndex] = useState(0);
-  const [results, setResults] = useState<SessionResults>({});
+  // Only answers for cards still in this pass, and only once: later changes
+  // come back out through onDraftChange.
+  const [resumed] = useState<SessionResults>(() =>
+    Object.fromEntries(
+      Object.entries(draft ?? {}).filter(
+        ([id, r]) => r?.kind === "updated" && ids.includes(id),
+      ),
+    ),
+  );
+  const firstOpen = ids.findIndex((id) => !resumed[id]);
+  const [index, setIndex] = useState(Math.max(0, firstOpen));
+  const [results, setResults] = useState<SessionResults>(resumed);
+  // Never opens on the recap: with everything answered it starts at the first
+  // card, that answer already picked, so they can see and change it.
   const [showRecap, setShowRecap] = useState(false);
+  const onDraftChangeRef = useRef(onDraftChange);
+  useEffect(() => {
+    onDraftChangeRef.current = onDraftChange;
+  }, [onDraftChange]);
+  useEffect(() => {
+    onDraftChangeRef.current?.(results);
+  }, [results]);
   const [showOverview, setShowOverview] = useState(false);
   const [bulkRunning, setBulkRunning] = useState(false);
 
@@ -148,13 +174,23 @@ export function CheckInStack({
 
   const current = items[index] ?? null;
 
-  // Reset per-card state when the card changes.
+  // Reset per-card state when the card changes. By card, not position: a
+  // choice must never carry over to someone else. An answer waiting for the
+  // recap comes back picked.
+  const cardId = current?.id;
+  const accumulates = !!onFinalize;
+  const resultsRef = useRef(results);
   useEffect(() => {
-    setStageIndex(null);
-    setTerminal(false);
+    resultsRef.current = results;
+  }, [results]);
+  useEffect(() => {
+    const given = cardId && accumulates ? resultsRef.current[cardId] : undefined;
+    const kept = given?.kind === "updated" ? given : null;
+    setStageIndex(kept && !kept.terminal ? kept.stageIndex : null);
+    setTerminal(!!kept?.terminal);
     setNote("");
     setNoteOpen(false);
-  }, [index]);
+  }, [cardId, accumulates]);
 
   const summary = summarize(ids, results);
   const hasSelection = terminal || stageIndex !== null;
@@ -324,19 +360,31 @@ export function CheckInStack({
 
   // ── Recap frame ──────────────────────────────────────────────────────────
   if (showRecap) {
-    const accumulate = !!onFinalize;
+    const unsent = !!onFinalize && summary.updated > 0;
     const primaryLabel =
-      accumulate && summary.updated > 0
+      unsent
         ? (finalizeLabel?.(summary.updated) ??
           `Send ${summary.updated} update${summary.updated === 1 ? "" : "s"}`)
         : "Done";
     return (
       <Animated.View entering={FadeIn.duration(280)} style={styles.recap}>
+        {/* A long pass scrolls; the button under it is the only way out of
+            this sheet, so it never leaves the screen. */}
+        <ScrollView
+          style={styles.recapScroll}
+          contentContainerStyle={styles.recapScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
         {/* Silent — the submit interaction already landed the success
-            haptic; doubling it here would buzz twice for one action. */}
-        <ConfirmPop size={64} haptic={null} />
+            haptic; doubling it here would buzz twice for one action. No
+            check mark while the answers are still waiting to be sent. */}
+        {!unsent && <ConfirmPop size={64} haptic={null} />}
         <Text style={styles.recapTitle}>
-          {summary.updated > 0 ? "All caught up" : "Nothing updated"}
+          {unsent
+            ? "Ready to send"
+            : summary.updated > 0
+              ? "All caught up"
+              : "Nothing updated"}
         </Text>
         <Text style={styles.recapSubtitle}>
           {summary.updated > 0
@@ -373,8 +421,11 @@ export function CheckInStack({
             );
           })}
         </View>
+        </ScrollView>
 
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityState={{ disabled: finalizing, busy: finalizing }}
           style={[styles.primaryBtn, finalizing && styles.primaryBtnDisabled]}
           onPress={handleFinalize}
           disabled={finalizing}
@@ -386,6 +437,19 @@ export function CheckInStack({
             <Text style={styles.primaryBtnText}>{primaryLabel}</Text>
           )}
         </TouchableOpacity>
+        {/* Sending can keep failing (no connection); the answers are kept. */}
+        {unsent && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityHint="Closes this and keeps your answers for next time"
+            style={styles.laterBtn}
+            onPress={onDone}
+            disabled={finalizing}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.laterBtnText}>Not now</Text>
+          </TouchableOpacity>
+        )}
       </Animated.View>
     );
   }
@@ -433,6 +497,7 @@ export function CheckInStack({
               <TouchableOpacity
                 key={item.id}
                 style={styles.overviewRow}
+                accessibilityRole="button"
                 onPress={() => {
                   // Defense in depth: the "See all referrals" entry point is
                   // already blocked while a submit is in-flight, so this
@@ -488,6 +553,7 @@ export function CheckInStack({
           <TouchableOpacity
             style={[styles.bulkBtn, bulkRunning && styles.primaryBtnDisabled]}
             onPress={handleBulk}
+            accessibilityRole="button"
             disabled={bulkRunning}
             activeOpacity={0.85}
           >
@@ -649,6 +715,7 @@ export function CheckInStack({
                   style={styles.noteInput}
                   placeholder={notePlaceholder ?? "Add a note (optional)"}
                   placeholderTextColor={Colors.muted}
+                  accessibilityLabel="Note, optional"
                   multiline
                   value={note}
                   onChangeText={setNote}
@@ -663,6 +730,7 @@ export function CheckInStack({
               <TouchableOpacity
                 style={styles.noteToggle}
                 onPress={() => setNoteOpen(true)}
+                accessibilityRole="button"
                 activeOpacity={0.7}
                 hitSlop={hitSlopTo44(80, 30)}
               >
@@ -678,6 +746,7 @@ export function CheckInStack({
         <TouchableOpacity
           style={styles.skipBtn}
           onPress={handleSkip}
+          accessibilityRole="button"
           disabled={submitting}
           activeOpacity={0.7}
         >
@@ -689,6 +758,8 @@ export function CheckInStack({
             (!hasSelection || submitting) && styles.sendBtnDisabled,
           ]}
           onPress={handleSend}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !hasSelection || submitting, busy: submitting }}
           disabled={!hasSelection || submitting}
           activeOpacity={0.85}
         >
@@ -702,7 +773,7 @@ export function CheckInStack({
                   !hasSelection && styles.sendBtnTextDisabled,
                 ]}
               >
-                Send update
+                {onSubmitCard ? "Send update" : "Save answer"}
               </Text>
               {hasSelection && (
                 <ChevronRight color={Colors.paper} size={17} strokeWidth={2.5} />
@@ -926,10 +997,10 @@ const styles = StyleSheet.create({
 
   // Recap
   recap: {
-    alignItems: "center",
-    paddingTop: 28,
     flex: 1,
   },
+  recapScroll: { flexGrow: 0, flexShrink: 1 },
+  recapScrollContent: { alignItems: "center", paddingTop: 28 },
   recapTitle: {
     ...Type.heading,
     fontSize: 24,
@@ -1011,6 +1082,8 @@ const styles = StyleSheet.create({
   primaryBtnDisabled: {
     opacity: 0.6,
   },
+  laterBtn: { minHeight: 44, alignSelf: "stretch", alignItems: "center", justifyContent: "center" },
+  laterBtnText: { color: Colors.muted, fontSize: 14, fontFamily: Fonts.sansSemiBold },
   primaryBtnText: {
     color: Colors.paper,
     fontSize: 15,

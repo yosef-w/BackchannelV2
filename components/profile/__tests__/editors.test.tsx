@@ -17,6 +17,7 @@ jest.mock("@/constants/config", () => ({
 }));
 
 import { EditorScreen } from "../EditorScreen";
+import { WORK_PREFERENCE_OPTIONS } from "@/constants/profileOptions";
 import { EditProfileScreen } from "../EditProfileScreen";
 
 it("drops the keyboard before closing", () => {
@@ -37,32 +38,69 @@ it("drops the keyboard before closing", () => {
   jest.restoreAllMocks();
 });
 
+const props = {
+  onClose: jest.fn(),
+  userType: "applicant" as const,
+  isFieldMissing: () => false,
+  personalMissingCount: 0,
+  missingFieldLabels: [],
+  firstName: "",
+  lastName: "",
+  role: "",
+  company: "",
+  yearsAtCompany: "",
+  workEmailVerified: false,
+  email: "",
+  workEmail: "",
+  bio: "",
+  location: "",
+  expertise: [],
+  workPreferences: [],
+  desiredRoles: [],
+  onSaveField: jest.fn(async () => {}),
+  onSaveLocation: jest.fn(async () => {}),
+  onAddTag: jest.fn(async () => {}),
+  onRemoveTag: jest.fn(async () => {}),
+  onToggleWorkPreference: jest.fn(async () => {}),
+};
+
 it("shows the saved city on the first open", () => {
-  const props = {
-    onClose: jest.fn(),
-    userType: "applicant" as const,
-    isFieldMissing: () => false,
-    personalMissingCount: 0,
-    missingFieldLabels: [],
-    firstName: "",
-    lastName: "",
-    role: "",
-    company: "",
-    workEmailVerified: false,
-    email: "",
-    workEmail: "",
-    bio: "",
-    location: "",
-    expertise: [],
-    workPreferences: [],
-    desiredRoles: [],
-    onSaveField: jest.fn(async () => {}),
-    onSaveLocation: jest.fn(async () => {}),
-    onAddTag: jest.fn(async () => {}),
-    onRemoveTag: jest.fn(async () => {}),
-    onToggleWorkPreference: jest.fn(async () => {}),
-  };
   const ui = render(<EditProfileScreen {...props} visible={false} />);
   ui.rerender(<EditProfileScreen {...props} location="Austin, TX" visible />);
   expect(ui.getByPlaceholderText("e.g., San Francisco").props.value).toBe("Austin, TX");
+});
+
+it("offers every work preference sign-up does, and lets an old one be taken off", async () => {
+  const ui = render(
+    <EditProfileScreen {...props} workPreferences={["Contract", "Four-day week"]} visible />,
+  );
+  for (const option of WORK_PREFERENCE_OPTIONS) ui.getByText(option);
+  const checked = (name: string) =>
+    ui.getByRole("checkbox", { name }).props.accessibilityState.checked;
+  expect(checked("Contract")).toBe(true);
+  expect(checked("Remote")).toBe(false);
+  fireEvent.press(ui.getByText("Four-day week"));
+  expect(props.onToggleWorkPreference).toHaveBeenCalledWith("Four-day week");
+});
+
+it("lets a sponsor say how long they've been at their company", async () => {
+  const ui = render(
+    <EditProfileScreen {...props} userType="sponsor" company="Stripe" yearsAtCompany="< 1 year" visible />,
+  );
+  await act(async () => {
+    fireEvent.press(ui.getByText("5+ years"));
+  });
+  expect(props.onSaveField).toHaveBeenCalledWith("yearsAtCompany", "5+ years");
+});
+
+it("lets someone who signed up without a last name add it", async () => {
+  const ui = render(
+    <EditProfileScreen {...props} firstName="Maya" isFieldMissing={(f) => f === "lastName"} visible />,
+  );
+  const empty = ui.getByLabelText(/last name/i);
+  fireEvent.changeText(empty, "Ortiz");
+  await act(async () => {
+    fireEvent(empty, "blur");
+  });
+  expect(props.onSaveField).toHaveBeenCalledWith("lastName", "Ortiz");
 });

@@ -1,3 +1,4 @@
+import { formatServerDate } from "@/utils/serverTime";
 import { ChevronRight, MessageCircle } from "@/components/ui/icons";
 import React from "react";
 import {
@@ -119,6 +120,7 @@ export function RolePickerModal({
               {roleGroup.items.map((m) => (
                 <View key={m.id} style={styles.rolePickerRow}>
                   <TouchableOpacity
+                    accessibilityRole="button"
                     style={styles.rolePickerRowMain}
                     activeOpacity={0.7}
                     onPress={() => onSelectRole(m)}
@@ -135,7 +137,7 @@ export function RolePickerModal({
                         {m.appliedRole || "Role"}
                       </Text>
                       <Text style={styles.rolePickerMeta} numberOfLines={1}>
-                        {[m.company, m.date && `Matched ${new Date(m.date).toLocaleDateString()}`]
+                        {[m.company, formatServerDate(m.date) && `Matched ${formatServerDate(m.date)}`]
                           .filter(Boolean)
                           .join(" · ")}
                       </Text>

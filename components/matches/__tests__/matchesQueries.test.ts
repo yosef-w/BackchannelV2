@@ -1,7 +1,11 @@
 import * as api from "@/lib/api";
 import {
+  fetchSponsoredJobEnrichment,
   interestedApplicantsQuery,
+  likedJobsQuery,
   matchesQuery,
+  pendingWithdrawals,
+  referralsQuery,
   sponsorRequestsQuery,
   waitlistedJobsQuery,
 } from "../matchesQueries";
@@ -93,4 +97,75 @@ it("reads the role an applicant wants, not their account type", async () => {
 it("keeps a match's date as ISO so rows can sort and format it", async () => {
   returns(mocked.getMatches, { job_matches: [{ LIKE_ID: "l", MATCHED_AT: "2026-12-28T11:00:08+00:00" }] });
   expect((await matchesQuery("applicant").queryFn())[0].date).toBe("2026-12-28T11:00:08+00:00");
+});
+
+describe("interestedApplicantsQuery across roles", () => {
+  const like = (id: string) => ({ STATUS: "ACTIVE", APPLICANT_USER_ID: id, FIRST_NAME: "Bo", LIKED_AT: "2026-12-01T00:00:00" });
+  const jobs = [
+    { JOB_ID: "p1", SPONSOR_ID: "s", IS_ACTIVE: true, TITLE: "One", COMPANY: "C" },
+    { JOB_ID: "p2", SPONSOR_ID: "s", IS_ACTIVE: true, TITLE: "Two", COMPANY: "C" },
+  ];
+  const answers = (byJob: Record<string, () => Promise<unknown>>) => {
+    returns(mocked.getMyJobs, { jobs });
+    (mocked.getJobApplicantsLikes as jest.Mock).mockImplementation((id: string) => byJob[id]());
+  };
+  const run = () => interestedApplicantsQuery("sponsor").queryFn();
+
+  it("lists someone once for each role they liked", async () => {
+    answers({
+      p1: async () => ({ applicants: [like("a"), like("a")] }),
+      p2: async () => ({ applicants: [like("a")] }),
+    });
+    expect((await run()).map((r) => [r.applicantUserId, r.jobId]).sort()).toEqual([["a", "p1"], ["a", "p2"]]);
+  });
+
+  it("says so when one role's people couldn't be read", async () => {
+    answers({
+      p1: async () => ({ applicants: [like("a")] }),
+      p2: async () => { throw new Error("Server error"); },
+    });
+    expect((await run()).map((r) => r.listIncomplete)).toEqual([true]);
+    answers({
+      p1: async () => ({ applicants: [] }),
+      p2: async () => { throw new Error("Server error"); },
+    });
+    await expect(run()).rejects.toThrow("Server error");
+  });
+
+  it("a role closed a moment ago isn't a failure", async () => {
+    answers({
+      p1: async () => ({ applicants: [like("a")] }),
+      p2: async () => { throw new Error("Not found"); },
+    });
+    expect((await run()).some((r) => r.listIncomplete)).toBe(false);
+  });
+});
+
+it("a hybrid role isn't placed in Remote, and one name is enough", async () => {
+  returns(mocked.getLikedJobs, [
+    { LIKE_ID: "l1", JOB_ID: "p1", TITLE: "T", COMPANY: "C", LOCATION: null, REMOTE_OPTION: true, WORK_ARRANGEMENT: "Hybrid", SPONSOR_FIRST_NAME: "Sam", SPONSOR_LAST_NAME: null },
+  ]);
+  const [row] = await likedJobsQuery("applicant").queryFn();
+  expect(row.location).toBe("");
+  expect(row.sponsorInfo.name).toBe("Sam");
+});
+
+it("a referral being withdrawn stays withdrawn through a refetch", async () => {
+  returns(mocked.listReferrals, { referrals: [{ REFERRAL_ID: "r1", STATUS: "REFERRED", CREATED_AT: "2026-12-01T00:00:00" }] });
+  pendingWithdrawals.add("r1");
+  expect((await referralsQuery("sponsor").queryFn())[0].status).toBe("WITHDRAWN");
+  // The chat reads this list too: a short one offers "Refer" twice.
+  expect(mocked.listReferrals).toHaveBeenCalledWith(expect.objectContaining({ limit: 200 }));
+  pendingWithdrawals.delete("r1");
+  expect((await referralsQuery("sponsor").queryFn())[0].status).toBe("REFERRED");
+});
+
+it("finds a posting whose stored title still has web codes in it", async () => {
+  const stored = { JOB_ID: "p1", TITLE: "Senior R&amp;D Lead", COMPANY: "AT&amp;T", DESCRIPTION: "Build it" };
+  // The server searches the text as stored, ignoring case.
+  mocked.getSponsoredJobs.mockImplementation((async (f: { title?: string; company?: string }) => ({
+    jobs: [stored].filter((j) => j.TITLE.includes(f.title ?? "") && j.COMPANY.includes(f.company ?? "")),
+  })) as never);
+  const found = await fetchSponsoredJobEnrichment({ jobId: "p1", title: "Senior R&D Lead", company: "AT&T" });
+  expect(found).toMatchObject({ title: "Senior R&D Lead", company: "AT&T", description: "Build it" });
 });

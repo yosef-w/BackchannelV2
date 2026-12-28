@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   matchesScreenKeys,
   referralsQuery,
@@ -15,39 +15,50 @@ const byId = (rows: Referral[]): Record<string, ReportedStage> =>
     ]),
   );
 
+export interface CheckInPass {
+  /** Null while loading, and when the list couldn't be read at all. */
+  referrals: Referral[] | null;
+  /** Where each one stands, by referral id. */
+  stages: Record<string, ReportedStage>;
+  /** Couldn't be read, and there's no earlier copy to fall back on. Not the
+   * same as having no referrals. */
+  failed: boolean;
+  retry: () => void;
+}
+
 /**
- * Where each referral stands, read fresh when a check-in sheet opens and
- * then held for the whole pass: a refetch mid-pass (every answer triggers
- * one) must not drop a card out from under the person.
- *
- * Null while loading. An empty map means the stages couldn't be read, and
- * the sheet then hides its bulk answer rather than guess.
+ * The referrals and where each one stands, read fresh when a check-in sheet
+ * opens and then held for the whole pass: a refetch mid-pass (every answer
+ * triggers one) must not drop a card out from under the person.
  */
 export function useStagesAtOpen(
   visible: boolean,
   role: "applicant" | "sponsor",
-): Record<string, ReportedStage> | null {
+): CheckInPass {
   const queryClient = useQueryClient();
-  const [stages, setStages] = useState<Record<string, ReportedStage> | null>(null);
+  const [referrals, setReferrals] = useState<Referral[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!visible) {
-      setStages(null);
-      return;
-    }
+    setReferrals(null);
+    setFailed(false);
+    if (!visible) return;
     let alive = true;
     queryClient
       .fetchQuery({ ...referralsQuery(role), staleTime: 0, retry: false })
-      .catch(
-        () =>
-          queryClient.getQueryData<Referral[]>(matchesScreenKeys.referrals(role)) ??
-          [],
+      .catch(() =>
+        queryClient.getQueryData<Referral[]>(matchesScreenKeys.referrals(role)),
       )
       .then((rows) => {
-        if (alive) setStages(byId(rows));
+        if (!alive) return;
+        if (rows) setReferrals(rows);
+        else setFailed(true);
       });
     return () => {
       alive = false;
     };
-  }, [visible, role, queryClient]);
-  return stages;
+  }, [visible, role, queryClient, attempt]);
+  const stages = useMemo(() => byId(referrals ?? []), [referrals]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { referrals, stages, failed, retry };
 }

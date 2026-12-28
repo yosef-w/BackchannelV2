@@ -2,7 +2,7 @@ import { BlurView } from "expo-blur";
 import { AlertTriangle } from "@/components/ui/icons";
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { DismissibleSheet } from "../ui/DismissibleSheet";
+import { DismissibleSheet, SheetScrollView } from "../ui/DismissibleSheet";
 import { BarFooter, canvasSheet, QuietAction } from "./JobSheetKit";
 import type { Referral } from "./matchesQueries";
 import { Colors, Fonts, Radii, Type } from "@/constants/theme";
@@ -37,7 +37,7 @@ export function WithdrawReferralModal({
   onCancel,
   onConfirm,
 }: WithdrawReferralModalProps) {
-  const sheetMaxHeight = useSheetMaxHeight(0.6);
+  const sheetMaxHeight = useSheetMaxHeight();
   return (
     <View style={styles.modalOverlay}>
       <TouchableOpacity
@@ -50,11 +50,13 @@ export function WithdrawReferralModal({
 
       <DismissibleSheet
         scrollDismiss
+        fitsScreen
         onDismiss={onCancel}
         style={[styles.modalContent, canvasSheet, { maxHeight: sheetMaxHeight }]}
       >
         {referral && (
-          <View>
+          <>
+            <SheetScrollView>
             <View style={styles.withdrawIconCircle}>
               <AlertTriangle size={28} color={Colors.danger} strokeWidth={2.5} />
             </View>
@@ -86,6 +88,7 @@ export function WithdrawReferralModal({
                 </Text>
               </View>
             </View>
+            </SheetScrollView>
             {/* Destructive confirm: the SAFE path gets the primary pill;
                 the destructive action is the quiet red text below it, so
                 a reflexive tap keeps the referral. */}
@@ -103,7 +106,7 @@ export function WithdrawReferralModal({
                 onPress={() => onConfirm(referral)}
               />
             </BarFooter>
-          </View>
+          </>
         )}
       </DismissibleSheet>
     </View>

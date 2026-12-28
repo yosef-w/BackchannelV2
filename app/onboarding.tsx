@@ -6,8 +6,8 @@ import { ApplicantQuestionnaire } from "../components/ApplicantQuestionnaire";
 import { AuthScreen } from "../components/AuthScreen";
 import { SponsorQuestionnaire } from "../components/SponsorQuestionnaire";
 import { resetUser } from "@/lib/analytics/mixpanel";
-import { logout } from "@/lib/api";
 import { clearPerUserDeviceState } from "@/lib/sessionTeardown";
+import { signOutOnServer } from "@/lib/signOutOnServer";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { useSubscriptionStore } from "@/stores/useSubscriptionStore";
@@ -48,7 +48,7 @@ export default function OnboardingScreen() {
   // The `resume=1` param covers a second, non-SSO way to already be
   // authenticated here: the applicant questionnaire registers the account
   // at its FIRST step (résumé), before the rest of the profile is filled
-  // out — so an app restart between that step and "Complete Profile"
+  // out — so an app restart between that step and "Complete profile"
   // leaves someone authenticated with a half-finished profile. splash.tsx
   // detects that (see utils/onboardingDraft's markOnboardingRegistered)
   // and routes here with resume=1 instead of sending them to the
@@ -197,12 +197,7 @@ export default function OnboardingScreen() {
   // registration has happened yet, so there are no reminders or caches to
   // tear down, but the same identity resets apply.
   const signOutOfOnboarding = async () => {
-    try {
-      const { refreshToken, deviceToken } = useAuthStore.getState();
-      await logout({ refreshToken, deviceToken });
-    } catch {
-      // Best effort — local sign-out proceeds regardless.
-    }
+    await signOutOnServer();
     await clearOnboardingDraft(
       userType === "sponsor"
         ? "onboarding_draft_sponsor_v1"

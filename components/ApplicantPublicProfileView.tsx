@@ -30,6 +30,7 @@ import {
     View,
 } from "react-native";
 import Animated, { FadeInUp } from "react-native-reanimated";
+import { LoadProblem } from "./profile/LoadProblem";
 import { ExpandableText } from "./ui/ExpandableText";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { hitSlopTo44 } from "@/lib/responsive";
@@ -61,25 +62,39 @@ export function ApplicantPublicProfileView({
   const [fullProfile, setFullProfile] = useState<PublicProfileResponse | null>(
     null,
   );
-  const [loadingProfile, setLoadingProfile] = useState(false);
+  // The other person's ID lives in otherParticipant of the conversation object.
+  const userId =
+    userData?.otherParticipant?.id || userData?.USER_ID || userData?.userId;
+  const [loadingProfile, setLoadingProfile] = useState(!!userId);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Bumped by Try again.
+  const [attempt, setAttempt] = useState(0);
+  // A photo link that wouldn't load: show the initial instead of a gap.
+  const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
 
-  // Fetch full profile on mount using the other participant's ID
   useEffect(() => {
-    const userId =
-      userData?.otherParticipant?.id || userData?.USER_ID || userData?.userId;
     if (!userId) return;
-
+    let current = true;
     setLoadingProfile(true);
+    setLoadFailed(false);
     getPublicProfile(String(userId))
-      .then((pub) => setFullProfile(pub))
-      .catch((err) =>
+      .then((pub) => {
+        if (current) setFullProfile(pub);
+      })
+      .catch((err) => {
         console.warn(
           "[ApplicantPublicProfileView] Failed to fetch profile:",
           err,
-        ),
-      )
-      .finally(() => setLoadingProfile(false));
-  }, [userData?.otherParticipant?.id, userData?.USER_ID, userData?.userId]);
+        );
+        if (current) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (current) setLoadingProfile(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [userId, attempt]);
 
   // Parsed resume sections from full profile
   const ap: Partial<NonNullable<PublicProfileResponse["applicant_profile"]>> =
@@ -186,8 +201,12 @@ export function ApplicantPublicProfileView({
             <ChevronLeft color={Colors.ink} size={28} strokeWidth={2} />
           </TouchableOpacity>
           <View style={styles.avatarWrapper}>
-            {photoUrl ? (
-              <Image source={{ uri: photoUrl }} style={styles.avatar} />
+            {photoUrl && photoUrl !== brokenPhoto ? (
+              <Image
+                source={{ uri: photoUrl }}
+                style={styles.avatar}
+                onError={() => setBrokenPhoto(photoUrl)}
+              />
             ) : (
               <View style={[styles.avatar, styles.avatarFallback]}>
                 <Text style={styles.avatarInitials}>
@@ -197,7 +216,7 @@ export function ApplicantPublicProfileView({
             )}
           </View>
 
-          <Text style={styles.name}>{displayName || "—"}</Text>
+          <Text style={styles.name}>{displayName || "Applicant"}</Text>
 
           {currentRole || currentCompany ? (
             <View style={styles.infoRow}>
@@ -223,7 +242,13 @@ export function ApplicantPublicProfileView({
         </View>
 
         {/* Stats Grid — shown once profile has loaded */}
-        {!loadingProfile ? (
+        {loadFailed ? (
+          <LoadProblem
+            title="Couldn't load this profile"
+            body="Check your connection and try again."
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        ) : !loadingProfile ? (
           <View style={styles.statsGrid}>
             {profileStats.map((stat, index) => (
               <React.Fragment key={stat.label}>

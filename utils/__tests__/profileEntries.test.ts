@@ -30,6 +30,18 @@ describe("rows written by the résumé reader", () => {
       current: false,
     });
   });
+  it("splits every way a range is written, and one an older app saved as the start date", () => {
+    const read = (v: object) => {
+      const { startDate, endDate, current } = normalizeExperience({ jobTitle: "Aide", company: "Mercy", ...v });
+      return [startDate, endDate, current];
+    };
+    expect(read({ dates: "Jan 2020-Present" })).toEqual(["Jan 2020", "", true]);
+    expect(read({ dates: "06/2019-08/2021" })).toEqual(["06/2019", "08/2021", false]);
+    expect(read({ dates: "2019-01 - 2022-03" })).toEqual(["2019-01", "2022-03", false]);
+    expect(read({ dates: "2019-01" })).toEqual(["2019-01", "", false]);
+    expect(read({ startDate: "June 2019 to Present", endDate: "" })).toEqual(["June 2019", "", true]);
+    expect(read({ startDate: "2019", endDate: "Present" })).toEqual(["2019", "", true]);
+  });
   it("reads school and the last year of a range", () => {
     expect(normalizeEducation({ degree: "BS", school: "UT", year: "2016 - 2020" })).toMatchObject({
       university: "UT",

@@ -85,6 +85,7 @@ export function MatchSection({
             )}
             {overflow && (
               <TouchableOpacity
+                accessibilityRole="button"
                 style={styles.seeAllRow}
                 onPress={onSeeAll}
                 hitSlop={SEE_ALL_HIT_SLOP}

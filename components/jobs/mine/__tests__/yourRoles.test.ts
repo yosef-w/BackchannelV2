@@ -131,6 +131,10 @@ describe("pay and type", () => {
     expect(parsePayRange("competitive")).toBeNull();
     expect(parsePayRange("Up to $170k")).toEqual({ min: null, max: 170000 });
     expect(parsePayRange("$45 - $60/hr")).toEqual({ min: 93600, max: 124800 });
+    expect(parsePayRange("$150k + 10% bonus")).toEqual({ min: 150000, max: null });
+    expect(parsePayRange("401k match, $120k")).toEqual({ min: 120000, max: null });
+    expect(parsePayRange("$1.2M")).toEqual({ min: 1200000, max: null });
+    expect(parsePayRange("€60k–€80k")).toEqual({ min: 60000, max: 80000 });
     expect(parsePayRange("$5,000 a month")).toEqual({ min: 60000, max: null });
   });
   it("writes pay back compactly", () => {
@@ -138,7 +142,7 @@ describe("pay and type", () => {
     expect(payText(140000, null)).toBe("$140k+");
     expect(payText(null, 90000)).toBe("Up to $90k");
     expect(payText(null, null)).toBe("");
-    expect(payText(60000, 80000, "EUR")).toBe("EUR 60k–EUR 80k");
+    expect(payText(60000, 80000, "EUR")).toBe("€60k–€80k");
     expect(payText(45, 60)).toBe("$45–$60/hr");
   });
   it("maps any spelling of a type to its chip", () => {
@@ -198,12 +202,30 @@ describe("roleEdits", () => {
     const euros = { ...job, salaryCurrency: "EUR" } as Job;
     expect(roleEdits(euros, { ...same, pay: "$140k–$170k" })).toEqual({ salary_currency: "USD" });
   });
-  it("turning remote off takes back a remote arrangement, not a hybrid one", () => {
+  it("turning remote off takes back a remote arrangement; a hybrid role was never on", () => {
     const remote = { ...job, isRemote: true, workArrangement: "Remote" } as Job;
     expect(roleEdits(remote, same)).toEqual({ remote_option: false, work_arrangement: "" });
-    expect(roleEdits({ ...remote, workArrangement: "Hybrid" } as Job, same)).toEqual({ remote_option: false });
+    expect(roleEdits({ ...remote, workArrangement: "Hybrid" } as Job, same)).toEqual({});
+    expect(roleEdits({ ...remote, workArrangement: "Hybrid" } as Job, { ...same, remote: true })).toEqual({
+      remote_option: true,
+      work_arrangement: "Remote",
+    });
   });
   it("never blanks the title", () => {
     expect(roleEdits(job, { ...same, title: "  " })).toEqual({});
   });
+});
+
+it.each([
+  ["$150k + 10-15% bonus", 150000, null],
+  ["$150k, 10-15% bonus", 150000, null],
+  ["$150k base + $20k signing", 150000, null],
+  ["$150k and $20k signing", 150000, null],
+  ["4 weeks PTO, $150k", 150000, null],
+  ["60,000-80,000 m/f/d", 60000, 80000],
+  ["$1.2M-$1.5M", 1200000, 1500000],
+  ["$150k+", 150000, null],
+  ["$45 an hour, 40 hours", 93600, null],
+])("reads only the salary in %s", (text, min, max) => {
+  expect(parsePayRange(text)).toEqual({ min, max });
 });
