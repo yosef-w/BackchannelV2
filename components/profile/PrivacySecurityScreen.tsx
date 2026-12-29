@@ -3,8 +3,9 @@
 // EditorScreen's onBack) instead of the old pattern of closing this modal
 // and opening a second one on top of it.
 
+import { errorText } from "@/lib/apiError";
 import { ChevronRight, Lock, Mail, Trash2 } from "@/components/ui/icons";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -31,7 +32,7 @@ import {
   signInWithGoogle,
 } from "@/lib/sso";
 import { isValidEmail } from "@/lib/validation";
-import { useAuthStore } from "@/stores/useAuthStore";
+import { useAuthStore, whileSwappingTokens } from "@/stores/useAuthStore";
 import { useToastStore } from "@/stores/useToastStore";
 import { useUserProfileStore } from "@/stores/useUserProfileStore";
 import { EditorScreen } from "./EditorScreen";
@@ -41,14 +42,6 @@ import {
   SUPPORT_EMAIL,
   TERMS_URL,
 } from "@/constants/config";
-
-
-/** The server's or ApiClient's own sentence when it wrote one, else ours:
- * "API Error: 500" means nothing to the person reading it. */
-function errorText(err: unknown, fallback: string): string {
-  const msg = err instanceof Error ? err.message.trim() : "";
-  return !msg || /^API Error/i.test(msg) ? fallback : msg;
-}
 
 type Step = "main" | "password" | "delete" | "email";
 
@@ -73,6 +66,10 @@ export function PrivacySecurityScreen({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [updating, setUpdating] = useState(false);
+  // Return moves down the form, then submits it.
+  const newPasswordRef = useRef<TextInput>(null);
+  const confirmPasswordRef = useRef<TextInput>(null);
+  const emailPasswordRef = useRef<TextInput>(null);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -145,6 +142,7 @@ export function PrivacySecurityScreen({
           <Text style={styles.deleteHeadline}>{headline}</Text>
           <Text style={styles.deleteSubtitle}>{subtitle}</Text>
           <TouchableOpacity
+            accessibilityRole="button"
             style={[
               styles.updateBtn,
               (setupLinkSending || !accountEmail) && { opacity: 0.6 },
@@ -156,7 +154,7 @@ export function PrivacySecurityScreen({
             {setupLinkSending ? (
               <ActivityIndicator size="small" color={Colors.paper} />
             ) : (
-              <Text style={styles.updateBtnText}>Email Me a Setup Link</Text>
+              <Text style={styles.updateBtnText}>Email me a setup link</Text>
             )}
           </TouchableOpacity>
         </>
@@ -273,16 +271,18 @@ export function PrivacySecurityScreen({
 
     setUpdating(true);
     try {
-      const result = await changePassword(
-        currentPassword,
-        newPassword,
-        refreshToken,
-      );
-      if (result.access_token && result.refresh_token) {
-        await useAuthStore
-          .getState()
-          .setAuthTokens(result.access_token, result.refresh_token);
-      }
+      await whileSwappingTokens(async (refreshToken, stillSignedIn) => {
+        const result = await changePassword(
+          currentPassword,
+          newPassword,
+          refreshToken,
+        );
+        if (result.access_token && result.refresh_token && stillSignedIn()) {
+          await useAuthStore
+            .getState()
+            .setAuthTokens(result.access_token, result.refresh_token);
+        }
+      });
       trackPasswordChanged();
       resetPasswordFields();
       setStep("main");
@@ -387,6 +387,10 @@ export function PrivacySecurityScreen({
           <TextInput
             style={styles.input}
             placeholder="Enter current password"
+            accessibilityLabel="Current password"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => newPasswordRef.current?.focus()}
             placeholderTextColor={Colors.muted}
             value={currentPassword}
             onChangeText={setCurrentPassword}
@@ -402,7 +406,12 @@ export function PrivacySecurityScreen({
           <Lock color={Colors.faint} size={18} />
           <TextInput
             style={styles.input}
+            ref={newPasswordRef}
             placeholder="Enter new password"
+            accessibilityLabel="New password"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => confirmPasswordRef.current?.focus()}
             placeholderTextColor={Colors.muted}
             value={newPassword}
             onChangeText={setNewPassword}
@@ -418,7 +427,13 @@ export function PrivacySecurityScreen({
           <Lock color={Colors.faint} size={18} />
           <TextInput
             style={styles.input}
+            ref={confirmPasswordRef}
             placeholder="Re-enter new password"
+            accessibilityLabel="Confirm new password"
+            returnKeyType="go"
+            onSubmitEditing={() => {
+              if (!updating) handlePasswordChange();
+            }}
             placeholderTextColor={Colors.muted}
             value={confirmPassword}
             onChangeText={setConfirmPassword}
@@ -434,12 +449,13 @@ export function PrivacySecurityScreen({
         ) : null}
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.updateBtn, updating && { opacity: 0.6 }]}
           onPress={handlePasswordChange}
           disabled={updating}
         >
           <Text style={styles.updateBtnText}>
-            {updating ? "Updating…" : "Update Password"}
+            {updating ? "Updating…" : "Update password"}
           </Text>
         </TouchableOpacity>
       </EditorScreen>
@@ -501,6 +517,7 @@ export function PrivacySecurityScreen({
               spam folder if it doesn&apos;t show up in a minute.
             </Text>
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.updateBtn}
               onPress={() => {
                 resetEmailFields();
@@ -524,6 +541,12 @@ export function PrivacySecurityScreen({
               <TextInput
                 style={styles.input}
                 placeholder="name@example.com"
+                accessibilityLabel="New email"
+                textContentType="emailAddress"
+                autoComplete="email"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => emailPasswordRef.current?.focus()}
                 placeholderTextColor={Colors.muted}
                 value={newEmail}
                 onChangeText={setNewEmail}
@@ -538,7 +561,13 @@ export function PrivacySecurityScreen({
               <Lock color={Colors.faint} size={18} />
               <TextInput
                 style={styles.input}
+                ref={emailPasswordRef}
                 placeholder="Enter your password to confirm"
+                accessibilityLabel="Current password"
+                returnKeyType="go"
+                onSubmitEditing={() => {
+                  if (!changingEmail) handleChangeEmail();
+                }}
                 placeholderTextColor={Colors.muted}
                 value={emailPassword}
                 onChangeText={setEmailPassword}
@@ -554,6 +583,7 @@ export function PrivacySecurityScreen({
             ) : null}
 
             <TouchableOpacity
+              accessibilityRole="button"
               style={[styles.updateBtn, changingEmail && { opacity: 0.6 }]}
               onPress={handleChangeEmail}
               disabled={changingEmail}
@@ -561,7 +591,7 @@ export function PrivacySecurityScreen({
               {changingEmail ? (
                 <ActivityIndicator size="small" color={Colors.paper} />
               ) : (
-                <Text style={styles.updateBtnText}>Send Confirmation Link</Text>
+                <Text style={styles.updateBtnText}>Send confirmation link</Text>
               )}
             </TouchableOpacity>
           </>
@@ -605,7 +635,7 @@ export function PrivacySecurityScreen({
 
           <View style={styles.deleteWarningCard}>
             {[
-              "Your profile, photo, and resume are permanently erased",
+              "Your profile, photo, and résumé are permanently erased",
               "All matches and conversations are deleted for good",
               "Your expressed interest, referrals, and check-in history are removed",
             ].map((line) => (
@@ -622,6 +652,7 @@ export function PrivacySecurityScreen({
 
           {appleSupported && (
             <TouchableOpacity
+              accessibilityRole="button"
               style={[
                 styles.deleteConfirmBtn,
                 ssoBusy && styles.deleteConfirmBtnDisabled,
@@ -634,13 +665,14 @@ export function PrivacySecurityScreen({
                 <ActivityIndicator size="small" color={Colors.paper} />
               ) : (
                 <Text style={styles.deleteConfirmBtnText}>
-                  Verify with Apple to Delete
+                  Verify with Apple to delete
                 </Text>
               )}
             </TouchableOpacity>
           )}
           {googleSupported && (
             <TouchableOpacity
+              accessibilityRole="button"
               style={[
                 styles.deleteConfirmBtn,
                 ssoBusy && styles.deleteConfirmBtnDisabled,
@@ -654,13 +686,14 @@ export function PrivacySecurityScreen({
                 <ActivityIndicator size="small" color={Colors.paper} />
               ) : (
                 <Text style={styles.deleteConfirmBtnText}>
-                  Verify with Google to Delete
+                  Verify with Google to delete
                 </Text>
               )}
             </TouchableOpacity>
           )}
 
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.deleteCancelBtn}
             onPress={() => {
               if (ssoBusy) return;
@@ -670,7 +703,7 @@ export function PrivacySecurityScreen({
             disabled={ssoBusy}
             activeOpacity={0.7}
           >
-            <Text style={styles.deleteCancelBtnText}>Keep My Account</Text>
+            <Text style={styles.deleteCancelBtnText}>Keep my account</Text>
           </TouchableOpacity>
 
           {/* Never a dead end: on the rare device where neither native SSO
@@ -711,7 +744,7 @@ export function PrivacySecurityScreen({
 
         <View style={styles.deleteWarningCard}>
           {[
-            "Your profile, photo, and resume are permanently erased",
+            "Your profile, photo, and résumé are permanently erased",
             "All matches and conversations are deleted for good",
             "Your expressed interest, referrals, and check-in history are removed",
           ].map((line) => (
@@ -728,6 +761,7 @@ export function PrivacySecurityScreen({
           <TextInput
             style={styles.input}
             placeholder="Enter your password to continue"
+            accessibilityLabel="Password"
             placeholderTextColor={Colors.muted}
             value={deletePassword}
             onChangeText={(t) => {
@@ -748,6 +782,7 @@ export function PrivacySecurityScreen({
         ) : null}
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={[
             styles.deleteConfirmBtn,
             (!deletePassword || deleting) && styles.deleteConfirmBtnDisabled,
@@ -760,12 +795,13 @@ export function PrivacySecurityScreen({
             <ActivityIndicator size="small" color={Colors.paper} />
           ) : (
             <Text style={styles.deleteConfirmBtnText}>
-              Permanently Delete My Account
+              Permanently delete my account
             </Text>
           )}
         </TouchableOpacity>
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.deleteCancelBtn}
           onPress={() => {
             if (deleting) return;
@@ -775,7 +811,7 @@ export function PrivacySecurityScreen({
           disabled={deleting}
           activeOpacity={0.7}
         >
-          <Text style={styles.deleteCancelBtnText}>Keep My Account</Text>
+          <Text style={styles.deleteCancelBtnText}>Keep my account</Text>
         </TouchableOpacity>
       </EditorScreen>
     );
@@ -787,7 +823,7 @@ export function PrivacySecurityScreen({
       <View style={styles.group}>
         <View style={styles.row}>
           <View style={{ flex: 1, marginRight: 12 }}>
-            <Text style={styles.rowLabel}>Profile Visibility</Text>
+            <Text style={styles.rowLabel}>Profile visibility</Text>
             <Text style={styles.rowDescription}>Who can see your profile</Text>
           </View>
           <Text style={styles.rowValue}>Public</Text>
@@ -797,6 +833,7 @@ export function PrivacySecurityScreen({
       <Text style={styles.groupLabel}>SECURITY</Text>
       <View style={styles.group}>
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.actionRow}
           onPress={() => setStep("password")}
         >
@@ -813,11 +850,12 @@ export function PrivacySecurityScreen({
           <ChevronRight color={Colors.faint} size={20} />
         </TouchableOpacity>
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.actionRow, { borderBottomWidth: 0 }]}
           onPress={() => setStep("email")}
         >
           <View style={{ flex: 1, marginRight: 12 }}>
-            <Text style={styles.rowLabel}>Change Email</Text>
+            <Text style={styles.rowLabel}>Change email</Text>
             <Text style={styles.rowDescription}>
               Update the email you log in with
             </Text>
@@ -829,6 +867,7 @@ export function PrivacySecurityScreen({
       <Text style={styles.groupLabel}>SUPPORT</Text>
       <View style={styles.group}>
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.actionRow, { borderBottomWidth: 0 }]}
           onPress={() => {
             trackContactSupportTapped();
@@ -841,7 +880,7 @@ export function PrivacySecurityScreen({
           }}
         >
           <View style={{ flex: 1, marginRight: 12 }}>
-            <Text style={styles.rowLabel}>Contact Support</Text>
+            <Text style={styles.rowLabel}>Contact support</Text>
             <Text style={styles.rowDescription}>
               Report a problem or get help at {SUPPORT_EMAIL}
             </Text>
@@ -853,6 +892,7 @@ export function PrivacySecurityScreen({
       <Text style={styles.groupLabel}>LEGAL</Text>
       <View style={styles.group}>
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.actionRow}
           onPress={() => {
             trackTermsTapped();
@@ -868,6 +908,7 @@ export function PrivacySecurityScreen({
           <ChevronRight color={Colors.faint} size={20} />
         </TouchableOpacity>
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.actionRow, { borderBottomWidth: 0 }]}
           onPress={() => {
             trackPrivacyPolicyTapped();
@@ -886,6 +927,7 @@ export function PrivacySecurityScreen({
 
       <Text style={styles.groupLabel}>ACCOUNT REMOVAL</Text>
       <TouchableOpacity
+        accessibilityRole="button"
         style={styles.deleteRow}
         onPress={() => setStep("delete")}
       >
@@ -1071,7 +1113,7 @@ const styles = StyleSheet.create({
   deleteConfirmBtn: {
     backgroundColor: Colors.ink,
     borderRadius: 14,
-    // minHeight (not height) — "Permanently Delete My Account" (15pt,
+    // minHeight (not height) — "Permanently delete my account" (15pt,
     // weight 800) can wrap at large Dynamic Type or in a narrow window
     // (Slide Over); a fixed height clipped it instead of growing.
     minHeight: 52,

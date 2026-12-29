@@ -2,7 +2,7 @@ import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { MessageCircle } from "@/components/ui/icons";
 import React, { useEffect } from "react";
-import { Image, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -209,7 +209,13 @@ export function MatchCelebrationModal({
         <BlurView intensity={70} style={StyleSheet.absoluteFill} tint="light" />
         <View style={[StyleSheet.absoluteFill, styles.wash]} />
 
-        <View style={styles.overlay} accessibilityViewIsModal>
+        {/* Scrolls only when larger text makes it taller than the screen. */}
+        <ScrollView
+          contentContainerStyle={styles.overlay}
+          alwaysBounceVertical={false}
+          showsVerticalScrollIndicator={false}
+          accessibilityViewIsModal
+        >
           <View style={styles.stage}>
             <Animated.Text
               entering={FadeIn.delay(80).duration(420)}
@@ -306,7 +312,7 @@ export function MatchCelebrationModal({
               </TouchableOpacity>
             </Animated.View>
           </View>
-        </View>
+        </ScrollView>
       </Animated.View>
     </Modal>
   );
@@ -317,10 +323,12 @@ const styles = StyleSheet.create({
   // behind; it never has to carry the contrast.
   wash: { backgroundColor: "rgba(255,255,255,0.93)" },
   overlay: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 32,
+    // Clears the status bar and home indicator once it scrolls.
+    paddingVertical: 60,
   },
   // No card, no shadow: the moment plays on the page itself. Capped so the
   // action pill doesn't stretch across an iPad.

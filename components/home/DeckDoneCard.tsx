@@ -93,7 +93,7 @@ export function DeckDoneCard({
   const showGatePanel = showUpsell && sessionMatches === 0 && heldCount === 0;
   const isSponsor = userType === "sponsor";
   const sentLabel = isSponsor ? "Connected" : "Interest sent";
-  const noun = isSponsor ? "candidates" : "roles";
+  const noun = isSponsor ? "applicants" : "roles";
   const wanted = sessionLikes + heldCount;
 
   return (
@@ -126,7 +126,7 @@ export function DeckDoneCard({
           </Text>
           <Text style={styles.sub}>
             {deckSize === 1
-              ? `That was today's only ${isSponsor ? "candidate" : "role"}.`
+              ? `That was today's only ${isSponsor ? "applicant" : "role"}.`
               : `You've reviewed all ${deckSize} of today's ${noun}.`}{" "}
             {/* Sponsors get new people whenever they come back, so only the
                 applicant's daily deck promises tomorrow. */}

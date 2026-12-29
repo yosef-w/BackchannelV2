@@ -1,7 +1,7 @@
 import { parseRoles } from "@/lib/sides";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from "@/components/ui/icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Linking,
@@ -29,9 +29,10 @@ import {
     trackSignUpFormSubmitted,
     trackTermsTapped,
 } from "@/lib/analytics/mixpanel";
+import { errorText } from "@/lib/apiError";
 import { authApi, LoginResponse, SsoLoginResponse } from "@/lib/auth-api";
 import { isAppleSignInSupported, isGoogleSignInSupported, SsoIdentity } from "@/lib/sso";
-import { isValidEmail } from "@/lib/validation";
+import { FIELD_LIMITS, isValidEmail } from "@/lib/validation";
 import {
   PRIVACY_POLICY_URL,
   SSO_ENABLED,
@@ -175,6 +176,10 @@ export function AuthScreen({
   const [forgotPasswordEmail, setForgotPasswordEmail] = useState("");
   const [forgotPasswordSent, setForgotPasswordSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Return moves to the next field, then submits.
+  const lastNameRef = useRef<TextInput>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
   // Drives the focused-input visual affordance below — no field name here
   // ever collides with another, so a single tracker covers the main form
   // and the forgot-password modal's email field alike.
@@ -302,7 +307,7 @@ export function AuthScreen({
     onError: (error) => {
       trackLoginFailed(error.message || "unknown");
       showToast(
-        error.message || "Login failed. Check your email and password.",
+        errorText(error, "Couldn't sign you in. Please try again."),
         "error",
       );
     },
@@ -418,7 +423,7 @@ export function AuthScreen({
     },
     onError: (error) => {
       showToast(
-        error.message || "Failed to send reset email. Try again.",
+        errorText(error, "Couldn't send the reset email. Please try again."),
         "error",
       );
     },
@@ -426,6 +431,7 @@ export function AuthScreen({
 
   const handleSubmit = () => {
     if (isLogin) {
+      if (loginMutation.isPending) return;
       if (!email || !password) {
         showToast("Please enter your email and password.", "error");
         return;
@@ -496,6 +502,7 @@ export function AuthScreen({
   };
 
   const handleSendResetEmail = () => {
+    if (forgotPasswordMutation.isPending) return;
     if (!forgotPasswordEmail) {
       showToast("Please enter your email address.", "error");
       return;
@@ -608,7 +615,7 @@ export function AuthScreen({
                       onSuccess={handleSsoSuccess}
                       onError={(error) =>
                         showToast(
-                          error.message || "Sign-in failed. Please try again.",
+                          errorText(error, "Couldn't sign you in. Please try again."),
                           "error",
                         )
                       }
@@ -628,7 +635,13 @@ export function AuthScreen({
                       <FocusRing active={focusedField === "email"} />
                       <Mail color={Colors.faint} size={18} style={styles.inputIcon} />
                       <TextInput
+                        ref={emailRef}
                         placeholder="Email"
+                        accessibilityLabel="Email"
+                        maxLength={FIELD_LIMITS.email}
+                        returnKeyType="next"
+                        submitBehavior="submit"
+                        onSubmitEditing={() => passwordRef.current?.focus()}
                         placeholderTextColor={Colors.muted}
                         value={email}
                         onChangeText={setEmail}
@@ -649,7 +662,11 @@ export function AuthScreen({
                       <FocusRing active={focusedField === "password"} />
                       <Lock color={Colors.faint} size={18} style={styles.inputIcon} />
                       <TextInput
+                        ref={passwordRef}
                         placeholder="Password"
+                        accessibilityLabel="Password"
+                        returnKeyType="go"
+                        onSubmitEditing={handleSubmit}
                         placeholderTextColor={Colors.muted}
                         value={password}
                         onChangeText={setPassword}
@@ -680,6 +697,7 @@ export function AuthScreen({
                   </View>
 
                   <TouchableOpacity
+                    accessibilityRole="button"
                     onPress={handleForgotPassword}
                     style={styles.forgotBtn}
                     hitSlop={hitSlopTo44(120, 20)}
@@ -688,6 +706,7 @@ export function AuthScreen({
                   </TouchableOpacity>
 
                   <TouchableOpacity
+                    accessibilityRole="button"
                     onPress={handleSubmit}
                     activeOpacity={0.8}
                     disabled={loginMutation.isPending}
@@ -743,7 +762,7 @@ export function AuthScreen({
                     // verbatim, generic line for network-level throws.
                     onError={(error) =>
                       showToast(
-                        error.message || "Sign-in failed. Please try again.",
+                        errorText(error, "Couldn't sign you in. Please try again."),
                         "error",
                       )
                     }
@@ -797,6 +816,11 @@ export function AuthScreen({
                     <User color={Colors.faint} size={18} style={styles.inputIcon} />
                     <TextInput
                       placeholder="First name"
+                      accessibilityLabel="First name"
+                      maxLength={FIELD_LIMITS.name}
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => lastNameRef.current?.focus()}
                       placeholderTextColor={Colors.muted}
                       value={firstName}
                       onChangeText={setFirstName}
@@ -816,7 +840,13 @@ export function AuthScreen({
                     <FocusRing active={focusedField === "lastName"} />
                     <User color={Colors.faint} size={18} style={styles.inputIcon} />
                     <TextInput
+                      ref={lastNameRef}
                       placeholder="Last name"
+                      accessibilityLabel="Last name"
+                      maxLength={FIELD_LIMITS.name}
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => emailRef.current?.focus()}
                       placeholderTextColor={Colors.muted}
                       value={lastName}
                       onChangeText={setLastName}
@@ -836,7 +866,13 @@ export function AuthScreen({
                     <FocusRing active={focusedField === "email"} />
                     <Mail color={Colors.faint} size={18} style={styles.inputIcon} />
                     <TextInput
+                      ref={emailRef}
                       placeholder="Email"
+                      accessibilityLabel="Email"
+                      maxLength={FIELD_LIMITS.email}
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => passwordRef.current?.focus()}
                       placeholderTextColor={Colors.muted}
                       value={email}
                       onChangeText={setEmail}
@@ -857,7 +893,11 @@ export function AuthScreen({
                     <FocusRing active={focusedField === "password"} />
                     <Lock color={Colors.faint} size={18} style={styles.inputIcon} />
                     <TextInput
+                      ref={passwordRef}
                       placeholder="Password"
+                      accessibilityLabel="Password"
+                      returnKeyType="go"
+                      onSubmitEditing={handleSubmit}
                       placeholderTextColor={Colors.muted}
                       value={password}
                       onChangeText={setPassword}
@@ -888,6 +928,7 @@ export function AuthScreen({
                 </View>
 
                 <TouchableOpacity
+                  accessibilityRole="button"
                   onPress={handleSubmit}
                   activeOpacity={0.8}
                   style={styles.submitButton}
@@ -926,6 +967,7 @@ export function AuthScreen({
                     <Mail color={Colors.faint} size={18} style={styles.inputIcon} />
                     <TextInput
                       placeholder="Email"
+                      accessibilityLabel="Email"
                       placeholderTextColor={Colors.muted}
                       value={forgotPasswordEmail}
                       onChangeText={setForgotPasswordEmail}
@@ -942,6 +984,7 @@ export function AuthScreen({
                   </View>
 
                   <TouchableOpacity
+                    accessibilityRole="button"
                     onPress={handleSendResetEmail}
                     disabled={forgotPasswordMutation.isPending}
                     style={[
@@ -953,12 +996,13 @@ export function AuthScreen({
                       <ActivityIndicator color={Colors.paper} />
                     ) : (
                       <Text style={styles.modalButtonText}>
-                        Send Reset Link
+                        Send reset link
                       </Text>
                     )}
                   </TouchableOpacity>
 
                   <TouchableOpacity
+                    accessibilityRole="button"
                     onPress={handleCloseForgotPasswordModal}
                     style={styles.modalCancelBtn}
                   >
@@ -988,6 +1032,7 @@ export function AuthScreen({
                   </Text>
 
                   <TouchableOpacity
+                    accessibilityRole="button"
                     onPress={handleCloseForgotPasswordModal}
                     style={styles.modalButton}
                   >

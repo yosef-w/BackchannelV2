@@ -76,6 +76,25 @@ describe("normalizeLocation", () => {
     );
   });
 
+  it.each([
+    ["Birmingham, UK", "Birmingham, UK"],
+    ["Vancouver, BC", "Vancouver, BC"],
+    ["Melbourne, Australia", "Melbourne, Australia"],
+    ["Athens, Greece", "Athens, Greece"],
+    ["Tbilisi, Georgia", "Tbilisi, Georgia"],
+    ["Atlanta, Georgia", "Atlanta, GA"],
+    ["Columbus, India", "Columbus, India"],
+  ])("never moves %s to another country", (typed, saved) => {
+    expect(normalizeLocation(typed)).toBe(saved);
+  });
+
+  it("keeps capitals people put there, and drops a ZIP", () => {
+    expect(normalizeLocation("McLean, VA")).toBe("McLean, VA");
+    expect(normalizeLocation("DeKalb, IL")).toBe("DeKalb, IL");
+    expect(normalizeLocation("Austin TX 78701")).toBe("Austin, TX");
+    expect(normalizeLocation("Austin, TX 78701-1234, USA")).toBe("Austin, TX");
+  });
+
   it("caps runaway input at the location field limit", () => {
     expect(normalizeLocation("x".repeat(500)).length).toBeLessThanOrEqual(80);
   });

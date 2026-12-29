@@ -21,6 +21,7 @@ import { trackScreenViewed } from "@/lib/analytics/mixpanel";
 import { Colors, Fonts, Type } from "@/constants/theme";
 import {
   SafeAreaView,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -70,7 +71,7 @@ const applicantSlides: Slide[] = [
     titlePlain: "Every morning, ",
     titleAccent: "ten roles.",
     description:
-      "Ten hand-picked jobs a day, each with real people inside who can refer you. Ten, not ten thousand.",
+      "Ten hand-picked jobs a day, matched to you. When someone inside can refer you, we'll say so. Ten, not ten thousand.",
   },
   {
     kind: "match",
@@ -91,17 +92,17 @@ const applicantSlides: Slide[] = [
 const sponsorSlides: Slide[] = [
   {
     kind: "deck",
-    titlePlain: "Every morning, ",
-    titleAccent: "ten candidates.",
+    titlePlain: "Meet people ",
+    titleAccent: "worth referring.",
     description:
-      "Ten candidates a day who want in where you already are. Real profiles you can actually judge, not a résumé pile.",
+      "Applicants who want in where you already are, matched to your roles. Real profiles you can actually judge, not a résumé pile.",
   },
   {
     kind: "match",
     titlePlain: "Vouch for who you ",
     titleAccent: "believe in.",
     description:
-      "Match with candidates worth your name, and chat to vet them properly before anything moves.",
+      "Match with applicants worth your name, and chat to vet them properly before anything moves.",
   },
   {
     kind: "track",
@@ -261,7 +262,7 @@ export function Onboarding({
               style={styles.nextButton}
               accessibilityRole="button"
             >
-              <Text style={styles.nextButtonText}>Get Started</Text>
+              <Text style={styles.nextButtonText}>Get started</Text>
               <ArrowRight color={Colors.paper} size={20} />
             </PressableScale>
           ) : (
@@ -328,7 +329,14 @@ function SlidePage({
   }));
 
   return (
-    <View style={[styles.page, { width: pageWidth }]}>
+    // Scrolls only when it has to: larger text on a small phone would
+    // otherwise be cut off by the pager.
+    <ScrollView
+      style={{ width: pageWidth }}
+      contentContainerStyle={styles.page}
+      showsVerticalScrollIndicator={false}
+      alwaysBounceVertical={false}
+    >
       <Animated.View style={[styles.vignetteArea, vignetteStyle]}>
         {slide.kind === "deck" && (
           <DeckVignette breath={breath} userType={userType} />
@@ -348,7 +356,7 @@ function SlidePage({
         </Text>
         <Text style={styles.description}>{slide.description}</Text>
       </Animated.View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -405,7 +413,7 @@ function DeckVignette({
     <Breathing breath={breath}>
       <View style={styles.deckChip}>
         <Text style={styles.deckChipText}>
-          {applicant ? "TODAY’S ROLES · 10" : "TODAY’S CANDIDATES · 10"}
+          {applicant ? "TODAY’S ROLES · 10" : "YOUR APPLICANTS"}
         </Text>
       </View>
       <View style={styles.deckFan}>
@@ -615,7 +623,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   page: {
-    // Width is set inline per-instance from the measured pager width.
+    flexGrow: 1,
     paddingHorizontal: 32,
     justifyContent: "center",
   },

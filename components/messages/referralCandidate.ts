@@ -30,8 +30,8 @@ export function referralCandidate(ap: CandidateFields | null | undefined) {
     list(ap?.EDUCATION_ENTRIES).map(normalizeEducation),
   );
   return {
-    // Only a role they really hold. The conversation's `role` is the job
-    // they WANT (or "Job Seeker"), and this goes into the company's portal.
+    // Only a role they really hold, never the job they want: this goes into
+    // the company's portal.
     currentRole:
       ap?.CURRENT_ROLE || experiences.find((e) => e.current)?.jobTitle || "",
     experiences: experiences.map(
@@ -48,4 +48,17 @@ export function referralCandidate(ap: CandidateFields | null | undefined) {
       };
     }),
   };
+}
+
+/** Sign-up saves only LOCATION; city and state come from later edits. */
+export function candidateLocation(
+  profile:
+    | { LOCATION?: string | null; CITY?: string | null; STATE?: string | null }
+    | null
+    | undefined,
+): string {
+  return (
+    profile?.LOCATION?.trim() ||
+    join([profile?.CITY || "", profile?.STATE || ""], ", ")
+  );
 }

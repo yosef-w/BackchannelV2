@@ -10,10 +10,12 @@
 //
 // Opacity (and a 14pt rise) track the scroll position directly — no timer,
 // so it can't be out of step with the finger, and scrolling back to the
-// top hides it again. Screen readers still read the content at any offset.
+// top hides it again. With a screen reader on it's always shown: iOS leaves
+// fully transparent views out of what it reads.
 
 import React from "react";
 import type { ViewProps } from "react-native";
+import { useScreenReader } from "@/lib/useScreenReader";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -35,7 +37,9 @@ interface RevealOnScrollProps extends ViewProps {
 
 export function RevealOnScroll({ scrollY, style, children, ...rest }: RevealOnScrollProps) {
   const reduceMotion = useReducedMotion();
+  const screenReader = useScreenReader();
   const animated = useAnimatedStyle(() => {
+    if (screenReader) return { opacity: 1, transform: [] };
     const p = interpolate(
       scrollY.value,
       [REVEAL_START, REVEAL_END],
@@ -46,7 +50,7 @@ export function RevealOnScroll({ scrollY, style, children, ...rest }: RevealOnSc
       opacity: p,
       transform: reduceMotion ? [] : [{ translateY: (1 - p) * RISE }],
     };
-  }, [reduceMotion]);
+  }, [reduceMotion, screenReader]);
   return (
     <Animated.View {...rest} style={[style, animated]}>
       {children}

@@ -84,7 +84,7 @@ export function CreateJobInsightsScreen({
             <Text style={styles.payoffSubtitle}>
               Every other field on {jobTitle || "this listing"} could come
               from the job posting. Answer a prompt or two about what it&apos;s
-              really like. That&apos;s what makes candidates apply.
+              really like. That&apos;s what makes applicants ask.
             </Text>
           </View>
 
@@ -106,6 +106,9 @@ export function CreateJobInsightsScreen({
             onPress={onPublish}
             disabled={isPublishing}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Publish role"
+            accessibilityState={{ disabled: isPublishing, busy: isPublishing }}
           >
             {isPublishing ? (
               <ActivityIndicator color={Colors.paper} size="small" />
@@ -117,6 +120,7 @@ export function CreateJobInsightsScreen({
             <TouchableOpacity
               style={styles.skipBtn}
               onPress={onPublish}
+              accessibilityRole="button"
               activeOpacity={0.7}
             >
               <Text style={styles.skipBtnText}>Publish without one</Text>

@@ -21,6 +21,7 @@ import {
     View,
 } from "react-native";
 import Animated, { FadeInUp } from "react-native-reanimated";
+import { LoadProblem } from "./profile/LoadProblem";
 import { ExpandableText } from "./ui/ExpandableText";
 import { ScreenContainer } from "./ui/ScreenContainer";
 import { hitSlopTo44 } from "@/lib/responsive";
@@ -38,25 +39,39 @@ export function SponsorPublicProfileView({
 }: SponsorPublicProfileViewProps) {
   const [fullProfile, setFullProfile] =
     useState<PublicProfileResponse | null>(null);
-  const [loadingProfile, setLoadingProfile] = useState(false);
-
-  // The sponsor's user ID lives in otherParticipant.id of the conversation object.
+  // The other person's ID lives in otherParticipant of the conversation object.
   const userId =
     userData?.otherParticipant?.id || userData?.USER_ID || userData?.userId;
+  const [loadingProfile, setLoadingProfile] = useState(!!userId);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Bumped by Try again.
+  const [attempt, setAttempt] = useState(0);
+  // A photo link that wouldn't load: show the initial instead of a gap.
+  const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
 
   useEffect(() => {
     if (!userId) return;
+    let current = true;
     setLoadingProfile(true);
+    setLoadFailed(false);
     getPublicProfile(String(userId))
-      .then((pub) => setFullProfile(pub))
-      .catch((err) =>
+      .then((pub) => {
+        if (current) setFullProfile(pub);
+      })
+      .catch((err) => {
         console.warn(
           "[SponsorPublicProfileView] Failed to fetch profile:",
           err,
-        ),
-      )
-      .finally(() => setLoadingProfile(false));
-  }, [userId]);
+        );
+        if (current) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (current) setLoadingProfile(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [userId, attempt]);
 
   // ── Derive display values ─────────────────────────────────────────────────
   // Prefer full API data; fall back to conversation fields so something shows
@@ -89,7 +104,9 @@ export function SponsorPublicProfileView({
   const bio = fullProfile?.BIO;
 
   const duration = sp.DURATION;
-  const openToReferrals = sp.OPEN_TO_REFERRALS as boolean | undefined;
+  const openToReferrals = (sp.OPEN_TO_REFERRALS ?? undefined) as
+    | boolean
+    | undefined;
   const companiesCanReferTo: string[] = sp.COMPANIES_CAN_REFER_TO || [];
   // Same runtime as the untyped version (no parse) — the cast asserts the
   // array form the backend sends on this endpoint.
@@ -128,8 +145,12 @@ export function SponsorPublicProfileView({
           </TouchableOpacity>
 
           <View style={styles.avatarWrapper}>
-            {photoUrl ? (
-              <Image source={{ uri: photoUrl }} style={styles.avatar} />
+            {photoUrl && photoUrl !== brokenPhoto ? (
+              <Image
+                source={{ uri: photoUrl }}
+                style={styles.avatar}
+                onError={() => setBrokenPhoto(photoUrl)}
+              />
             ) : (
               <View style={[styles.avatar, styles.avatarFallback]}>
                 <Text style={styles.avatarInitials}>
@@ -139,7 +160,7 @@ export function SponsorPublicProfileView({
             )}
           </View>
 
-          <Text style={styles.name}>{displayName || "—"}</Text>
+          <Text style={styles.name}>{displayName || "Sponsor"}</Text>
 
           {jobTitle || company ? (
             <View style={styles.infoRow}>
@@ -179,6 +200,14 @@ export function SponsorPublicProfileView({
           </View>
         )}
 
+        {loadFailed && (
+          <LoadProblem
+            title="Couldn't load this profile"
+            body="Check your connection and try again."
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        )}
+
         {/* ── Connected Via ────────────────────────────────────────────── */}
         {matchedJobTitle ? (
           <View style={styles.section}>
@@ -193,36 +222,40 @@ export function SponsorPublicProfileView({
                   <Text style={styles.connectedCompany}>{matchedCompany}</Text>
                 ) : null}
               </View>
-              <View
-                style={[
-                  styles.statusPill,
-                  openToReferrals === false
-                    ? styles.statusPillClosed
-                    : styles.statusPillOpen,
-                ]}
-              >
-                {openToReferrals === false ? (
-                  <Award size={11} color={Colors.danger} strokeWidth={2.5} />
-                ) : (
-                  <ShieldCheck size={11} color={Colors.ink} strokeWidth={2.5} />
-                )}
-                <Text
+              {/* Only when the server says: guessing "Open" sends people to
+                  someone who said not now. */}
+              {openToReferrals !== undefined && (
+                <View
                   style={[
-                    styles.statusPillText,
+                    styles.statusPill,
                     openToReferrals === false
-                      ? styles.statusPillTextClosed
-                      : styles.statusPillTextOpen,
+                      ? styles.statusPillClosed
+                      : styles.statusPillOpen,
                   ]}
                 >
-                  {openToReferrals === false ? "Closed" : "Open"}
-                </Text>
-              </View>
+                  {openToReferrals === false ? (
+                    <Award size={11} color={Colors.danger} strokeWidth={2.5} />
+                  ) : (
+                    <ShieldCheck size={11} color={Colors.ink} strokeWidth={2.5} />
+                  )}
+                  <Text
+                    style={[
+                      styles.statusPillText,
+                      openToReferrals === false
+                        ? styles.statusPillTextClosed
+                        : styles.statusPillTextOpen,
+                    ]}
+                  >
+                    {openToReferrals === false ? "Closed" : "Open"}
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
         ) : null}
 
         {/* ── Key Insights ─────────────────────────────────────────────── */}
-        {!loadingProfile ? (
+        {!loadingProfile && !loadFailed ? (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>

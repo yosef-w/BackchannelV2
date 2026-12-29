@@ -1,6 +1,7 @@
+import { cleanJobText, listingTitle } from "@/utils/listingText";
+import { formatPay } from "@/utils/pay";
 import type { BrowseJobResponse, Job } from "@/types/jobs";
 import {
-  formatSalary,
   parseEmploymentType,
   workArrangementLabel,
 } from "@/types/jobs";
@@ -10,11 +11,12 @@ import type { MyJobRow } from "@/lib/api";
 // state, no I/O — everything here is a plain function of its inputs, which
 // also makes this the first natural home for unit tests in the repo.
 
+export { cleanJobText };
+
 export interface Applicant {
   id: string;
   name: string;
   role: string;
-  company: string;
   image: string;
   matchScore: number;
   experience: string;
@@ -67,31 +69,15 @@ export function parseSkillsField(raw: string | null | undefined): string[] {
     .filter(Boolean);
 }
 
-/**
- * Clean rich/HTML-ish job text so UI surfaces render human-readable copy.
- * We keep line breaks for long-form fields and collapse noisy whitespace.
- */
-export function cleanJobText(raw: string | null | undefined): string {
-  if (!raw) return "";
-  const withBreaks = raw
-    .replace(/<\s*br\s*\/?\s*>/gi, "\n")
-    .replace(/<\s*\/\s*(p|div|li|h1|h2|h3|h4|h5|h6)\s*>/gi, "\n")
-    .replace(/<\s*li[^>]*>/gi, "- ");
-
-  const noTags = withBreaks.replace(/<[^>]+>/g, " ");
-  const decoded = noTags
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'");
-
-  return decoded
-    .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join("\n");
+/** A list only when the server sends one: a sentence split on its commas
+ * would read as several perks. */
+function parseBenefits(raw: string | string[] | null | undefined): string[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw?.trim().startsWith("[")
+      ? parseSkillsField(raw)
+      : [];
+  return list.map((b) => cleanJobText(String(b))).filter(Boolean);
 }
 
 /** Format raw experience level values (e.g. "2-5", "5+", "0-2") into readable labels. */
@@ -139,19 +125,18 @@ export function transformBrowseResponse(
 ): Job[] {
   return apiJobs.map((job) => {
     const isSponsored = sponsoredJobs.some((sj) => sj.atsJobId === job.JOB_ID);
-    const salary = formatSalary(
-      job.SALARY_ANNUAL_MIN,
-      job.SALARY_ANNUAL_MAX,
-      job.SALARY_CURRENCY,
-    );
     return {
       id: job.JOB_ID,
-      title: job.TITLE,
-      company: job.ORGANIZATION,
+      title: listingTitle(job.TITLE),
+      company: listingTitle(job.ORGANIZATION),
       location: job.FULL_LOCATION,
       locations: [job.FULL_LOCATION],
       type: parseEmploymentType(job.EMPLOYMENT_TYPES),
-      salary: salary !== "Salary not specified" ? salary : "Competitive",
+      salary: formatPay(
+        job.SALARY_ANNUAL_MIN,
+        job.SALARY_ANNUAL_MAX,
+        job.SALARY_CURRENCY,
+      ),
       salaryMin: job.SALARY_ANNUAL_MIN,
       salaryMax: job.SALARY_ANNUAL_MAX,
       salaryCurrency: job.SALARY_CURRENCY || "USD",
@@ -161,9 +146,8 @@ export function transformBrowseResponse(
       skills: parseSkillsField(job.SKILLS),
       highlights: [],
       experienceLevel: formatExperienceLevel(job.EXPERIENCE_LEVEL),
-      // Browse rows only carry the remote flag; not remote could be hybrid
-      // or on-site, so it says nothing.
-      workArrangement: job.IS_REMOTE ? "Remote" : "",
+      // Browse rows only carry the remote flag, which hybrid roles can have too.
+      workArrangement: workArrangementLabel(null, job.IS_REMOTE, job.FULL_LOCATION),
       isRemote: job.IS_REMOTE,
       url: "",
       applicants: 0,
@@ -184,23 +168,25 @@ export function transformBrowseResponse(
 // new" badge on freshly-mounted SponsoredJobCards read wrong until the tab
 // was manually opened and refreshMyJobs re-ran).
 export function transformMyJobRow(j: MyJobRow): Job {
+  const description = cleanJobText(j.DESCRIPTION);
+  const responsibilities = cleanJobText(j.RESPONSIBILITIES);
   return {
     id: j.JOB_ID,
-    title: j.TITLE,
-    company: j.COMPANY,
+    title: listingTitle(j.TITLE),
+    company: listingTitle(j.COMPANY),
     location: j.LOCATION,
     locations: [j.LOCATION],
     type: parseEmploymentType(j.EMPLOYMENT_TYPE),
-    salary:
-      j.SALARY_MIN && j.SALARY_MAX
-        ? formatSalary(j.SALARY_MIN, j.SALARY_MAX, j.SALARY_CURRENCY || "USD")
-        : "Competitive",
+    salary: formatPay(j.SALARY_MIN, j.SALARY_MAX, j.SALARY_CURRENCY),
     salaryMin: j.SALARY_MIN ?? null,
     salaryMax: j.SALARY_MAX ?? null,
     salaryCurrency: j.SALARY_CURRENCY || "USD",
     postedAt: j.CREATED_AT ? new Date(j.CREATED_AT).toLocaleDateString() : "",
-    description: cleanJobText(j.DESCRIPTION),
-    summary: cleanJobText(j.DESCRIPTION).substring(0, 150),
+    description,
+    summary: description.substring(0, 150),
+    // Some postings repeat the description here; the sheet prints both.
+    coreResponsibilities:
+      responsibilities && responsibilities !== description ? responsibilities : null,
     // The role's own skills list. Never the requirements prose: split on
     // commas, "5+ years backend experience" counted as a missing skill.
     skills: Array.isArray(j.KEY_SKILLS)
@@ -215,7 +201,7 @@ export function transformMyJobRow(j: MyJobRow): Job {
       j.LOCATION,
     ),
     isRemote: j.REMOTE_OPTION,
-    url: "",
+    url: j.URL || "",
     applicants: j.LIKES_COUNT ?? 0,
     pendingApplicants: Number(j.PENDING_LIKES_COUNT ?? 0) || 0,
     createdAt: j.CREATED_AT || null,
@@ -224,7 +210,7 @@ export function transformMyJobRow(j: MyJobRow): Job {
       j.LOGO_URL ||
       "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800",
     currentSponsors: [],
-    benefits: [],
+    benefits: parseBenefits(j.BENEFITS),
     isSponsored: true,
   } as Job;
 }

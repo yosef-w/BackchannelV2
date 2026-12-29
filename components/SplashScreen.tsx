@@ -12,7 +12,7 @@
 // One ink shape on the surface (the main button); sign-in is a quiet link.
 
 import React, { useCallback, useEffect, useRef } from "react";
-import { StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -50,6 +50,8 @@ interface SplashScreenProps {
    * must lift away over that instead.
    */
   holdsLaunch?: boolean;
+  /** Still finding out whether someone is signed in: no buttons yet. */
+  checking?: boolean;
 }
 
 function useRise(on: boolean, index: number) {
@@ -69,7 +71,7 @@ function Rise({ p, children, style }: { p: SharedValue<number>; children: React.
   return <Animated.View style={[style, anim]}>{children}</Animated.View>;
 }
 
-export const SplashScreen = ({ onGetStarted, onSignIn, holdsLaunch = false }: SplashScreenProps) => {
+export const SplashScreen = ({ onGetStarted, onSignIn, holdsLaunch = false, checking = false }: SplashScreenProps) => {
   const insets = useSafeAreaInsets();
   const isFocused = useRouteFocused();
   // On a cold start this screen mounts UNDER the launch film. The copy
@@ -93,8 +95,8 @@ export const SplashScreen = ({ onGetStarted, onSignIn, holdsLaunch = false }: Sp
 
   const headline = useRise(introDone, 0);
   const subline = useRise(introDone, 1);
-  const primary = useRise(introDone, 2);
-  const secondary = useRise(introDone, 3);
+  const primary = useRise(introDone && !checking, 2);
+  const secondary = useRise(introDone && !checking, 3);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -104,7 +106,12 @@ export const SplashScreen = ({ onGetStarted, onSignIn, holdsLaunch = false }: Sp
         <BackChannelLogo size={LOGO_HEADER_SIZE} color={Colors.ink} />
       </View>
 
-      <View style={styles.body}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+        alwaysBounceVertical={false}
+      >
         <Rise p={headline}>
           <Text style={styles.headline} accessibilityRole="header">
             Get referred.{"\n"}Get hired.{"\n"}
@@ -116,9 +123,14 @@ export const SplashScreen = ({ onGetStarted, onSignIn, holdsLaunch = false }: Sp
             People inside the companies you want vouch for you, directly. No cold applications.
           </Text>
         </Rise>
-      </View>
+      </ScrollView>
 
-      <View style={styles.footer}>
+      <View
+        style={styles.footer}
+        pointerEvents={checking ? "none" : "auto"}
+        accessibilityElementsHidden={checking}
+        importantForAccessibility={checking ? "no-hide-descendants" : "auto"}
+      >
         <Rise p={primary}>
           <PressableScale
             pressedScale={0.97}
@@ -159,8 +171,9 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     marginTop: LOGO_HEADER_TOP,
   },
+  scroll: { flex: 1 },
   body: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "center",
     paddingHorizontal: 30,
     paddingBottom: 24,

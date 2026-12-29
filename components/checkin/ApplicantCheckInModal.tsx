@@ -22,7 +22,6 @@ import {
 import { useToastStore } from "@/stores/useToastStore";
 import { AFTER_SHEET_MS, useBrandMoments, type HiredInfo } from "@/lib/brandMoments";
 import {
-  getLocalCheckInTimes,
   saveLocalCheckInStage,
 } from "@/utils/checkInStageCache";
 import { CheckInSheetShell } from "./CheckInSheetShell";
@@ -31,29 +30,16 @@ import {
   currentStageIndex,
   daysSince,
   isStale,
-  latestCheckInTimes,
+  lastCheckInTimes,
   referralsForPass,
   sortStaleFirst,
 } from "./checkInSession";
+import type { Referral } from "../matches/matchesQueries";
 import { useStagesAtOpen } from "./useStagesAtOpen";
-
-export interface CheckInReferral {
-  referralId: string;
-  jobTitle: string | null;
-  jobCompany: string | null;
-  sponsorFirstName: string | null;
-  sponsorLastName: string | null;
-  status: string; // "REFERRED" | "WITHDRAWN" | ...
-  createdAt: string;
-}
 
 interface Props {
   visible: boolean;
   onDismiss: () => void;
-  /** All referrals the applicant has — withdrawn ones are filtered out internally. */
-  referrals: CheckInReferral[];
-  /** Optional: surface the loading state while parent is fetching referrals. */
-  loading?: boolean;
   /**
    * Fired right after a check-in successfully submits. This modal is opened
    * from a global header icon, decoupled from the Matches screen's own data
@@ -81,7 +67,7 @@ const TIMELINE_STAGES: ApplicantCheckInStage[] = [
 
 const TERMINAL_STAGE: ApplicantCheckInStage = "Didn't move forward";
 
-function sponsorName(r: CheckInReferral): string {
+function sponsorName(r: Referral): string {
   const full = `${r.sponsorFirstName || ""} ${r.sponsorLastName || ""}`.trim();
   return full || "your sponsor";
 }
@@ -89,8 +75,6 @@ function sponsorName(r: CheckInReferral): string {
 export function ApplicantCheckInModal({
   visible,
   onDismiss,
-  referrals,
-  loading = false,
   onSubmitted,
   focusReferralId,
 }: Props) {
@@ -107,24 +91,23 @@ export function ApplicantCheckInModal({
     if (hired) setTimeout(() => showHired(hired), AFTER_SHEET_MS);
   }, [onDismiss, showHired]);
 
-  // Last locally-submitted check-in per referral — drives stale-first
-  // ordering and the per-card "needs an update" tag.
-  const [checkInTimes, setCheckInTimes] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (visible) getLocalCheckInTimes().then(setCheckInTimes);
-  }, [visible]);
-
   // Session identity: remount the stack (fresh session state) each open.
   const [sessionKey, setSessionKey] = useState(0);
   useEffect(() => {
-    if (visible) setSessionKey((k) => k + 1);
+    if (!visible) return;
+    // Left over when a tapped push closed the last pass early.
+    hiredRef.current = null;
+    setSessionKey((k) => k + 1);
   }, [visible]);
 
-  const stages = useStagesAtOpen(visible, "applicant");
+  const { referrals, stages, failed, retry } = useStagesAtOpen(
+    visible,
+    "applicant",
+  );
   const items: StackCardItem[] = useMemo(() => {
-    if (!stages) return [];
+    if (!referrals) return [];
     const active = referralsForPass(referrals, stages, focusReferralId);
-    const times = latestCheckInTimes(checkInTimes, stages);
+    const times = lastCheckInTimes(referrals);
     return sortStaleFirst(active, times).map((r) => {
       const d = daysSince(r.createdAt);
       const when =
@@ -145,12 +128,14 @@ export function ApplicantCheckInModal({
         ),
       };
     });
-  }, [referrals, checkInTimes, focusReferralId, stages]);
+  }, [referrals, focusReferralId, stages]);
 
   // Without every card's stage, "no change" would have to be a guess.
   const canBulk = items.every((i) => i.currentStageIndex !== undefined);
 
-  const sheetState = loading || !stages
+  const sheetState = failed
+    ? ("failed" as const)
+    : !referrals
     ? ("loading" as const)
     : items.length === 0
       ? ("empty" as const)
@@ -161,6 +146,7 @@ export function ApplicantCheckInModal({
       visible={visible}
       onClose={close}
       state={sheetState}
+      onRetry={retry}
       heightFraction={0.78}
       loadingText="Loading your referrals…"
       emptyTitle="No active referrals"
@@ -213,7 +199,7 @@ export function ApplicantCheckInModal({
           // is necessary until the backend returns stages on GET /api/referrals/.
           saveLocalCheckInStage(item.id, stage);
           if (stage === "Hired") {
-            const r = referrals.find((x) => x.referralId === item.id);
+            const r = referrals?.find((x) => x.referralId === item.id);
             hiredRef.current = {
               role: r?.jobTitle ?? null,
               company: r?.jobCompany ?? null,

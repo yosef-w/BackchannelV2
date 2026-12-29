@@ -163,10 +163,10 @@ describe("transformBrowseResponse", () => {
     expect(job.id).toBe("job-123");
     expect(job.title).toBe("Senior Engineer");
     expect(job.company).toBe("Acme");
-    expect(job.salary).toBe("$150k - $190k");
+    expect(job.salary).toBe("$150k–$190k");
     expect(job.skills).toEqual(["React", "SQL"]);
     expect(job.experienceLevel).toBe("Senior (5+ yrs)");
-    expect(job.workArrangement).toBe("Remote");
+    expect(job.workArrangement).toBe("");
     expect(job.description).toBe("Build things");
     expect(job.image).toBe("https://logo.dev/acme.png");
     expect(job.isSponsored).toBe(false);
@@ -180,14 +180,14 @@ describe("transformBrowseResponse", () => {
     expect(job.isSponsored).toBe(true);
   });
 
-  it("shows 'Competitive' when no salary bounds exist", () => {
+  it("invents nothing when no salary bounds exist", () => {
     const row = {
       ...browseRow,
       SALARY_ANNUAL_MIN: null,
       SALARY_ANNUAL_MAX: null,
     } as BrowseJobResponse;
     const [job] = transformBrowseResponse([row], []);
-    expect(job.salary).toBe("Competitive");
+    expect(job.salary).toBe("");
   });
 
   it("falls back to the placeholder image when no logo", () => {
@@ -226,7 +226,7 @@ describe("transformMyJobRow", () => {
   it("maps a mine-row into the UI Job shape with counts", () => {
     const job = transformMyJobRow(myJobRow);
     expect(job.id).toBe("posting-9");
-    expect(job.salary).toBe("$100k - $130k");
+    expect(job.salary).toBe("$100k–$130k");
     expect(job.applicants).toBe(4);
     expect(job.pendingApplicants).toBe(2);
     expect(job.workArrangement).toBe("On-site");
@@ -259,8 +259,40 @@ describe("transformMyJobRow", () => {
     expect(job.applicants).toBe(0);
   });
 
-  it("shows 'Competitive' when either salary bound is missing", () => {
+  it("shows the bound it knows when the other is missing", () => {
     const row = { ...myJobRow, SALARY_MAX: null } as unknown as MyJobRow;
-    expect(transformMyJobRow(row).salary).toBe("Competitive");
+    expect(transformMyJobRow(row).salary).toBe("$100k+");
+  });
+});
+
+describe("what a listing carries beyond the basics", () => {
+  it("keeps the source link, benefits and responsibilities of a sponsor's own role", () => {
+    const job = transformMyJobRow({
+      ...myJobRow,
+      URL: "https://jobs.lever.co/acme/1",
+      BENEFITS: '["401(k) match", "Equity"]',
+      RESPONSIBILITIES: "Own the roadmap.",
+    });
+    expect(job.url).toBe("https://jobs.lever.co/acme/1");
+    expect(job.benefits).toEqual(["401(k) match", "Equity"]);
+    expect(job.coreResponsibilities).toBe("Own the roadmap.");
+  });
+
+  it("doesn't print the description twice, or cut a sentence into benefits", () => {
+    const job = transformMyJobRow({
+      ...myJobRow,
+      DESCRIPTION: "<p>Same text</p>",
+      RESPONSIBILITIES: "Same text",
+      BENEFITS: "Health, dental and vision",
+    });
+    expect(job.coreResponsibilities).toBeNull();
+    expect(job.benefits).toEqual([]);
+  });
+
+  it("only says Remote for an open role when no place is named", () => {
+    const at = (FULL_LOCATION: string) =>
+      transformBrowseResponse([{ ...browseRow, IS_REMOTE: true, FULL_LOCATION }], [])[0].workArrangement;
+    expect(at("New York, NY")).toBe("");
+    expect(at("")).toBe("Remote");
   });
 });

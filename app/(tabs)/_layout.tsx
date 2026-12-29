@@ -87,14 +87,8 @@ import {
 } from "react-native";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { ApplicantPublicProfileView } from "@/components/ApplicantPublicProfileView";
-import {
-  ApplicantCheckInModal,
-  type CheckInReferral,
-} from "@/components/checkin/ApplicantCheckInModal";
-import {
-  SponsorCheckInModal,
-  type SponsorCheckInReferral,
-} from "@/components/checkin/SponsorCheckInModal";
+import { ApplicantCheckInModal } from "@/components/checkin/ApplicantCheckInModal";
+import { SponsorCheckInModal } from "@/components/checkin/SponsorCheckInModal";
 import { NotificationsFeedView } from "@/components/NotificationsFeedView";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { FloatingTabBar } from "@/components/shell/FloatingTabBar";
@@ -419,16 +413,15 @@ export default function TabsLayout() {
     ? { messages: referralsBadge }
     : { matches: matchesBadge, messages: unreadThreads };
 
-  const {
-    referrals,
-    referralsLoading,
-    fetchReferralsForCheckIn,
-    activeReferralCount,
-    staleReferralCount,
-  } = useCheckInReferrals(userType, showApplicantCheckIn || showSponsorCheckIn);
+  const { referralCount, activeReferralCount, staleReferralCount } =
+    useCheckInReferrals(userType, isAuthenticated);
 
   // A referral's own "Update" (list row, thread status strip) opens the
   // sheet on just that referral; the header icon opens all of them.
+  const checkInOpenRef = useRef(false);
+  useEffect(() => {
+    checkInOpenRef.current = showApplicantCheckIn || showSponsorCheckIn;
+  }, [showApplicantCheckIn, showSponsorCheckIn]);
   const [checkInFocusId, setCheckInFocusId] = useState<string | null>(null);
   const openCheckIn = useCallback((referralId?: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -437,12 +430,9 @@ export default function TabsLayout() {
     else setShowSponsorCheckIn(true);
     trackCheckInModalOpened({
       role: userType,
-      referralCount: referrals.length,
+      referralCount,
     });
-    // Fire fetch in the background — the modal renders its own loading state.
-    fetchReferralsForCheckIn();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userType, referrals.length]);
+  }, [userType, referralCount]);
 
   // ── Push registration + deck reminders ───────────────────────────────────
   const { requestPushPermission } = usePushSetup(userType);
@@ -495,6 +485,11 @@ export default function TabsLayout() {
       setNotificationsOpen(false);
       setPublicProfileData(null);
       const dest = pushDestination(data);
+      // The check-in sheet covers everything too.
+      if (dest.to !== "checkIn") {
+        setShowApplicantCheckIn(false);
+        setShowSponsorCheckIn(false);
+      }
       switch (dest.to) {
         case "relationship":
           navigateToMessages(dest.jobId, dest.userId);
@@ -509,8 +504,10 @@ export default function TabsLayout() {
           router.navigate("/(tabs)/home");
           break;
         case "checkIn":
+          // Already in one: changing who it covers would swap the card
+          // they're answering for someone else's.
+          if (checkInOpenRef.current) break;
           setCheckInFocusId(null);
-          fetchReferralsForCheckIn();
           if (dest.role === "sponsor") setShowSponsorCheckIn(true);
           else setShowApplicantCheckIn(true);
           break;
@@ -812,8 +809,6 @@ export default function TabsLayout() {
           visible={showApplicantCheckIn}
           onDismiss={() => setShowApplicantCheckIn(false)}
           focusReferralId={checkInFocusId}
-          referrals={referrals as CheckInReferral[]}
-          loading={referralsLoading}
           onSubmitted={() =>
             queryClient.invalidateQueries({ queryKey: ["matchesScreen"] })
           }
@@ -822,8 +817,6 @@ export default function TabsLayout() {
           visible={showSponsorCheckIn}
           onDismiss={() => setShowSponsorCheckIn(false)}
           focusReferralId={checkInFocusId}
-          referrals={referrals as SponsorCheckInReferral[]}
-          loading={referralsLoading}
           onSubmitted={() =>
             queryClient.invalidateQueries({ queryKey: ["matchesScreen"] })
           }

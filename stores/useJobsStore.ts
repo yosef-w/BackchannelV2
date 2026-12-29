@@ -33,6 +33,12 @@ interface JobsState {
   // My Jobs — backend-fetched sponsored jobs (persists across sessions)
   myJobs: Job[];
   isMyJobsLoading: boolean;
+  /** The server has answered for this account's roles at least once, so an
+   * empty sponsoredJobs means none rather than not known yet. */
+  rolesLoaded: boolean;
+  /** The day (Date.toDateString) a card was last seen on Home, so the daily
+   * reminder doesn't announce a deck already opened. */
+  deckOpenedOn: string | null;
 
   // Navigation state
   currentIndex: number;
@@ -67,6 +73,8 @@ interface JobsState {
   // My Jobs actions
   setMyJobs: (jobs: Job[]) => void;
   setMyJobsLoading: (loading: boolean) => void;
+  setRolesLoaded: () => void;
+  markDeckOpened: () => void;
   removeMyJob: (jobId: string) => void;
   /** How many people are really still waiting on a role, once its deck has
    * loaded. Holds until the server reports a different number. */
@@ -99,6 +107,8 @@ export const useJobsStore = create<JobsState>((set, get) => ({
   activeSponsoredJobId: null,
   myJobs: [],
   isMyJobsLoading: false,
+  rolesLoaded: false,
+  deckOpenedOn: null,
   currentIndex: 0,
   progress: 1,
   sponsorDeckLength: 0,
@@ -175,6 +185,10 @@ export const useJobsStore = create<JobsState>((set, get) => ({
 
   setMyJobsLoading: (isMyJobsLoading) => set({ isMyJobsLoading }),
 
+  setRolesLoaded: () => set({ rolesLoaded: true }),
+
+  markDeckOpened: () => set({ deckOpenedOn: new Date().toDateString() }),
+
   removeMyJob: (jobId) =>
     set((state) => {
       const sponsoredJobs = state.sponsoredJobs.filter(
@@ -239,6 +253,8 @@ export const useJobsStore = create<JobsState>((set, get) => ({
       activeSponsoredJobId: null,
       myJobs: [],
       isMyJobsLoading: false,
+      rolesLoaded: false,
+      deckOpenedOn: null,
       currentIndex: 0,
       progress: 1,
       sponsorDeckLength: 0,

@@ -1,3 +1,4 @@
+import { formatServerDate } from "@/utils/serverTime";
 import { MessageCircle } from "@/components/ui/icons";
 import { Colors } from "@/constants/theme";
 import { BlurView } from "expo-blur";
@@ -122,14 +123,7 @@ export function ReferralDetailModal({
 
             const stats: { label: string; value: string }[] = [];
             if (enriched?.salary)
-              stats.push({
-                label: "Salary",
-                value:
-                  enriched.salary +
-                  (enriched.salaryCurrency && enriched.salaryCurrency !== "USD"
-                    ? ` ${enriched.salaryCurrency}`
-                    : ""),
-              });
+              stats.push({ label: "Salary", value: enriched.salary });
             if (enriched?.experienceLevel)
               stats.push({ label: "Level", value: enriched.experienceLevel });
             if (enriched?.workArrangement)
@@ -162,7 +156,7 @@ export function ReferralDetailModal({
                       the reason-for-being is the status explainer. */}
                   <StatStrip stats={stats} />
 
-                  <SectionCard title="What This Means">
+                  <SectionCard title="What this means">
                     <Text style={modalStyles.jobSectionText}>
                       {isReferred
                         ? `${sponsorFirst} vouched for you for this role at ${company}. It means someone who works there is putting their name behind you.`
@@ -185,7 +179,7 @@ export function ReferralDetailModal({
                   {/* The human + the momentum close the sheet — the
                       sponsor's note quoted in their block. */}
                   <HostCard
-                    label="Referred By"
+                    label="Referred by"
                     name={sponsorName}
                     role={
                       isReferred
@@ -204,12 +198,7 @@ export function ReferralDetailModal({
                         { label: "Matched", state: "done" },
                         {
                           label: "Referred",
-                          sub: r.createdAt
-                            ? new Date(r.createdAt).toLocaleDateString(
-                                "en-US",
-                                { month: "short", day: "numeric" },
-                              )
-                            : undefined,
+                          sub: formatServerDate(r.createdAt) || undefined,
                           state: "done",
                         },
                         afterReferredStep(r),

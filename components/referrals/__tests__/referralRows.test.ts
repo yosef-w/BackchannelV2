@@ -1,10 +1,10 @@
+import { toMs } from "@/utils/serverTime";
 import {
   buildReferralRows,
   findReferralFor,
   groupRows,
   needsCheckIn,
   stageInfo,
-  toMs,
   threadFromRow,
   type RowInputs,
   type ThreadLike,
@@ -142,7 +142,8 @@ describe("toMs", () => {
     expect(toMs("2026-12-01T10:00:00+02:00")).toBe(
       Date.parse("2026-12-01T08:00:00Z"),
     );
-    expect(toMs("2026-12-01")).toBe(Date.parse("2026-12-01"));
+    // A bare day is that day on this phone.
+    expect(toMs("2026-12-01")).toBe(new Date(2026, 11, 1).getTime());
     expect(toMs(null)).toBe(0);
     expect(toMs("garbage")).toBe(0);
   });

@@ -1,3 +1,4 @@
+import { toMs } from "@/utils/serverTime";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 
@@ -37,6 +38,30 @@ import * as Notifications from "expo-notifications";
 const CADENCE_DAYS = [3, 7, 14, 21, 28, 35];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// A checkpoint is a day, not the minute the referral happened to be sent: one
+// made at 11:30 pm would otherwise always be asked about at 11:30 pm.
+const NUDGE_HOUR = 10;
+/** Nothing buzzes from this hour until NUDGE_HOUR the next morning. */
+const QUIET_FROM_HOUR = 21;
+
+/** NUDGE_HOUR on this phone's clock, `days` calendar days after `ms`. */
+function nudgeTime(ms: number, days: number): number {
+  const d = new Date(ms);
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() + days,
+    NUDGE_HOUR,
+  ).getTime();
+}
+
+/** `ms`, or the next NUDGE_HOUR when that falls at night. */
+function outsideQuietHours(ms: number): number {
+  const hour = new Date(ms).getHours();
+  if (hour < NUDGE_HOUR - 1) return nudgeTime(ms, 0);
+  return hour >= QUIET_FROM_HOUR ? nudgeTime(ms, 1) : ms;
+}
 
 // Must match PipelineStageTimeline.tsx's OFF_TRACK_VALUES and the terminal
 // check used at MatchesView.tsx's staleReferrals filter — submitting one of
@@ -148,20 +173,20 @@ function nextPendingCheckpoint(
   lastCheckInMs: number | null,
 ): number | null {
   for (const day of CADENCE_DAYS) {
-    const checkpoint = createdAtMs + day * DAY_MS;
+    const checkpoint = nudgeTime(createdAtMs, day);
     const satisfied = lastCheckInMs !== null && lastCheckInMs >= checkpoint;
     if (!satisfied) return checkpoint;
   }
   return null;
 }
 
-/** First cadence checkpoint strictly in the future, or null past the last. */
+/** First cadence checkpoint strictly after `now`, or null past the last. */
 function nextFutureCheckpoint(
   createdAtMs: number,
   now: number,
 ): number | null {
   for (const day of CADENCE_DAYS) {
-    const checkpoint = createdAtMs + day * DAY_MS;
+    const checkpoint = nudgeTime(createdAtMs, day);
     if (checkpoint > now) return checkpoint;
   }
   return null;
@@ -175,6 +200,22 @@ export interface NudgePlan {
   /** Records to persist — pruned to current referrals, with the scheduled
    * checkpoint(s) stamped so they can't re-fire. */
   records: SentNudgeRecords;
+}
+
+/**
+ * The records for referrals that still exist, so storage can't grow forever.
+ * One that has gone quiet keeps its record: without it, its first checkpoint
+ * looks new and fires all over again.
+ */
+export function recordsFor(
+  referrals: NudgeableReferral[],
+  sentRecords: SentNudgeRecords,
+): SentNudgeRecords {
+  const kept: SentNudgeRecords = {};
+  for (const { referralId } of referrals) {
+    if (sentRecords[referralId]) kept[referralId] = sentRecords[referralId];
+  }
+  return kept;
 }
 
 /**
@@ -208,14 +249,10 @@ export function planCheckInNudge(
     const stages = [r.checkInStage, checkInStages[r.referralId]];
     if (stages.some((s) => !!s && TERMINAL_STAGES.includes(s))) continue;
 
-    const createdAtMs = Date.parse(r.createdAt || "");
-    if (isNaN(createdAtMs)) continue;
+    const createdAtMs = toMs(r.createdAt);
+    if (!createdAtMs) continue;
 
-    const lastCheckInRaw = checkInTimes[r.referralId]
-      ? Date.parse(checkInTimes[r.referralId])
-      : null;
-    const lastCheckInMs =
-      lastCheckInRaw !== null && !isNaN(lastCheckInRaw) ? lastCheckInRaw : null;
+    const lastCheckInMs = toMs(checkInTimes[r.referralId]) || null;
 
     let checkpoint = nextPendingCheckpoint(createdAtMs, lastCheckInMs);
     if (checkpoint === null) continue;
@@ -223,18 +260,23 @@ export function planCheckInNudge(
     let fireAt: number;
     let pastDue = false;
 
-    if (checkpoint > now) {
+    const rec = sentRecords[r.referralId];
+    // Within a day counts as the same checkpoint (they're four or more days
+    // apart): its time moves when the phone changes time zone, and records
+    // from older versions hold the referral's own time of day.
+    const covered = !!rec && rec.checkpoint > checkpoint - DAY_MS;
+
+    if (checkpoint > now && !(covered && rec.firesAt <= now)) {
       // Future checkpoint — fires at its absolute time. Recomputes converge
       // on the same instant, so cancel+reschedule can't drift or duplicate.
       fireAt = checkpoint;
     } else {
       pastDue = true;
-      const rec = sentRecords[r.referralId];
       // A record covers its checkpoint AND everything before it: without a
       // check-in, nextPendingCheckpoint keeps returning day-3 forever, but
       // once the day-7 nudge has been delivered the day-3 one is implicitly
       // covered too — only a strictly LATER checkpoint is new.
-      if (rec && rec.checkpoint >= checkpoint) {
+      if (covered) {
         if (rec.firesAt > now) {
           // Still pending (this recompute's cancel may have just killed the
           // scheduled one) — re-anchor to the ORIGINAL fire time so the
@@ -243,7 +285,10 @@ export function planCheckInNudge(
         } else {
           // Already delivered for this checkpoint — never repeat it. Move
           // on to the referral's next future checkpoint, if any.
-          const next = nextFutureCheckpoint(createdAtMs, now);
+          const next = nextFutureCheckpoint(
+            createdAtMs,
+            Math.max(now, checkpoint),
+          );
           if (next === null) continue;
           checkpoint = next;
           fireAt = next;
@@ -252,7 +297,7 @@ export function planCheckInNudge(
       } else {
         // Newly-discovered past-due checkpoint (first fetch after the mark,
         // reinstall, …) — fire once, shortly after this recompute.
-        fireAt = now + PAST_DUE_FIRE_DELAY_MS;
+        fireAt = outsideQuietHours(now + PAST_DUE_FIRE_DELAY_MS);
       }
     }
 
@@ -265,12 +310,7 @@ export function planCheckInNudge(
     });
   }
 
-  // Prune records to referrals still in play so storage can't grow forever.
-  const records: SentNudgeRecords = {};
-  for (const p of pending) {
-    const rec = sentRecords[p.referralId];
-    if (rec) records[p.referralId] = rec;
-  }
+  const records = recordsFor(referrals, sentRecords);
 
   if (pending.length === 0) {
     return null;
@@ -312,7 +352,21 @@ export function planCheckInNudge(
   };
 }
 
-export async function scheduleCheckInNudges(
+// One at a time, in the order asked: a schedule still being worked out must
+// not land after the cancel that sign-out makes.
+let queue: Promise<void> = Promise.resolve();
+function inOrder(work: () => Promise<void>): Promise<void> {
+  queue = queue.then(work, work);
+  return queue;
+}
+
+export function scheduleCheckInNudges(
+  ...args: Parameters<typeof armCheckInNudges>
+): Promise<void> {
+  return inOrder(() => armCheckInNudges(...args));
+}
+
+async function armCheckInNudges(
   role: "applicant" | "sponsor",
   referrals: NudgeableReferral[],
   checkInTimes: Record<string, string>,
@@ -338,10 +392,7 @@ export async function scheduleCheckInNudges(
     );
 
     if (!plan) {
-      // Nothing to nudge about — persist the pruned (empty) record map so
-      // stale entries don't linger. Anything that later becomes past-due
-      // fires once via the newly-discovered path.
-      await writeSentRecords(role, {});
+      await writeSentRecords(role, recordsFor(referrals, sentRecords));
       return;
     }
 
@@ -370,7 +421,11 @@ export async function scheduleCheckInNudges(
   }
 }
 
-export async function cancelCheckInNudges(role: "applicant" | "sponsor") {
+export function cancelCheckInNudges(role: "applicant" | "sponsor"): Promise<void> {
+  return inOrder(() => cancelNudge(role));
+}
+
+async function cancelNudge(role: "applicant" | "sponsor") {
   try {
     await Notifications.cancelScheduledNotificationAsync(
       NUDGE_NOTIF_ID(role),

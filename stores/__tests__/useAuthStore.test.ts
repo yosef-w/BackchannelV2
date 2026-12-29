@@ -29,7 +29,7 @@ jest.mock("expo-secure-store", () => {
 });
 
 import * as SecureStore from "expo-secure-store";
-import { useAuthStore } from "../useAuthStore";
+import { useAuthStore, whileSwappingTokens } from "../useAuthStore";
 
 const secureStorage = (SecureStore as unknown as { __storage: Map<string, string> })
   .__storage;
@@ -279,5 +279,106 @@ describe("refreshAccessToken", () => {
     expect(await store().refreshAccessToken()).toBe(false);
     expect(store().accessToken).toBe("old");
     expect(store().isAuthenticated).toBe(true);
+  });
+});
+
+describe("a refresh that overlaps something else", () => {
+  const deferred = () => {
+    let answer: (v: unknown) => void = () => {};
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    return (v: unknown) => answer(v);
+  };
+  const signedIn = (accessToken = "old") =>
+    useAuthStore.setState({ accessToken, refreshToken: "ref-1", isAuthenticated: true });
+
+  it.each([
+    ["new tokens", { ok: true, json: async () => ({ access: "late", refresh: "ref-2" }) }],
+    ["a refusal", { ok: false, status: 401 }],
+  ])("ignores %s that arrive after signing out and in again", async (_name, response) => {
+    signedIn();
+    const answer = deferred();
+    const refresh = store().refreshAccessToken();
+    await store().clearAuth();
+    await store().setAuthTokens("bob-access", "bob-refresh", "Sponsor");
+    answer(response);
+    expect(await refresh).toBe(false);
+    expect(store().accessToken).toBe("bob-access");
+    expect(secureStorage.get("refresh_token")).toBe("bob-refresh");
+    expect(store().isAuthenticated).toBe(true);
+  });
+
+  it("stays signed out when the answer comes back after signing out", async () => {
+    signedIn();
+    const answer = deferred();
+    const refresh = store().refreshAccessToken();
+    await store().clearAuth();
+    answer({ ok: true, json: async () => ({ access: "late", refresh: "ref-2" }) });
+    expect(await refresh).toBe(false);
+    expect(store().isAuthenticated).toBe(false);
+    expect(secureStorage.has("access_token")).toBe(false);
+  });
+
+  it("sends the one-use refresh token once, however many ask", async () => {
+    signedIn();
+    const answer = deferred();
+    const both = [store().refreshAccessToken(), store().refreshAccessToken()];
+    answer({ ok: true, json: async () => ({ access: "new", refresh: "ref-2" }) });
+    expect(await Promise.all(both)).toEqual([true, true]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the tokens a password change brings instead of using the revoked one", async () => {
+    signedIn(makeJwt(3600));
+    let changed: () => void = () => {};
+    const change = whileSwappingTokens(async (refreshToken) => {
+      expect(refreshToken).toBe("ref-1");
+      await new Promise<void>((resolve) => (changed = resolve));
+      await store().setAuthTokens("after-change", "ref-2");
+    });
+    const refresh = store().refreshAccessToken();
+    changed();
+    await change;
+    expect(await refresh).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(store().accessToken).toBe("after-change");
+  });
+
+  it("tells a late password change that its session has ended", async () => {
+    signedIn(makeJwt(3600));
+    let changed: () => void = () => {};
+    let still = true;
+    const change = whileSwappingTokens(async (_, stillSignedIn) => {
+      await new Promise<void>((resolve) => (changed = resolve));
+      still = stillSignedIn();
+    });
+    await store().clearAuth();
+    changed();
+    await change;
+    expect(still).toBe(false);
+  });
+
+  it("leaves nothing on disk when signing out during a token write", async () => {
+    signedIn(makeJwt(3600));
+    const write = store().setAuthTokens("late", "late-ref");
+    await Promise.all([store().clearAuth(), write]);
+    expect(secureStorage.has("access_token")).toBe(false);
+    expect(secureStorage.has("refresh_token")).toBe(false);
+  });
+
+  it("opens the app after a few seconds when the launch refresh hangs", async () => {
+    jest.useFakeTimers();
+    secureStorage.set("access_token", makeJwt(-60));
+    secureStorage.set("refresh_token", "ref-1");
+    secureStorage.set("user_role", "Applicant");
+    const answer = deferred();
+    const load = store().loadTokens();
+    await jest.advanceTimersByTimeAsync(8_100);
+    await load;
+    expect(store()).toMatchObject({ isLoading: false, isAuthenticated: true, role: "Applicant" });
+    // It still counts when it lands.
+    answer({ ok: true, json: async () => ({ access: "new", refresh: "ref-2" }) });
+    await jest.advanceTimersByTimeAsync(10);
+    expect(store().accessToken).toBe("new");
+    jest.useRealTimers();
   });
 });

@@ -10,6 +10,7 @@
 
 import type { Job } from "@/types/jobs";
 import type { EnrichedSponsorProfile } from "@/types/profiles";
+import { insightPassages } from "@/components/jobs/create/jobPromptInsights";
 import { joinFacts } from "../dossierFacts";
 import { briefOf, skillOverlap } from "../plates/plateContent";
 import type { StatCell } from "../sponsor/model";
@@ -184,13 +185,12 @@ export function buildJobFacts(
         .map((q) => ({ question: clean(q.question), answer: clean(q.answer) }))
     : [];
   const ins = sponsor ? job.backchannelInsights || null : null;
-  const insights: JobPassage[] = [];
-  if (clean(ins?.dayToDay)) insights.push({ label: "Day-to-day", text: clean(ins?.dayToDay) });
-  if (clean(ins?.teamCulture)) insights.push({ label: "Team culture", text: clean(ins?.teamCulture) });
-  if (clean(ins?.idealCandidate))
-    insights.push({ label: "Ideal candidate", text: clean(ins?.idealCandidate) });
-  if (clean(ins?.insiderInsights))
-    insights.push({ label: "Other notes", text: clean(ins?.insiderInsights) });
+  const insights: JobPassage[] = [
+    ...insightPassages(ins?.dayToDay, "Day-to-day"),
+    ...insightPassages(ins?.teamCulture, "Team culture"),
+    ...insightPassages(ins?.idealCandidate, "Ideal applicant"),
+    ...insightPassages(ins?.insiderInsights, "Other notes"),
+  ];
 
   // ── The long read ──────────────────────────────────────────────────
   const fullRead: JobPassage[] = [];

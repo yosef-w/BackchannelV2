@@ -14,6 +14,7 @@ import { decodeHtmlEntities, scrapedPay } from "./scrapedListing";
 import { JobPreviewCard, type JobPreviewFields } from "./JobPreviewCard";
 import { hitSlopTo44 } from "@/lib/responsive";
 import { Colors, Fonts } from "@/constants/theme";
+import { parseEmploymentType } from "@/types/jobs";
 
 // iPadOS's WKWebView requests desktop-class sites by default (its default
 // user agent identifies as macOS Safari on iPad), which can hand the
@@ -49,19 +50,33 @@ interface CreateJobFetchingScreenProps {
 // Injected JS: tries JSON-LD JobPosting schema first, supplements with OG
 // meta tags, then falls back to body.innerText. Unchanged from the original
 // modal-based flow's scraper — only when it runs has changed (see below).
-const JOB_SCRAPING_SCRIPT = `
+export const JOB_SCRAPING_SCRIPT = `
   (function() {
     try {
       var structured = null;
+      // Schema.org lets most values be plain text or an object with a name.
+      var text = function(v) {
+        if (Array.isArray(v)) v = v[0];
+        if (v && typeof v === 'object') v = v.name;
+        return typeof v === 'string' && v.trim() ? v.trim() : null;
+      };
+      var isPosting = function(n) {
+        var t = n && n['@type'];
+        return Array.isArray(t) ? t.indexOf('JobPosting') !== -1 : t === 'JobPosting';
+      };
 
       var ldScripts = document.querySelectorAll('script[type="application/ld+json"]');
       for (var i = 0; i < ldScripts.length; i++) {
         try {
           var parsed = JSON.parse(ldScripts[i].textContent || ldScripts[i].innerText || '');
-          var items = Array.isArray(parsed) ? parsed : [parsed];
+          // Some sites (Yoast) wrap everything on the page in one @graph.
+          var items = [];
+          (Array.isArray(parsed) ? parsed : [parsed]).forEach(function(n) {
+            if (n) items = items.concat(n, Array.isArray(n['@graph']) ? n['@graph'] : []);
+          });
           for (var j = 0; j < items.length; j++) {
             var item = items[j];
-            if (item['@type'] === 'JobPosting') {
+            if (isPosting(item)) {
               var salaryNode = item.baseSalary;
               var salaryStr = null;
               var pay = { min: null, max: null, currency: null, unit: null };
@@ -72,21 +87,24 @@ const JOB_SCRAPING_SCRIPT = `
                 pay.max = str(sv.maxValue);
                 pay.currency = salaryNode.currency || sv.currency || null;
                 pay.unit = sv.unitText || salaryNode.unitText || null;
-                salaryStr = (sv.minValue || '') + (sv.maxValue ? ' - ' + sv.maxValue : '') + (salaryNode.currency ? ' ' + salaryNode.currency : '');
-                salaryStr = salaryStr.trim() || null;
+                salaryStr = [sv.minValue, sv.maxValue].filter(Boolean).join(' - ');
+                // A currency on its own isn't pay.
+                salaryStr = salaryStr ? salaryStr + (salaryNode.currency ? ' ' + salaryNode.currency : '') : null;
               }
               var locNode = item.jobLocation;
               var locStr = null;
               if (locNode) {
                 var addr = Array.isArray(locNode) ? locNode[0] : locNode;
                 if (addr && addr.address) {
-                  locStr = [addr.address.addressLocality, addr.address.addressRegion, addr.address.addressCountry]
-                    .filter(Boolean).join(', ') || null;
+                  locStr = typeof addr.address === 'string'
+                    ? text(addr.address)
+                    : [addr.address.addressLocality, addr.address.addressRegion, addr.address.addressCountry]
+                        .map(text).filter(Boolean).join(', ') || null;
                 }
               }
               structured = {
                 title: item.title || null,
-                company: (item.hiringOrganization && item.hiringOrganization.name) || null,
+                company: text(item.hiringOrganization),
                 companySource: 'posting',
                 location: locStr,
                 description: item.description || null,
@@ -162,11 +180,7 @@ const SCRAPE_DELAYS_MS = [900, 1500, 2200, 3000, 4200];
  * with that normalization in place.
  */
 function formatEmploymentType(raw: unknown): string {
-  if (!raw || typeof raw !== "string") return "";
-  return raw
-    .replace(/_/g, " ")
-    .toLowerCase()
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return typeof raw === "string" ? parseEmploymentType(raw) : "";
 }
 
 /**
@@ -240,7 +254,7 @@ export function CreateJobFetchingScreen({
   const previewFields: JobPreviewFields = {
     title: decodeHtmlEntities(scraped?.structured?.title || ""),
     company: decodeHtmlEntities(scraped?.structured?.company || ""),
-    location: scraped?.structured?.location || "",
+    location: decodeHtmlEntities(scraped?.structured?.location || ""),
     salary: scrapedPay(scraped?.structured),
     type: formatEmploymentType(scraped?.structured?.employmentType || null),
     logoUrl: null,
@@ -320,6 +334,7 @@ export function CreateJobFetchingScreen({
         <TouchableOpacity
           style={styles.rawLinkRow}
           onPress={() => setShowRawView(true)}
+          accessibilityRole="button"
           activeOpacity={0.7}
         >
           <Eye size={14} color={Colors.muted} />
@@ -331,6 +346,7 @@ export function CreateJobFetchingScreen({
         {stillReading ? (
           <TouchableOpacity
             style={styles.skipBtn}
+            accessibilityRole="button"
             onPress={() => finishWith(scraped)}
             activeOpacity={0.7}
           >
@@ -339,6 +355,7 @@ export function CreateJobFetchingScreen({
         ) : showRawView ? null : (
           <TouchableOpacity
             style={styles.continueBtn}
+            accessibilityRole="button"
             onPress={() => finishWith(scraped)}
             activeOpacity={0.85}
           >
@@ -369,6 +386,8 @@ export function CreateJobFetchingScreen({
                 style={styles.rawViewNavBtn}
                 activeOpacity={0.7}
                 hitSlop={hitSlopTo44(36, 36)}
+                accessibilityRole="button"
+                accessibilityLabel="Close original posting"
               >
                 <ChevronLeft color={Colors.ink} size={22} />
               </TouchableOpacity>
@@ -385,6 +404,9 @@ export function CreateJobFetchingScreen({
                   style={styles.rawViewNavBtn}
                   activeOpacity={0.7}
                   hitSlop={hitSlopTo44(36, 36)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous page"
+                  accessibilityState={{ disabled: !rawCanGoBack }}
                 >
                   <ChevronLeft
                     color={rawCanGoBack ? Colors.ink : Colors.faint}
@@ -397,6 +419,9 @@ export function CreateJobFetchingScreen({
                   style={styles.rawViewNavBtn}
                   activeOpacity={0.7}
                   hitSlop={hitSlopTo44(36, 36)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Next page"
+                  accessibilityState={{ disabled: !rawCanGoForward }}
                 >
                   <ChevronRight
                     color={rawCanGoForward ? Colors.ink : Colors.faint}

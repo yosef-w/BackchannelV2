@@ -55,6 +55,7 @@ import { ReferralSigningScreen } from "./ReferralSigningScreen";
 import { ThreadContextStrip } from "./ThreadContextStrip";
 import { getConversationStarters } from "./conversationStarters";
 import { takeThreadIntent } from "./threadIntent";
+import { draftKey, useThreadDrafts } from "./threadDrafts";
 import { splitLinks, type ThreadMessage } from "./threadMessages";
 import { ThreadMenuSheet } from "./ThreadMenuSheet";
 import { threadScreenStyles as styles } from "./threadScreenStyles";
@@ -74,7 +75,8 @@ interface ThreadScreenProps {
   selectedConversation: string;
   userType: "applicant" | "sponsor";
   referredSet: Set<string>;
-  setReferredSet: React.Dispatch<React.SetStateAction<Set<string>>>;
+  onReferred: (applicantUserId: string, jobId: string) => void;
+  onReferralWithdrawn: (applicantUserId: string, jobId: string) => void;
   messages: ThreadMessage[];
   currentUserId: string | null;
   conversationsLoading: boolean;
@@ -104,17 +106,17 @@ interface ThreadScreenProps {
  * The open-thread view: header, message list, composer, and the
  * referral-flow/thread-menu modal instances.
  *
- * Stage 3b of the ThreadScreen work: messageText, tappedMessageId,
+ * Stage 3b of the ThreadScreen work: tappedMessageId,
  * showProfileModal, showReferralFlow, showUnmatchMenu, isUnmatching, and
  * isReporting are all local state now (a state-ownership audit found no
  * other readers in MessagesView), so they start fresh every time this
  * component mounts — i.e. every time a conversation is opened, either by
  * going back to the list first (already unmounted this view) or directly
  * via the `key={selectedConversation}` on the call site in MessagesView
- * (deep-link thread-to-thread navigation). This is what fixes the three
- * previously-signed-off bugs: stale draft text leaking into the next
- * conversation, the referral flow reappearing after backing out mid-flow,
- * and the tapped-timestamp reveal not resetting.
+ * (deep-link thread-to-thread navigation). This is what keeps the referral
+ * flow from reappearing after backing out mid-flow, and resets the
+ * tapped-timestamp reveal. The composer's text is kept per conversation in
+ * threadDrafts.ts, so it can neither leak into another thread nor get lost.
  *
  * messages/messagesLoading/messagesError/sendingMessage and their
  * WebSocket/fetch effects stay in MessagesView — that state is already
@@ -129,7 +131,8 @@ export function ThreadScreen({
   selectedConversation,
   userType,
   referredSet,
-  setReferredSet,
+  onReferred,
+  onReferralWithdrawn,
   messages,
   currentUserId,
   conversationsLoading,
@@ -196,7 +199,7 @@ export function ThreadScreen({
       title: ctx.jobTitle || "This role",
       company: ctx.company || "",
       location: "",
-      salary: "Competitive",
+      salary: "",
       type: "",
       image: sponsorInfo.image,
       companyLogoUrl: ctx.logoUrl || undefined,
@@ -226,21 +229,17 @@ export function ThreadScreen({
       .finally(() => setEnrichingJobDetail(false));
   };
   const [showReferralFlow, setShowReferralFlow] = useState(false);
-  const [messageText, setMessageText] = useState("");
-  // Mirrors messageText so onSend's failure path can check what's in the
-  // input AFTER an in-flight send resolves, without the stale closure
-  // value it would get from `messageText` captured at call time.
-  const messageTextRef = useRef("");
-  useEffect(() => {
-    messageTextRef.current = messageText;
-  }, [messageText]);
+  const textKey = draftKey(currentUserId, selectedConversation);
+  const messageText = useThreadDrafts((state) => state.drafts[textKey] ?? "");
+  const setMessageText = (text: string) =>
+    useThreadDrafts.getState().setDraft(textKey, text);
   // A one-shot intent from the Referrals tab's Up next card: the opener it
   // suggested, or the referral flow it promised (threadIntent.ts). The
   // screen is keyed per conversation, so mount is the right moment.
   useEffect(() => {
     const intent = takeThreadIntent(selectedConversation);
     if (!intent) return;
-    if (intent.draft && messageTextRef.current === "") {
+    if (intent.draft && messageText === "") {
       setMessageText(intent.draft);
     }
     if (intent.openReferral && userType === "sponsor") {
@@ -281,8 +280,9 @@ export function ThreadScreen({
       // draft the user already started typing while this send was still
       // in flight. Only restore it when the input is still exactly what
       // we left it in (empty) — otherwise leave their newer draft alone
-      // and just tell them the earlier one didn't make it.
-      if (messageTextRef.current === "") {
+      // and just tell them the earlier one didn't make it. Read from the
+      // store: they may have left this thread, and even come back to it.
+      if (!useThreadDrafts.getState().drafts[textKey]) {
         setMessageText(trimmed);
       } else {
         showToast(
@@ -291,6 +291,12 @@ export function ThreadScreen({
         );
       }
     }
+  };
+
+  /** Ending a match changes the referral, interest and request rows too. */
+  const refreshEverywhere = () => {
+    queryClient.invalidateQueries({ queryKey: matchesScreenKeys.root });
+    queryClient.invalidateQueries({ queryKey: ["conversations"] });
   };
 
   const handleUnmatch = async () => {
@@ -312,6 +318,7 @@ export function ThreadScreen({
       );
       setShowUnmatchMenu(false);
       handleConversationSelect(null);
+      refreshEverywhere();
     } catch (err) {
       console.warn("[ThreadScreen] Failed to unmatch:", err);
       setShowUnmatchMenu(false);
@@ -325,13 +332,13 @@ export function ThreadScreen({
   };
 
   // Report a user, then close the conversation the same way Unmatch does.
-  // The block/close effect always happens via the already-shipped unmatch
-  // endpoint, regardless of whether the report itself was recorded — see
-  // reportUser()'s doc comment for why that's split this way.
+  // The unmatch is sent as well so the conversation still closes when the
+  // report couldn't be recorded — see reportUser()'s doc comment. After the
+  // match has ended there is nothing left to close, only the report.
   const handleSubmitReport = async (reason: ReportReason, detail: string) => {
-    const reportedUserId = conversations.find(
-      (c) => c.id === selectedConversation,
-    )?.otherParticipant?.id;
+    const reported = conversations.find((c) => c.id === selectedConversation);
+    const reportedUserId = reported?.otherParticipant?.id;
+    const alreadyClosed = reported?.status === "CLOSED";
     setIsReporting(true);
     try {
       // reportUser() swallows its own failure and resolves to false rather
@@ -351,24 +358,41 @@ export function ThreadScreen({
           trackUserReported({ reason, fromConversation: true });
         } else {
           console.warn(
-            "[ThreadScreen] reportUser resolved false; closing conversation anyway",
+            "[ThreadScreen] reportUser resolved false",
           );
         }
       }
-      await unmatchConversation(selectedConversation);
+      if (alreadyClosed && !reportSucceeded) {
+        setShowUnmatchMenu(false);
+        showToast(
+          "We couldn't record your report. Please try again later.",
+          "error",
+        );
+        return;
+      }
+      if (!alreadyClosed) {
+        await unmatchConversation(selectedConversation).catch((err) => {
+          // A recorded report has already closed everything between the two.
+          if (!reportSucceeded) throw err;
+        });
+      }
       setConversations((prev) =>
         prev.map((c) =>
-          c.id === selectedConversation
+          c.id === selectedConversation ||
+          (reportSucceeded && c.otherParticipant.id === reportedUserId)
             ? { ...c, status: "CLOSED" as const }
             : c,
         ),
       );
       setShowUnmatchMenu(false);
       handleConversationSelect(null);
+      refreshEverywhere();
       showToast(
-        reportSucceeded
-          ? "Reported and blocked. This conversation has been closed."
-          : "This conversation has been closed, but we couldn't record your report. Please try again later.",
+        !reportSucceeded
+          ? "This conversation has been closed, but we couldn't record your report. Please try again later."
+          : alreadyClosed
+            ? "Reported and blocked. You won't be shown to each other again."
+            : "Reported and blocked. This conversation has been closed.",
         reportSucceeded ? "success" : "error",
       );
     } catch (err) {
@@ -506,6 +530,7 @@ if (!conversation) {
       </Text>
       <TouchableOpacity
         onPress={() => handleConversationSelect(null)}
+        accessibilityRole="button"
         style={{
           marginTop: 16,
           height: 54,
@@ -529,6 +554,12 @@ if (!conversation) {
     </View>
   );
 }
+
+const { role, company, lookingFor } = conversation.otherParticipant;
+const headerLine =
+  role && company
+    ? `${role} @ ${company}`
+    : role || company || (lookingFor ? `Looking for ${lookingFor} roles` : "");
 
 return (
   <View style={{ flex: 1 }}>
@@ -571,77 +602,68 @@ return (
             <Text style={styles.headerName} numberOfLines={1}>
               {conversation.otherParticipant.name}
             </Text>
-            <Text style={styles.headerRole} numberOfLines={1}>
-              {conversation.otherParticipant.role &&
-              conversation.otherParticipant.company
-                ? `${conversation.otherParticipant.role} @ ${conversation.otherParticipant.company}`
-                : conversation.otherParticipant.role ||
-                  conversation.otherParticipant.company ||
-                  ""}
-            </Text>
+            {!!headerLine && (
+              <Text style={styles.headerRole} numberOfLines={1}>
+                {headerLine}
+              </Text>
+            )}
           </View>
         </TouchableOpacity>
         <View style={styles.headerActions}>
-          {/* Hide the Refer button and three-dots (unmatch) menu on
-              closed threads — the action is moot (you can't refer
-              someone you're no longer matched with, and you can't
-              unmatch what's already unmatched). The profile-image and
-              name tap target above stays live so the profile sheet
-              still opens. */}
-          {conversation.status !== "CLOSED" && (
-            <>
-              {userType === "sponsor" ? (
-                (() => {
-                  const applicantId = conversation.otherParticipant?.id;
-                  const jobId = conversation.jobContext?.jobId;
-                  const alreadyReferred =
-                    !!(applicantId && jobId) &&
-                    referredSet.has(`${applicantId}:${jobId}`);
-                  return alreadyReferred ? (
-                    <View style={styles.headerReferBtn}>
-                      <CheckCircle
-                        color={Colors.ink}
-                        size={17}
-                        strokeWidth={2.5}
-                      />
-                      <Text
-                        style={[
-                          styles.headerReferText,
-                          styles.headerReferTextDone,
-                        ]}
-                      >
-                        Referred
-                      </Text>
-                    </View>
-                  ) : (
-                    <TouchableOpacity
-                      style={styles.headerReferBtn}
-                      onPress={openReferral}
-                      activeOpacity={0.7}
-                      // ~36pt tall, variable (text-driven) width — pad the
-                      // vertical axis to 44 and leave width alone rather
-                      // than guessing a fixed target.
-                      hitSlop={hitSlopTo44(999, 38)}
-                    >
-                      <UserCheck color={Colors.ink} size={17} />
-                      <Text style={styles.headerReferText}>Refer</Text>
-                    </TouchableOpacity>
-                  );
-                })()
-              ) : null}
-              <TouchableOpacity
-                style={styles.headerMoreBtn}
-                onPress={() => setShowUnmatchMenu(true)}
-                activeOpacity={0.7}
-                // headerMoreBtn is 38x38.
-                hitSlop={hitSlopTo44(38, 38)}
-                accessibilityRole="button"
-                accessibilityLabel="Conversation options"
-              >
-                <MoreHorizontal color={Colors.ink} size={20} />
-              </TouchableOpacity>
-            </>
-          )}
+          {/* No Refer on closed threads: you can't refer someone you're no
+              longer matched with. The menu stays, because someone who sent
+              abuse and then unmatched can still be reported. */}
+          {conversation.status !== "CLOSED" && userType === "sponsor" &&
+            (() => {
+              const applicantId = conversation.otherParticipant?.id;
+              const jobId = conversation.jobContext?.jobId;
+              const alreadyReferred =
+                !!(applicantId && jobId) &&
+                referredSet.has(`${applicantId}:${jobId}`);
+              return alreadyReferred ? (
+                <View style={styles.headerReferBtn}>
+                  <CheckCircle
+                    color={Colors.ink}
+                    size={17}
+                    strokeWidth={2.5}
+                  />
+                  <Text
+                    style={[
+                      styles.headerReferText,
+                      styles.headerReferTextDone,
+                    ]}
+                  >
+                    Referred
+                  </Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={styles.headerReferBtn}
+                  onPress={openReferral}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Refer ${conversation.otherParticipant.name}`}
+                  // ~36pt tall, variable (text-driven) width — pad the
+                  // vertical axis to 44 and leave width alone rather
+                  // than guessing a fixed target.
+                  hitSlop={hitSlopTo44(999, 38)}
+                >
+                  <UserCheck color={Colors.ink} size={17} />
+                  <Text style={styles.headerReferText}>Refer</Text>
+                </TouchableOpacity>
+              );
+            })()}
+          <TouchableOpacity
+            style={styles.headerMoreBtn}
+            onPress={() => setShowUnmatchMenu(true)}
+            activeOpacity={0.7}
+            // headerMoreBtn is 38x38.
+            hitSlop={hitSlopTo44(38, 38)}
+            accessibilityRole="button"
+            accessibilityLabel="Conversation options"
+          >
+            <MoreHorizontal color={Colors.ink} size={20} />
+          </TouchableOpacity>
         </View>
       </View>
       {/* Pins which role this thread is about — the header above only
@@ -677,13 +699,10 @@ return (
               onOpenCheckIn?.(referralId);
             }}
             onWithdrawn={() =>
-              setReferredSet((prev) => {
-                const next = new Set(prev);
-                next.delete(
-                  `${conversation.otherParticipant.id}:${conversation.jobContext.jobId}`,
-                );
-                return next;
-              })
+              onReferralWithdrawn(
+                conversation.otherParticipant.id,
+                conversation.jobContext.jobId,
+              )
             }
           />
         )}
@@ -762,6 +781,8 @@ return (
                     style={styles.starterChip}
                     onPress={() => setMessageText(starter)}
                     activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityHint="Puts this in the message box"
                   >
                     <Text style={styles.starterChipText}>{starter}</Text>
                   </TouchableOpacity>
@@ -951,6 +972,7 @@ return (
               style={styles.referralNudge}
               onPress={openReferral}
               activeOpacity={0.8}
+              accessibilityRole="button"
             >
               <View style={styles.referralNudgeIconCircle}>
                 <UserCheck color={Colors.paper} size={16} strokeWidth={2.5} />
@@ -999,6 +1021,8 @@ return (
             // public API — a bare Return now always sends, matching the
             // convention several chat apps use on mobile.
             submitBehavior="submit"
+            returnKeyType="send"
+            accessibilityLabel="Message"
             onSubmitEditing={onSend}
           />
           <TouchableOpacity
@@ -1138,11 +1162,7 @@ return (
       conversation={conversation}
       onClose={() => setShowReferralFlow(false)}
       onSubmitted={(applicantUserId, jobId) => {
-        setReferredSet((prev) => {
-          const next = new Set(prev);
-          next.add(`${applicantUserId}:${jobId}`);
-          return next;
-        });
+        onReferred(applicantUserId, jobId);
         // The referral now exists server-side — refresh every referral
         // surface (the status strip, the list's stage bars, the check-in
         // sheet's source) instead of waiting for the next tab visit.
@@ -1163,6 +1183,7 @@ return (
       <ThreadMenuSheet
         visible={showUnmatchMenu}
         participantName={conversation.otherParticipant.name}
+        reportOnly={conversation.status === "CLOSED"}
         isUnmatching={isUnmatching}
         isReporting={isReporting}
         onUnmatch={handleUnmatch}

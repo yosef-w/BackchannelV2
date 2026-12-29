@@ -24,7 +24,7 @@ describe("getRelativeTime", () => {
 
   it("returns 'Today' for same-day timestamps", () => {
     expect(getRelativeTime(NOW.toISOString())).toBe("Today");
-    expect(getRelativeTime(daysAgo(0.5))).toBe("Today");
+    expect(getRelativeTime(daysAgo(1 / 24))).toBe("Today");
   });
 
   it("returns 'Today' (not a negative value) for future timestamps / clock skew", () => {

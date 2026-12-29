@@ -4,11 +4,12 @@
 // app. Only changed fields are sent.
 
 import type { Job } from "@/types/jobs";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { EditorScreen } from "@/components/profile/EditorScreen";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { AndroidInputFix, Colors, Fonts, Glass } from "@/constants/theme";
+import { confirmDiscard } from "../confirmDiscard";
 import { JOB_TYPES, jobTypeValue, parseCurrency, parsePayRange, payText } from "./yourRoles";
 
 export interface RoleEdits {
@@ -26,6 +27,12 @@ export interface RoleEdits {
 
 /** The pay field as it opens. */
 const payOf = (job: Job) => payText(job.salaryMin, job.salaryMax, job.salaryCurrency);
+
+/** The Remote switch as it opens. Hybrid roles can carry the remote flag
+ * too, and saying "Remote" here would offer to save that. */
+const remoteOf = (job: Job) =>
+  // The feed also says "Remote OK".
+  job.workArrangement ? /^remote/i.test(job.workArrangement) : !!job.isRemote;
 
 /** The field shows rounded thousands, so a figure the sponsor left alone
  * comes back rounded: that's not a change. */
@@ -55,7 +62,7 @@ export function roleEdits(
     }
   }
   if (next.type && next.type !== jobTypeValue(job.type)) out.employment_type = next.type;
-  if (next.remote !== !!job.isRemote) {
+  if (next.remote !== remoteOf(job)) {
     out.remote_option = next.remote;
     // Applicants read the arrangement, so it has to agree with the switch.
     if (next.remote) out.work_arrangement = "Remote";
@@ -75,24 +82,52 @@ export function EditRoleScreen({
   onSave: (edits: RoleEdits) => void;
   onClose: () => void;
 }) {
+  // EditBody mounts per role and reports as soon as it does.
+  const dirty = useRef(false);
+  const reportDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+  }, []);
   return (
-    <EditorScreen visible={!!job} title="Edit details" onClose={onClose}>
-      {job && <EditBody key={job.id} job={job} isSaving={isSaving} onSave={onSave} />}
+    <EditorScreen
+      visible={!!job}
+      title="Edit details"
+      onClose={() => confirmDiscard(dirty.current && !isSaving, "Discard your changes?", onClose)}
+    >
+      {job && (
+        <EditBody key={job.id} job={job} isSaving={isSaving} onSave={onSave} onDirty={reportDirty} />
+      )}
     </EditorScreen>
   );
 }
 
-function EditBody({ job, isSaving, onSave }: { job: Job; isSaving: boolean; onSave: (e: RoleEdits) => void }) {
+function EditBody({
+  job,
+  isSaving,
+  onSave,
+  onDirty,
+}: {
+  job: Job;
+  isSaving: boolean;
+  onSave: (e: RoleEdits) => void;
+  onDirty: (dirty: boolean) => void;
+}) {
   const [title, setTitle] = useState(job.title);
   const [location, setLocation] = useState(job.location || "");
   const [pay, setPay] = useState(payOf(job));
   const [type, setType] = useState<string | null>(jobTypeValue(job.type));
-  const [remote, setRemote] = useState(!!job.isRemote);
+  const [remote, setRemote] = useState(remoteOf(job));
   const [description, setDescription] = useState(job.description || "");
   const [descOpen, setDescOpen] = useState(false);
   const edits = roleEdits(job, { title, location, pay, type, remote, description });
   const changed = Object.keys(edits).length > 0;
   const payBad = pay.trim().length > 0 && pay.trim() !== payOf(job) && !parsePayRange(pay);
+  // Neither an emptied title nor unreadable pay counts as an edit to save,
+  // but both are typing they'd lose.
+  const dirty = changed || payBad || title.trim() !== job.title.trim();
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
   const canSave = changed && !!title.trim() && !payBad && !isSaving;
   const words = description.trim() ? description.trim().split(/\s+/).length : 0;
 

@@ -1,3 +1,4 @@
+import { listingTitle } from "@/utils/listingText";
 import * as Haptics from "expo-haptics";
 import {
     ArrowLeft,
@@ -13,11 +14,11 @@ import {
     Trash2,
     UserPlus,
 } from "@/components/ui/icons";
-import { Image } from "expo-image";
 import { EmptyDoor } from "@/components/brand/DoorPieces";
 import { DoorRefreshControl, DoorRefreshIndicator, useDoorRefresh } from "@/components/brand/DoorRefresh";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+    ActivityIndicator,
     SectionList,
     StyleSheet,
     Text,
@@ -35,10 +36,13 @@ import {
     clearReadNotifications,
     deleteNotification,
     getNotifications,
+    getUnreadNotificationCount,
     markAllNotificationsAsRead,
     markNotificationAsRead,
 } from "@/lib/api";
+import { Avatar } from "@/components/ui/Avatar";
 import { useToastStore } from "@/stores/useToastStore";
+import { calendarDaysAgo, formatServerDate, toMs } from "@/utils/serverTime";
 import { Colors, Fonts, Type } from "@/constants/theme";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -47,6 +51,28 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 // 20s refetch interval keeps it live. Optimistic mutations (mark-read,
 // delete, clear) write to this cache via setQueryData.
 const NOTIFICATIONS_QUERY_KEY = ["notifications", "list"] as const;
+// The same number the bell shows. The list alone can't say it: older unread
+// ones may not be loaded yet.
+const UNREAD_QUERY_KEY = ["notifications", "unreadCount"] as const;
+
+const PAGE_SIZE = 50;
+/** The server's cap on one request. */
+const MAX_PER_REQUEST = 200;
+
+/** The newest `count`, in as few requests as that takes. */
+async function fetchNewest(count: number): Promise<BackendNotification[]> {
+  const rows = new Map<string, BackendNotification>();
+  for (let offset = 0; offset < count; offset += MAX_PER_REQUEST) {
+    const limit = Math.min(MAX_PER_REQUEST, count - offset);
+    const { notifications } = await getNotifications(
+      offset ? { limit, offset } : { limit },
+    );
+    // One arriving between two requests shifts the pages by one.
+    for (const n of notifications) rows.set(n.NOTIFICATION_ID, n);
+    if (notifications.length < limit) break;
+  }
+  return [...rows.values()];
+}
 
 interface NotificationsFeedViewProps {
   onBack: () => void;
@@ -110,17 +136,8 @@ const NOTIFICATION_ICON: Record<string, React.ComponentType<any>> = {
 
 const DEFAULT_ICON = Bell;
 
-/** Normalize a backend ISO string to UTC by appending 'Z' when no timezone
- * offset is present. Without this, JS treats the string as local time, which
- * makes timestamps from UTC backends appear hours in the future for users
- * behind UTC and produces negative diffs (e.g. "-1d ago"). */
-function normalizeToUtc(s: string): string {
-  const t = s.trim();
-  return /Z$/i.test(t) || /[+-]\d{2}:?\d{2}$/.test(t) ? s : `${s}Z`;
-}
-
 function formatRelativeTime(isoString: string): string {
-  const diffMs = Date.now() - new Date(normalizeToUtc(isoString)).getTime();
+  const diffMs = Date.now() - toMs(isoString);
   // Guard against clock skew / future timestamps.
   if (diffMs < 0) return "Just now";
   const diffMins = Math.floor(diffMs / 60_000);
@@ -130,10 +147,7 @@ function formatRelativeTime(isoString: string): string {
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays < 7) return `${diffDays}d ago`;
-  return new Date(normalizeToUtc(isoString)).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
+  return formatServerDate(isoString);
 }
 
 /** Message rows arrive titled just "New Message": say who it's from. */
@@ -141,6 +155,18 @@ export function notificationTitle(
   n: Pick<BackendNotification, "TYPE" | "TITLE" | "RELATED_USER_NAME">,
 ): string {
   return (n.TYPE === "message" && n.RELATED_USER_NAME?.trim()) || n.TITLE;
+}
+
+/** Saved by the server, which puts "None" where a name is missing and keeps a
+ * listing's web codes. A message is left exactly as they wrote it. */
+export function notificationBody(
+  n: Pick<BackendNotification, "TYPE" | "BODY">,
+): string {
+  if (n.TYPE === "message") return n.BODY;
+  return listingTitle(n.BODY)
+    .replace(/^None None\b/, "Someone")
+    .replace(/^None (?=[A-Z])/, "")
+    .replace(/^([^"]{1,60}?) None (?=[a-z])/, "$1 ");
 }
 
 type SectionKey = "today" | "yesterday" | "thisWeek" | "earlier";
@@ -152,21 +178,10 @@ const SECTION_LABELS: Record<SectionKey, string> = {
 };
 
 function bucketForDate(iso: string): SectionKey {
-  const created = new Date(normalizeToUtc(iso));
-  const now = new Date();
-
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-  const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
-  const startOfWeek = startOfToday - 7 * 24 * 60 * 60 * 1000;
-
-  const t = created.getTime();
-  if (t >= startOfToday) return "today";
-  if (t >= startOfYesterday) return "yesterday";
-  if (t >= startOfWeek) return "thisWeek";
+  const days = calendarDaysAgo(toMs(iso));
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days <= 7) return "thisWeek";
   return "earlier";
 }
 
@@ -183,6 +198,20 @@ export function NotificationsFeedView({
   const showToast = useToastStore((state) => state.showToast);
   const queryClient = useQueryClient();
 
+  // How many of the newest to keep loaded; grows as they scroll. Starts at
+  // whatever the cache already holds, so reopening doesn't shorten the list.
+  const [cachedCount] = useState(
+    () =>
+      queryClient.getQueryData<BackendNotification[]>(NOTIFICATIONS_QUERY_KEY)
+        ?.length ?? 0,
+  );
+  const wantedRef = useRef(
+    Math.max(1, Math.ceil(cachedCount / PAGE_SIZE)) * PAGE_SIZE,
+  );
+  // The last load filled its page, so there may be older ones behind it.
+  const mayHaveMoreRef = useRef(cachedCount >= PAGE_SIZE);
+  const [loadingMore, setLoadingMore] = useState(false);
+
   // Notifications list — cached so the screen paints instantly on re-entry.
   // refetchInterval replaces the old manual `?since=` polling: it re-pulls
   // the list every 20s (server is the source of truth for read/delete state).
@@ -195,8 +224,10 @@ export function NotificationsFeedView({
     queryKey: NOTIFICATIONS_QUERY_KEY,
     queryFn: async (): Promise<BackendNotification[]> => {
       try {
-        const response = await getNotifications({ limit: 50 });
-        return response.notifications;
+        const wanted = wantedRef.current;
+        const rows = await fetchNewest(wanted);
+        mayHaveMoreRef.current = rows.length >= wanted;
+        return rows;
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : "Failed to load notifications";
@@ -211,6 +242,30 @@ export function NotificationsFeedView({
   // Only when there's nothing to show: a failed background refresh keeps
   // the list that's already on screen.
   const error = !!errorObj && !data;
+
+  const loadOlder = async () => {
+    if (loadingMore || !mayHaveMoreRef.current) return;
+    const before = wantedRef.current;
+    wantedRef.current = before + PAGE_SIZE;
+    setLoadingMore(true);
+    const { isError } = await refetch();
+    // Scrolling to the end again retries it.
+    if (isError) wantedRef.current = before;
+    setLoadingMore(false);
+  };
+
+  const { data: serverUnread, refetch: refetchUnread } = useQuery({
+    queryKey: UNREAD_QUERY_KEY,
+    queryFn: async () => (await getUnreadNotificationCount()).unread_count,
+    refetchInterval: 20_000,
+  });
+  const patchUnread = useCallback(
+    (change: (n: number) => number) =>
+      queryClient.setQueryData<number>(UNREAD_QUERY_KEY, (n) =>
+        n === undefined ? n : Math.max(0, change(n)),
+      ),
+    [queryClient],
+  );
 
   // Optimistically patch the cached notifications list. Mirrors the previous
   // setNotifications((prev) => ...) calls; the updater shape is identical.
@@ -235,11 +290,11 @@ export function NotificationsFeedView({
   const handlePullToRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await refetch();
+      await Promise.all([refetch(), refetchUnread()]);
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetch]);
+  }, [refetch, refetchUnread]);
 
   const markOneRead = useCallback(
     async (notification: BackendNotification) => {
@@ -252,6 +307,7 @@ export function NotificationsFeedView({
             : n,
         ),
       );
+      patchUnread((n) => n - 1);
       try {
         await markNotificationAsRead(notification.NOTIFICATION_ID);
         trackNotificationMarkedRead({
@@ -266,22 +322,23 @@ export function NotificationsFeedView({
               : n,
           ),
         );
+        patchUnread((n) => n + 1);
         console.warn(
           "[NotificationsFeedView] Failed to mark notification as read:",
           err,
         );
       }
     },
-    [patchNotifications],
+    [patchNotifications, patchUnread],
   );
 
   const handleMarkAllRead = async () => {
     if (isMarkingAll) return;
     setIsMarkingAll(true);
     try {
-      const unreadCount = notifications.filter((n) => !n.IS_READ).length;
       await markAllNotificationsAsRead();
       patchNotifications((prev) => prev.map((n) => ({ ...n, IS_READ: true })));
+      patchUnread(() => 0);
       trackAllNotificationsMarkedRead({ count: unreadCount });
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (err) {
@@ -304,16 +361,18 @@ export function NotificationsFeedView({
       patchNotifications((prev) =>
         prev.filter((row) => row.NOTIFICATION_ID !== n.NOTIFICATION_ID),
       );
+      if (!n.IS_READ) patchUnread((count) => count - 1);
       try {
         await deleteNotification(n.NOTIFICATION_ID);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       } catch (err) {
         console.warn("[NotificationsFeedView] Failed to delete:", err);
         queryClient.setQueryData(NOTIFICATIONS_QUERY_KEY, previous);
+        if (!n.IS_READ) patchUnread((count) => count + 1);
         showToast("Couldn't delete that. Please try again.", "error");
       }
     },
-    [patchNotifications, queryClient, showToast],
+    [patchNotifications, patchUnread, queryClient, showToast],
   );
 
   // Bulk-delete every notification that's already read.
@@ -327,6 +386,8 @@ export function NotificationsFeedView({
     patchNotifications((prev) => prev.filter((n) => !n.IS_READ));
     try {
       await clearReadNotifications();
+      // Older ones move up into the space.
+      refetch();
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (err) {
       console.warn("[NotificationsFeedView] Failed to clear read:", err);
@@ -411,7 +472,11 @@ export function NotificationsFeedView({
     [handleDeleteNotification],
   );
 
-  const hasUnread = notifications.some((n) => !n.IS_READ);
+  const unreadCount = Math.max(
+    serverUnread ?? 0,
+    notifications.filter((n) => !n.IS_READ).length,
+  );
+  const hasUnread = unreadCount > 0;
   const hasRead = notifications.some((n) => n.IS_READ);
 
   /**
@@ -437,8 +502,6 @@ export function NotificationsFeedView({
         data: buckets[k],
       }));
   }, [notifications]);
-
-  const unreadCount = notifications.filter((n) => !n.IS_READ).length;
 
   const listHeader = (
     <>
@@ -472,6 +535,7 @@ export function NotificationsFeedView({
 
           {hasUnread ? (
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={handleMarkAllRead}
               disabled={isMarkingAll}
               activeOpacity={0.7}
@@ -483,6 +547,7 @@ export function NotificationsFeedView({
             </TouchableOpacity>
           ) : hasRead ? (
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={handleClearRead}
               disabled={isClearingRead}
               activeOpacity={0.7}
@@ -523,6 +588,7 @@ export function NotificationsFeedView({
           </View>
           <Text style={styles.errorText}>Couldn&apos;t load notifications</Text>
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={() => refetch()}
             style={styles.retryButton}
             activeOpacity={0.8}
@@ -562,6 +628,13 @@ export function NotificationsFeedView({
       sections={isLoading || error || notifications.length === 0 ? [] : sections}
       keyExtractor={(item) => item.NOTIFICATION_ID}
       stickySectionHeadersEnabled={false}
+      onEndReached={loadOlder}
+      onEndReachedThreshold={0.5}
+      ListFooterComponent={
+        loadingMore ? (
+          <ActivityIndicator color={Colors.muted} style={styles.loadingMore} />
+        ) : null
+      }
       ListHeaderComponent={listHeader}
       renderSectionHeader={({ section }) => (
         <Text
@@ -589,17 +662,28 @@ export function NotificationsFeedView({
         // type-icon; the icon falls back when no photo.
         const hasAvatar = !!notification.RELATED_USER_PHOTO_URL;
         const jobContext =
-          notification.RELATED_JOB_TITLE && notification.RELATED_JOB_COMPANY
-            ? `${notification.RELATED_JOB_TITLE} · ${notification.RELATED_JOB_COMPANY}`
-            : notification.RELATED_JOB_TITLE ||
-              notification.RELATED_JOB_COMPANY ||
-              null;
+          [
+            listingTitle(notification.RELATED_JOB_TITLE),
+            listingTitle(notification.RELATED_JOB_COMPANY),
+          ]
+            .filter(Boolean)
+            .join(" · ") || null;
 
         const row = (
           <TouchableOpacity
             activeOpacity={0.6}
             onPress={() => handleNotificationPress(notification)}
             style={[styles.row, isUnread ? styles.rowUnread : styles.rowRead]}
+            accessibilityRole="button"
+            accessibilityLabel={[
+              isUnread ? "Unread" : "",
+              notificationTitle(notification),
+              notificationBody(notification),
+              jobContext,
+              formatRelativeTime(notification.CREATED_AT),
+            ]
+              .filter(Boolean)
+              .join(", ")}
             // Deleting was swipe-only — no path for VoiceOver/Switch
             // Control/keyboard users, who can't perform a swipe gesture.
             // This exposes the exact same delete the swipe commits to
@@ -616,13 +700,11 @@ export function NotificationsFeedView({
           >
             {/* Leading avatar or monochrome icon */}
             {hasAvatar ? (
-              <Image
-                source={{
-                  uri: notification.RELATED_USER_PHOTO_URL ?? undefined,
-                }}
-                style={styles.avatar}
-                cachePolicy="memory-disk"
-                transition={150}
+              <Avatar
+                photoUrl={notification.RELATED_USER_PHOTO_URL}
+                name={notification.RELATED_USER_NAME}
+                size={46}
+                borderRadius={12}
               />
             ) : (
               <View style={styles.iconCircle}>
@@ -639,7 +721,7 @@ export function NotificationsFeedView({
                 {notificationTitle(notification)}
               </Text>
               <Text style={styles.rowBody} numberOfLines={2}>
-                {notification.BODY}
+                {notificationBody(notification)}
               </Text>
               <View style={styles.rowMeta}>
                 <Text style={styles.rowTime}>
@@ -782,6 +864,8 @@ const styles = StyleSheet.create({
     color: Colors.paper,
   },
 
+  loadingMore: { marginTop: 20 },
+
   // ── Section grouping ──
   sectionSpacer: {
     marginTop: 26,
@@ -822,12 +906,6 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   // Square tiles — the house ID language.
-  avatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: Colors.surface,
-  },
   iconCircle: {
     width: 46,
     height: 46,

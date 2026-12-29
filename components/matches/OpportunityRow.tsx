@@ -59,6 +59,7 @@ export function OpportunityRow({
 }: OpportunityRowProps) {
   return (
     <TouchableOpacity
+      accessibilityRole="button"
       style={[styles.row, !isLast && styles.rowDivider]}
       onPress={onPress}
       activeOpacity={0.7}
@@ -93,6 +94,7 @@ export function OpportunityRow({
         {cta ? (
           onPressCta ? (
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.ctaPill}
               onPress={onPressCta}
               hitSlop={CTA_HIT_SLOP}

@@ -16,7 +16,7 @@ describe("scrapedPay", () => {
   it("keeps the currency and the exact figures", () => {
     expect(
       scrapedPay({ salaryMin: "60500", salaryMax: "80250", salaryCurrency: "EUR", salaryUnit: "YEAR" }),
-    ).toBe("EUR 60,500–EUR 80,250");
+    ).toBe("€60,500–€80,250");
   });
   it("reads a tiny number with no unit as hourly", () => {
     expect(scrapedPay({ salaryMin: "45" })).toBe("$93,600+");
@@ -49,7 +49,7 @@ describe("buildStructured", () => {
       remote_option: true,
       work_arrangement: "Remote",
     });
-    expect(buildStructured(fields, "Acme", { remote: "true" }).remote_option).toBe(true);
+    expect(buildStructured({ ...fields, location: "" }, "Acme", { remote: "true" }).remote_option).toBe(true);
     const hybrid = buildStructured({ ...fields, location: "Austin (hybrid, 2 days remote)" }, "Acme", null);
     expect(hybrid.work_arrangement).toBe("Hybrid");
     expect(hybrid).not.toHaveProperty("remote_option");
@@ -66,4 +66,21 @@ describe("listing text", () => {
     expect(cleanListingText("&lt;p&gt;Hello&lt;/p&gt;")).toBe("Hello");
     expect(cleanListingText("<p>Teams &lt; 10 and &gt; 5</p>")).toBe("Teams < 10 and > 5");
   });
+});
+
+it("keeps the page's currency when we have no symbol for it", () => {
+  const page = { salaryMin: "80000000", salaryMax: "90000000", salaryUnit: "YEAR", salaryCurrency: "KRW" };
+  const base = { title: "PM", location: "Seoul", type: "", description: "" };
+  expect(buildStructured({ ...base, salary: scrapedPay(page) }, "Acme", page)).toMatchObject({
+    salary_min: 80000000,
+    salary_currency: "KRW",
+  });
+  expect(buildStructured({ ...base, salary: "$90k" }, "Acme", page).salary_currency).toBe("USD");
+});
+
+it("drops the page's remote mark once the sponsor changes the place", () => {
+  const page = { location: "Chicago, IL", remote: "true" };
+  const base = { title: "PM", salary: "", type: "", description: "" };
+  expect(buildStructured({ ...base, location: "Chicago, IL" }, "Acme", page).remote_option).toBe(true);
+  expect(buildStructured({ ...base, location: "Austin, TX" }, "Acme", page).remote_option).toBeUndefined();
 });

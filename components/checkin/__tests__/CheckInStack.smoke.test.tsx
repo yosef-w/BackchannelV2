@@ -3,7 +3,7 @@
  * immediate-vs-accumulate submit modes, error handling (card stays open),
  * and the recap exit.
  */
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import React from "react";
 import { Alert } from "react-native";
 
@@ -240,7 +240,7 @@ describe("CheckInStack — terminal-stage confirmation", () => {
       />,
     );
     fireEvent.press(getByText("No Longer Active"));
-    fireEvent.press(getByText("Send update"));
+    fireEvent.press(getByText("Save answer"));
 
     // No dialog — sponsor mode just records the answer; nothing is
     // submitted until "Send N updates" on the recap.
@@ -263,12 +263,12 @@ describe("CheckInStack — accumulate mode (sponsor)", () => {
 
     fireEvent.press(getByText("Recruiter Screen"));
     await act(async () => {
-      fireEvent.press(getByText("Send update"));
+      fireEvent.press(getByText("Save answer"));
     });
     await waitFor(() => expect(getByText("Google")).toBeTruthy());
     fireEvent.press(getByText("No Longer Active"));
     await act(async () => {
-      fireEvent.press(getByText("Send update"));
+      fireEvent.press(getByText("Save answer"));
     });
 
     await waitFor(() => expect(getByText("Send 2 updates")).toBeTruthy());
@@ -295,14 +295,15 @@ describe("CheckInStack — accumulate mode (sponsor)", () => {
     );
     fireEvent.press(getByText("Offer"));
     await act(async () => {
-      fireEvent.press(getByText("Send update"));
+      fireEvent.press(getByText("Save answer"));
     });
     await waitFor(() => expect(getByText("Send 1 updates")).toBeTruthy());
     await act(async () => {
       fireEvent.press(getByText("Send 1 updates"));
     });
     expect(baseProps.onDone).not.toHaveBeenCalled();
-    expect(getByText("All caught up")).toBeTruthy();
+    // Still waiting to be sent, so never "All caught up".
+    expect(getByText("Ready to send")).toBeTruthy();
   });
 });
 
@@ -325,4 +326,53 @@ it("bulk keeps each card at the stage it's already reached", async () => {
     ["r1", 3],
     ["r2", 0],
   ]);
+});
+
+it("a long recap scrolls, and its button stays outside the scroll", async () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...items[0], id: `r${i}`, heading: `Co ${i}` }));
+  const ui = render(<CheckInStack {...baseProps} items={many} onSubmitCard={jest.fn()} />);
+  for (let i = 0; i < many.length; i++) fireEvent.press(ui.getByText("Skip"));
+  await waitFor(() => ui.getByText("Nothing updated"));
+  const { ScrollView } = jest.requireActual("react-native");
+  const scroll = ui.UNSAFE_getByType(ScrollView);
+  expect(within(scroll).getByText("Co 29")).toBeTruthy();
+  expect(within(scroll).queryByText("Done")).toBeNull();
+  expect(ui.getByText("Done")).toBeTruthy();
+});
+
+describe("CheckInStack — an interrupted pass", () => {
+  it("carries on with the answers already given, and still sends them", async () => {
+    const onFinalize = jest.fn().mockResolvedValue(undefined);
+    let draft = {};
+    const props = {
+      ...baseProps,
+      onFinalize,
+      finalizeLabel: (n: number) => `Send ${n} updates`,
+      onDraftChange: (r: object) => {
+        draft = r;
+      },
+    };
+    const first = render(<CheckInStack {...props} />);
+    fireEvent.press(first.getByText("Offer"));
+    await act(async () => {
+      fireEvent.press(first.getByText("Save answer"));
+    });
+    // A tapped notification closes the sheet here.
+    first.unmount();
+    expect(onFinalize).not.toHaveBeenCalled();
+
+    const again = render(<CheckInStack {...props} draft={draft} />);
+    expect(again.getByText("Google")).toBeTruthy();
+    fireEvent.press(again.getByText("Hired"));
+    await act(async () => {
+      fireEvent.press(again.getByText("Save answer"));
+    });
+    await act(async () => {
+      fireEvent.press(again.getByText("Send 2 updates"));
+    });
+    expect(onFinalize).toHaveBeenCalledWith([
+      expect.objectContaining({ id: "r1", stageIndex: 4 }),
+      expect.objectContaining({ id: "r2", stageIndex: 5 }),
+    ]);
+  });
 });

@@ -28,7 +28,6 @@ import { PremiumSheet } from "@/components/premium/PremiumSheet";
 import {
     ActivityIndicator,
     Alert,
-    Linking,
     ScrollView,
     StyleSheet,
     Switch,
@@ -55,13 +54,10 @@ import {
     trackProfilePhotoUploaded,
 } from "@/lib/analytics/mixpanel";
 import { clearPerUserDeviceState } from "@/lib/sessionTeardown";
-import {
-    logout,
-    unregisterDevice,
-    updateGeneralProfile,
-    uploadProfileImage,
-} from "@/lib/api";
-import { useAuthStore } from "@/stores/useAuthStore";
+import { requestCamera } from "@/lib/cameraPermission";
+import { signOutOnServer } from "@/lib/signOutOnServer";
+import { updateGeneralProfile, uploadProfileImage } from "@/lib/api";
+import { currentAuthSession, useAuthStore } from "@/stores/useAuthStore";
 import { useJobsStore } from "@/stores/useJobsStore";
 import { ProfilePreview } from "@/components/profile/ProfilePreview";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
@@ -76,11 +72,6 @@ import {
     SyncableField,
     useUserProfileStore,
 } from "@/stores/useUserProfileStore";
-import {
-    cancelDailyDeckReminder,
-    cancelUnfinishedDeckReminder,
-} from "@/lib/localNotifications";
-import { cancelCheckInNudges } from "@/lib/checkInNudges";
 import { logBreadcrumb, Sentry } from "@/lib/sentry";
 import { validateProfileField } from "@/lib/validation";
 import { checkProfileCompleteness } from "@/utils/profileCompletion";
@@ -98,6 +89,7 @@ import {
   SPONSOR_PROMPT_EXAMPLES,
 } from "@/constants/prompts";
 import { EditorScreen } from "./profile/EditorScreen";
+import { LoadProblem } from "./profile/LoadProblem";
 import { ProfileActionSheet } from "./profile/ProfileActionSheet";
 import { PhotoFramingGuide } from "./profile/PhotoFramingGuide";
 import { useResumePipeline } from "./profile/useResumePipeline";
@@ -194,6 +186,9 @@ function rememberSnoozes(next: typeof snoozedThisSession) {
 /** Until the photo sheet has finished closing. iOS won't present the camera
  * or library over a sheet that's still on its way out. */
 const SHEET_CLOSE_MS = 450;
+
+/** Longest logging out waits for edits that haven't saved yet. */
+const LAST_SAVE_WAIT_MS = 5_000;
 const sheetClosed = () =>
   new Promise<void>((resolve) => setTimeout(resolve, SHEET_CLOSE_MS));
 
@@ -212,7 +207,6 @@ export function ProfileView({ userType }: ProfileViewProps) {
   // Only filled once My Roles has loaded — the row stays neutral until then.
   const myJobs = useJobsStore((state) => state.myJobs);
   const clearOnboarding = useOnboardingStore((state) => state.clearProfile);
-  const deviceToken = useAuthStore((state) => state.deviceToken);
   const clearUserProfileData = useUserProfileStore((state) => state.clearData);
   const pendingWorkEmail = useUserProfileStore(
     (state) => state.pendingWorkEmail,
@@ -273,6 +267,12 @@ export function ProfileView({ userType }: ProfileViewProps) {
   );
   const fetchProfile = useUserProfileStore((state) => state.fetchFromBackend);
   const flushProfileSync = useUserProfileStore((state) => state.flushSyncNow);
+  const profileLoaded = useUserProfileStore((state) => state.isLoaded);
+  const profileLoadError = useUserProfileStore((state) => state.loadError);
+  const ensureProfileLoaded = useUserProfileStore((state) => state.ensureLoaded);
+  useEffect(() => {
+    if (!profileLoaded) ensureProfileLoaded().catch(() => {});
+  }, [profileLoaded, ensureProfileLoaded]);
 
   // "Two Faces": EDIT is the management hub, PREVIEW renders the live
   // deck card exactly as the other side sees it.
@@ -308,6 +308,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
   const [showPrivacySecurity, setShowPrivacySecurity] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState<string | null>(null);
   const [showImagePickerModal, setShowImagePickerModal] = useState(false);
   const [editingField, setEditingField] = useState<string | null>(null);
 
@@ -317,7 +318,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
     resumeUploadStep,
     setResumeUploadStep,
     resumeFieldsUpdated,
+    resumeOnFile,
     resumeLastUpdated,
+    resumeProfileChangedAt,
     resumeUploadError,
     resumeElapsedSecs,
     handleResumeUpload,
@@ -334,7 +337,12 @@ export function ProfileView({ userType }: ProfileViewProps) {
   const [location, setLocation] = useState("");
   const [email, setEmail] = useState("");
   const [workEmail, setWorkEmail] = useState("");
-  const [profileImage, setProfileImage] = useState<string | null>(null);
+  // The photo just picked, shown while it uploads. Kept out of the store,
+  // which other screens and the next launch read: a file on this phone is
+  // nobody's profile photo until the server has it.
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const profileImage =
+    photoPreview ?? (userProfileData.personal.profileImage || null);
   // Generation counter for handleImageSelected's revert-on-failure guard —
   // see its own comment for why a superseded attempt's failure must not be
   // allowed to clobber a later attempt's success.
@@ -463,7 +471,6 @@ export function ProfileView({ userType }: ProfileViewProps) {
     // Prefer pendingWorkEmail (set when sponsor edits in the verification
     // modal) so the display stays current even before backend confirmation.
     setWorkEmail(userProfileData.personal.workEmail || pendingWorkEmail || "");
-    setProfileImage(userProfileData.personal.profileImage || null);
     setCity(userProfileData.personal.address.city);
     setState(userProfileData.personal.address.state);
     setLocation(
@@ -653,6 +660,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
     // records which SyncableField group it landed in so we can flush that
     // sync now and report its real outcome below instead of guessing.
     let touchedGroup: SyncableField | null = null;
+    let savedMessage = "Profile updated.";
     const bioBefore = bio;
     try {
       switch (field) {
@@ -702,7 +710,13 @@ export function ProfileView({ userType }: ProfileViewProps) {
             return;
           }
           setCompany(valueToSave);
-          await updateProfessional({ company: valueToSave });
+          // How long they've been there was about the old company.
+          await updateProfessional({ company: valueToSave, yearsAtCompany: "" });
+          touchedGroup = "professional";
+          savedMessage = "Saved. Now pick how long you've been there.";
+          break;
+        case "yearsAtCompany":
+          await updateProfessional({ yearsAtCompany: valueToSave });
           touchedGroup = "professional";
           break;
         // email is read-only — changes require a dedicated change-email flow with verification
@@ -777,7 +791,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       throw error;
     }
     if (!touchedGroup) return;
-    if (await reportSyncOutcome(touchedGroup, "Profile updated.")) return;
+    if (await reportSyncOutcome(touchedGroup, savedMessage)) return;
     const { syncError } = useUserProfileStore.getState();
     if (touchedGroup === "professional" && /inappropriate/i.test(syncError || "")) {
       // The server will never take this bio (it's the only field screened),
@@ -1165,7 +1179,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
     const handleSaveCertification = async () => {
       if (!hasRequiredFields) {
         showToast(
-          "Please fill in Certification Name, Organization, and Year before saving.",
+          "Add a name, organization and year before saving.",
           "error",
         );
         return;
@@ -1182,12 +1196,13 @@ export function ProfileView({ userType }: ProfileViewProps) {
       <View key={index} style={styles.entryCard}>
         <TouchableOpacity
           style={styles.entryCardHeader}
+          accessibilityRole="button"
           onPress={() => setExpandedCertification(isExpanded ? null : index)}
           activeOpacity={0.7}
         >
           <View style={styles.entryCardTitle}>
             <Text style={styles.entryCardMainText}>
-              {cert.name || "New Certification"}
+              {cert.name || "New certification"}
             </Text>
             <Text style={styles.entryCardSubText}>
               {cert.organization || "Organization"}
@@ -1235,6 +1250,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Certification name"
                 style={[
                   styles.entryFieldInput,
                   isNameMissing && { borderColor: Colors.dangerLight, borderWidth: 2 },
@@ -1267,6 +1283,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Organization"
                 style={[
                   styles.entryFieldInput,
                   isOrgMissing && { borderColor: Colors.dangerLight, borderWidth: 2 },
@@ -1299,6 +1316,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Year obtained"
                 style={[
                   styles.entryFieldInput,
                   isYearMissing && { borderColor: Colors.dangerLight, borderWidth: 2 },
@@ -1350,7 +1368,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
     const handleSaveLanguage = async () => {
       if (!hasRequiredFields) {
         showToast(
-          "Please fill in Language and Proficiency Level before saving.",
+          "Add a language and proficiency level before saving.",
           "error",
         );
         return;
@@ -1367,15 +1385,16 @@ export function ProfileView({ userType }: ProfileViewProps) {
       <View key={index} style={styles.entryCard}>
         <TouchableOpacity
           style={styles.entryCardHeader}
+          accessibilityRole="button"
           onPress={() => setExpandedLanguage(isExpanded ? null : index)}
           activeOpacity={0.7}
         >
           <View style={styles.entryCardTitle}>
             <Text style={styles.entryCardMainText}>
-              {lang.language || "New Language"}
+              {lang.language || "New language"}
             </Text>
             <Text style={styles.entryCardSubText}>
-              {lang.proficiency || "Proficiency Level"}
+              {lang.proficiency || "Proficiency level"}
             </Text>
           </View>
           <View style={styles.entryCardActions}>
@@ -1419,6 +1438,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Language"
                 style={[
                   styles.entryFieldInput,
                   isLanguageMissing && {
@@ -1454,6 +1474,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Proficiency level"
                 style={[
                   styles.entryFieldInput,
                   isProficiencyMissing && {
@@ -1493,31 +1514,6 @@ export function ProfileView({ userType }: ProfileViewProps) {
   };
 
   // Image picker functions
-  // Only the camera needs permission. The photo library runs outside the app
-  // and hands over just the photo that's picked, so asking for the whole
-  // library only gave people a way to say no and get stuck.
-  const requestCamera = async () => {
-    const { status, canAskAgain } =
-      await ImagePicker.requestCameraPermissionsAsync();
-    if (status === "granted") return true;
-    Alert.alert(
-      "Allow camera access",
-      "Turn on Camera for BackChannel in Settings to take a photo, or choose one from your library.",
-      canAskAgain
-        ? undefined
-        : [
-            { text: "Not now", style: "cancel" },
-            {
-              text: "Open Settings",
-              onPress: () => {
-                Linking.openSettings().catch(() => {});
-              },
-            },
-          ],
-    );
-    return false;
-  };
-
   // Single entry point for opening the photo picker (used by both the avatar
   // and the FAB). Breadcrumbs the tap plus whether any OTHER modal is already
   // presented — that's the iOS "two modals at once" race that can silently
@@ -1626,17 +1622,14 @@ export function ProfileView({ userType }: ProfileViewProps) {
     // started — discarding B's successful upload locally, with the backend
     // and the UI now disagreeing until the next full profile fetch.
     const myGeneration = ++imageUploadGenerationRef.current;
-    // Captured before the optimistic update below so a failure can revert
-    // to it — a local device file:// URI isn't guaranteed to survive a
-    // cache eviction or app restart, so leaving it in place on failure
-    // (the old behavior) risked a permanently broken avatar for a
-    // first-time photo (nothing valid to fall back to) and, for an
-    // existing photo, showed a picture that visually looked like it had
-    // already changed right next to a toast saying it hadn't.
-    const previousImage = profileImage;
+    // Signed out (or someone else signed in) while the photo was going up:
+    // it isn't theirs.
+    const session = currentAuthSession();
+    const stillTheirs = () =>
+      useAuthStore.getState().isAuthenticated &&
+      currentAuthSession() === session;
     // Show local preview immediately so the UI feels responsive
-    setProfileImage(uri);
-    updatePersonal({ profileImage: uri });
+    setPhotoPreview(uri);
     setShowImagePickerModal(false);
     try {
       console.log("[ProfileImage] 📤 Starting upload — local URI:", uri);
@@ -1655,6 +1648,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         JSON.stringify(uploadResult, null, 2),
       );
       const { cdn_url } = uploadResult;
+      if (!stillTheirs()) return;
       // Persist CDN URL to the DB and replace local preview with the permanent URL
       const patchResult = await updateGeneralProfile({ photo_url: cdn_url });
       console.log(
@@ -1674,9 +1668,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
       // notificationPrefsQueue does for notification preferences; picking
       // two photos within moments of each other is rare enough that this
       // wasn't judged worth that scope here.)
-      if (imageUploadGenerationRef.current === myGeneration) {
+      if (imageUploadGenerationRef.current === myGeneration && stillTheirs()) {
         updatePersonal({ profileImage: cdn_url });
-        setProfileImage(cdn_url);
+        setPhotoPreview(null);
         showToast("Profile photo updated.", "success");
       }
     } catch (err) {
@@ -1684,8 +1678,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       Sentry.captureException(err, {
         tags: { feature: "profile_photo_upload" },
       });
-      // Revert rather than leaving the failed attempt's local URI in
-      // place — true whether the CDN upload itself failed or it
+      // Back to the saved photo rather than the one that failed — true whether the CDN upload itself failed or it
       // succeeded but the follow-up PATCH didn't: either way the backend
       // never actually got the new photo, so the display shouldn't imply
       // otherwise. (A partial success — upload landed, PATCH didn't — does
@@ -1695,10 +1688,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
       // Only revert if no NEWER pick has superseded this one — otherwise
       // this (possibly much later) failure would stomp a later attempt's
       // already-successful, already-displayed photo.
-      if (imageUploadGenerationRef.current === myGeneration) {
-        updatePersonal({ profileImage: previousImage ?? undefined });
-        setProfileImage(previousImage);
-        showToast("Failed to upload photo. Please try again.", "error");
+      if (imageUploadGenerationRef.current === myGeneration && stillTheirs()) {
+        setPhotoPreview(null);
+        showToast("Couldn't upload that photo. Please try again.", "error");
       }
     }
   };
@@ -1726,45 +1718,58 @@ export function ProfileView({ userType }: ProfileViewProps) {
   };
 
   const confirmLogout = async () => {
-    setShowLogoutModal(false);
+    if (loggingOut) return;
+    // Logging out erases this phone's copy, so anything not saved yet goes
+    // up first, and it's their call if it can't.
+    const unsaved = () => useUserProfileStore.getState().dirtyFields.size > 0;
+    if (unsaved()) {
+      setLoggingOut("Saving your changes…");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        flushProfileSync().catch(() => {}),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, LAST_SAVE_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
+      if (unsaved()) {
+        setLoggingOut(null);
+        Alert.alert(
+          "Some changes aren't saved",
+          "Your latest profile edits haven't reached us yet. If you log out now, they'll be lost.",
+          [
+            {
+              text: "Stay logged in",
+              style: "cancel",
+              onPress: () => setShowLogoutModal(false),
+            },
+            { text: "Log out anyway", style: "destructive", onPress: logOut },
+          ],
+        );
+        return;
+      }
+    }
+    await logOut();
+  };
+
+  const logOut = async () => {
+    setLoggingOut("Logging out…");
     trackLogout();
+    // While the tokens still work: this also stops push to this phone.
+    await signOutOnServer();
     // Reset Mixpanel identity so subsequent events on this device aren't
     // attributed to the previous user.
     resetUser();
     // Log out of RevenueCat so the device reverts to an anonymous RC customer.
     rcReset();
-    // Deactivate push token on the backend so no more notifications are
-    // delivered to this device after logout.
-    if (deviceToken) {
-      try {
-        await unregisterDevice(deviceToken);
-      } catch (err) {
-        console.warn("[ProfileView] Failed to unregister device token:", err);
-        // Non-fatal — proceed with logout regardless.
-      }
-    }
-    // Cancel the locally-scheduled "your deck is ready" / unfinished-deck
-    // reminders too — those are on-device schedules, not backend push, so
-    // unregistering the device token alone wouldn't stop them. Same for the
-    // referral check-in nudge — without this, a logged-out device (or the
-    // next user who logs into it) could still get "check in on your
-    // referral" notifications scheduled under the previous session.
-    cancelDailyDeckReminder();
-    cancelUnfinishedDeckReminder();
-    cancelCheckInNudges(userType);
-    try {
-      // Call backend logout to invalidate session — the refresh token is
-      // what it blacklists (the device token was already deactivated above).
-      await logout({ refreshToken: useAuthStore.getState().refreshToken });
-    } catch (error) {
-      console.warn("[ProfileView] Backend logout failed:", error);
-      // Continue with local logout even if backend call fails
-    }
+    setShowLogoutModal(false);
+    setLoggingOut(null);
     // Clear local auth state and user data
     await clearAuth();
     await clearUserProfileData();
-    // Device-level per-user state (held/daily likes, free request, pending
-    // signup flag, first-run intro, check-in stages) — see sessionTeardown.
+    // Device-level per-user state (reminders, held/daily likes, free request,
+    // pending signup flag, first-run intro, check-in stages) — see
+    // sessionTeardown.
     await clearPerUserDeviceState();
     // Reset all user-specific store state so the next login starts fresh.
     // Without this, card index, job lists, and onboarding data from the
@@ -1785,16 +1790,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
   // /api/account/delete/ — the real deletion Apple 5.1.1(v) requires, not
   // the old reversible deactivate). Everything here is local teardown; the
   // server side — including the device-token rows and CDN files — is
-  // already gone, so no unregisterDevice call is needed (and it would fail
-  // against a purged account anyway).
+  // already gone, so there's no session left to end there.
   const handleAccountDeleted = async () => {
     setShowPrivacySecurity(false);
-    // Cancel every on-device schedule the same way logout does — without
-    // this, re-registering on this device inherits the deleted account's
-    // deck reminders and check-in nudges.
-    cancelDailyDeckReminder();
-    cancelUnfinishedDeckReminder();
-    cancelCheckInNudges(userType);
     trackAccountDeleted();
     resetUser();
     rcReset();
@@ -1850,7 +1848,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
     const handleSaveExperience = async () => {
       if (!hasRequiredFields) {
         showToast(
-          "Please fill in Job Title, Company, and Start Date before saving.",
+          "Add a job title, company and start date before saving.",
           "error",
         );
         return;
@@ -1868,6 +1866,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       <View key={experience.id} style={styles.entryCard}>
         <TouchableOpacity
           style={styles.entryCardHeader}
+          accessibilityRole="button"
           onPress={() =>
             setExpandedExperience(isExpanded ? null : experience.id)
           }
@@ -1875,10 +1874,10 @@ export function ProfileView({ userType }: ProfileViewProps) {
         >
           <View style={styles.entryCardTitle}>
             <Text style={styles.entryCardMainText}>
-              {experience.jobTitle || "New Position"}
+              {experience.jobTitle || "New position"}
             </Text>
             <Text style={styles.entryCardSubText}>
-              {experience.company || "Company Name"}
+              {experience.company || "Company name"}
               {experience.startDate && ` • ${experience.startDate}`}
               {experience.current && " - Present"}
               {!experience.current &&
@@ -1927,6 +1926,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Job title"
                 style={[
                   styles.entryFieldInput,
                   isJobTitleMissing && {
@@ -1962,6 +1962,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Company"
                 style={[
                   styles.entryFieldInput,
                   isCompanyMissing && {
@@ -1997,6 +1998,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Start date"
                 style={[
                   styles.entryFieldInput,
                   isStartDateMissing && {
@@ -2033,6 +2035,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
               <View style={styles.entryFieldRow}>
                 <Text style={styles.entryFieldLabel}>END DATE</Text>
                 <TextInput
+                accessibilityLabel="End date"
                   style={styles.entryFieldInput}
                   value={experience.endDate}
                   autoCapitalize="words"
@@ -2048,6 +2051,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
             <View style={styles.entryFieldRow}>
               <Text style={styles.entryFieldLabel}>JOB DESCRIPTION</Text>
               <TextInput
+                accessibilityLabel="Job description"
                 style={[
                   styles.entryFieldInput,
                   { minHeight: 100, textAlignVertical: "top" },
@@ -2113,6 +2117,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       <View key={education.id} style={styles.entryCard}>
         <TouchableOpacity
           style={styles.entryCardHeader}
+          accessibilityRole="button"
           onPress={() => setExpandedEducation(isExpanded ? null : education.id)}
           activeOpacity={0.7}
         >
@@ -2167,6 +2172,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Degree"
                 style={[
                   styles.entryFieldInput,
                   isDegreeMissing && { borderColor: Colors.dangerLight, borderWidth: 2 },
@@ -2184,6 +2190,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
             <View style={styles.entryFieldRow}>
               <Text style={styles.entryFieldLabel}>MAJOR / FIELD OF STUDY</Text>
               <TextInput
+                accessibilityLabel="Major / field of study"
                 style={styles.entryFieldInput}
                 value={education.major}
                 autoCapitalize="words"
@@ -2213,6 +2220,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="University"
                 style={[
                   styles.entryFieldInput,
                   isUniversityMissing && {
@@ -2248,6 +2256,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                 )}
               </View>
               <TextInput
+                accessibilityLabel="Graduation year"
                 style={[
                   styles.entryFieldInput,
                   isGradYearMissing && {
@@ -2269,6 +2278,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
             <View style={styles.entryFieldRow}>
               <Text style={styles.entryFieldLabel}>GPA (OPTIONAL)</Text>
               <TextInput
+                accessibilityLabel="GPA"
                 style={styles.entryFieldInput}
                 value={education.gpa}
                 autoCapitalize="none"
@@ -2307,7 +2317,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
   // "Up next" step at a time until it's complete, then nothing but an
   // occasional freshness check. Order, copy and rules: profile/profileSteps.
   const missingKeys = profileCompletion.missingFields.map((f) => f.field);
-  const hasResume = userType === "applicant" && !!resumeLastUpdated;
+  const hasResume = userType === "applicant" && resumeOnFile;
   const allSteps = profileSteps({
     role: userType,
     missing: missingKeys,
@@ -2322,7 +2332,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
     profileInsights.length,
   );
   const cardComplete = progress.done >= progress.total;
-  const resumeMs = isoToMs(resumeLastUpdated);
+  // Only an upload from this session has a date of its own. Otherwise the
+  // résumé is at least as old as the profile's last change.
+  const resumeMs = isoToMs(resumeLastUpdated ?? resumeProfileChangedAt);
   const nudge =
     confirmedAt === undefined
       ? null
@@ -2359,6 +2371,10 @@ export function ProfileView({ userType }: ProfileViewProps) {
     const q = Object.keys(examples).find((k) => !answered.has(k));
     return q ? { question: q, example: examples[q].replace(/^e\.g\.,\s*/, "") } : null;
   })();
+
+  // Nothing real to show yet: a blank card would read as "your profile is
+  // gone" (and invite them to fill it in again).
+  const profileReady = profileLoaded || !!name.trim();
 
   /** Bring a step to the top (tapping a gap on the card). */
   const pinStep = (step: StepKey) => {
@@ -2430,7 +2446,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
       ? {
           eyebrow: "Keep it fresh",
           headline: "Is your résumé still current?",
-          facts: `Last updated ${ageInWords(resumeMs, mountedAt)}`,
+          facts: `Your profile last changed ${ageInWords(resumeMs, mountedAt)}`,
           explain:
             "If anything changed, upload the new one and we'll update your experience and skills. If not, one tap and we won't ask again for months.",
         }
@@ -2471,7 +2487,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
 
                 {/* Idle — document card (on file) or dropzone (none) */}
                 {resumeUploadStep === "idle" &&
-                  (resumeLastUpdated ? (
+                  (resumeOnFile ? (
                     <>
                       <View style={styles.docCard}>
                         <View style={styles.docGlyph}>
@@ -2480,7 +2496,9 @@ export function ProfileView({ userType }: ProfileViewProps) {
                         <View style={styles.docInfo}>
                           <Text style={styles.docTitle}>Your résumé</Text>
                           <Text style={styles.docMeta}>
-                            Updated {formatRelativeTime(resumeLastUpdated)}
+                            {resumeLastUpdated
+                              ? `Updated ${formatRelativeTime(resumeLastUpdated)}`
+                              : "On file"}
                           </Text>
                         </View>
                       </View>
@@ -2490,6 +2508,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                       <View style={styles.docActions}>
                         <TouchableOpacity
                           style={styles.docReplaceBtn}
+                          accessibilityRole="button"
                           onPress={handleResumeUpload}
                           activeOpacity={0.75}
                           hitSlop={hitSlopTo44(100, 39)}
@@ -2503,6 +2522,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     <>
                       <TouchableOpacity
                         style={styles.dropzone}
+                        accessibilityRole="button"
                         onPress={handleResumeUpload}
                         activeOpacity={0.75}
                       >
@@ -2527,7 +2547,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                       <ActivityIndicator color={Colors.ink} size="small" />
                       <View style={styles.resumeProgressTextCol}>
                         <Text style={styles.resumeProgressTitle}>
-                          Uploading your resume...
+                          Uploading your résumé…
                         </Text>
                         <Text style={styles.resumeProgressSub}>
                           {resumeElapsedSecs < 6
@@ -2543,6 +2563,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     </View>
                     <TouchableOpacity
                       style={styles.resumeCancelBtn}
+                      accessibilityRole="button"
                       onPress={cancelResumeUpload}
                       activeOpacity={0.7}
                       hitSlop={hitSlopTo44(100, 27)}
@@ -2560,7 +2581,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                       <ActivityIndicator color={Colors.ink} size="small" />
                       <View style={styles.resumeProgressTextCol}>
                         <Text style={styles.resumeProgressTitle}>
-                          AI is analyzing your resume...
+                          AI is reading your résumé…
                         </Text>
                         <Text style={styles.resumeProgressSub}>
                           {resumeElapsedSecs < 10
@@ -2578,6 +2599,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     </View>
                     <TouchableOpacity
                       style={styles.resumeCancelBtn}
+                      accessibilityRole="button"
                       onPress={cancelResumeUpload}
                       activeOpacity={0.7}
                       hitSlop={hitSlopTo44(100, 27)}
@@ -2596,7 +2618,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                   >
                     <View style={styles.resumeSuccessHeader}>
                       <CheckCircle2 size={20} color={Colors.ink} strokeWidth={2.5} />
-                      <Text style={styles.resumeSuccessTitle}>Profile Updated!</Text>
+                      <Text style={styles.resumeSuccessTitle}>Profile updated</Text>
                     </View>
                     {resumeFieldsUpdated.length > 0 && (
                       <>
@@ -2617,6 +2639,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     )}
                     <TouchableOpacity
                       style={styles.resumeUploadAgainBtn}
+                      accessibilityRole="button"
                       onPress={() => setResumeUploadStep("idle")}
                       hitSlop={hitSlopTo44(100, 20)}
                     >
@@ -2636,6 +2659,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
                     </View>
                     <TouchableOpacity
                       style={styles.resumeRetryBtn}
+                      accessibilityRole="button"
                       onPress={() => setResumeUploadStep("idle")}
                       hitSlop={hitSlopTo44(100, 31)}
                     >
@@ -2663,7 +2687,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
             : "Your card as applicants see it. Tap any part to edit."
         }
         action={
-          <HeaderPill
+          !profileReady ? undefined : <HeaderPill
             icon={<Eye size={15} color={Colors.ink} strokeWidth={2} />}
             label="Preview"
             onPress={() => setPreviewOpen(true)}
@@ -2675,6 +2699,29 @@ export function ProfileView({ userType }: ProfileViewProps) {
           />
         }
       />
+      {!profileReady ? (
+        <View style={styles.loadNotice}>
+          {profileLoadError ? (
+            <LoadProblem
+              title="Couldn't load your profile"
+              body={
+                profileLoadError === "offline"
+                  ? "You seem to be offline. Your profile is safe, and it'll be here once you're connected."
+                  : "Something went wrong on our end. Your profile is safe."
+              }
+              onRetry={() => {
+                ensureProfileLoaded().catch(() => {});
+              }}
+            />
+          ) : (
+            <ActivityIndicator
+              color={Colors.ink}
+              accessibilityLabel="Loading your profile"
+            />
+          )}
+        </View>
+      ) : (
+      <>
       <ProfileCardHero
         name={profileData.name}
         photoUrl={profileImage}
@@ -2866,14 +2913,20 @@ export function ProfileView({ userType }: ProfileViewProps) {
       {userType === "applicant" && (
         <ProfileSection
           title="Résumé"
-          meta={resumeLastUpdated ? `Updated ${formatRelativeTime(resumeLastUpdated)}` : null}
-          editLabel={resumeLastUpdated ? "Update" : "Upload"}
+          meta={
+            resumeLastUpdated
+              ? `Updated ${formatRelativeTime(resumeLastUpdated)}`
+              : resumeOnFile
+                ? "On file"
+                : null
+          }
+          editLabel={resumeOnFile ? "Update" : "Upload"}
           onEdit={() => {
             trackProfileEditOpened({ section: "resume" });
             setShowEditResume(true);
           }}
         >
-          {resumeLastUpdated ? (
+          {resumeOnFile ? (
             <Text style={styles.sectionNote}>Keeps your experience and education in sync.</Text>
           ) : (
             <SectionGap
@@ -2904,6 +2957,8 @@ export function ProfileView({ userType }: ProfileViewProps) {
           }}
         />
       </SoftGroup>
+      </>
+      )}
 
       {/* Invite, with the reason it helps you. */}
       <PressableScale
@@ -3100,6 +3155,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         primaryLabel="Log out"
         primaryIcon={<LogOut color={Colors.paper} size={18} />}
         onPrimary={confirmLogout}
+        busyLabel={loggingOut}
         secondaryLabel="Cancel"
         onSecondary={() => setShowLogoutModal(false)}
         onClose={() => setShowLogoutModal(false)}
@@ -3121,6 +3177,7 @@ export function ProfileView({ userType }: ProfileViewProps) {
         lastName={lastName}
         role={role}
         company={company}
+        yearsAtCompany={userProfileData.professional.yearsAtCompany ?? ""}
         workEmailVerified={workEmailVerified}
         email={email}
         workEmail={workEmail}
@@ -3240,6 +3297,7 @@ const PREVIEW_BLEED = 20;
 
 
 const styles = StyleSheet.create({
+  loadNotice: { minHeight: 260, justifyContent: "center" },
   container: {
     flex: 1,
     backgroundColor: Colors.paper,

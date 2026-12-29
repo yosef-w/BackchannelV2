@@ -7,6 +7,8 @@
 // gets a first step where their list would be. Every action is one sheet:
 // sponsor, review who asked, the role's menu, stop (with Undo).
 
+import { listingTitle } from "@/utils/listingText";
+import { ApiError, errorText, isRateLimited } from "@/lib/apiError";
 import { HeaderPill, PageHeader } from "@/components/ui/PageHeader";
 import {
   trackBrowseJobsViewed,
@@ -20,7 +22,6 @@ import {
 import {
   type AtsOrganization,
   browseJobs,
-  createJobFromUrl,
   getJobApplicantsLikes,
   getMyJobs,
   likeProfile,
@@ -31,6 +32,7 @@ import {
   updateSponsorProfile,
 } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
+import { currentAuthSession, useAuthStore } from "@/stores/useAuthStore";
 import { useJobsStore } from "@/stores/useJobsStore";
 import { Colors, Fonts, Spacing } from "@/constants/theme";
 import { useToastStore } from "@/stores/useToastStore";
@@ -63,7 +65,8 @@ import { RoleMenuSheet, type RoleMenuMode } from "./jobs/mine/RoleMenuSheet";
 import { SponsorRoleSheet, type SponsorChoice } from "./jobs/mine/SponsorRoleSheet";
 import { YourRoleCard, type WaitingPerson } from "./jobs/mine/YourRoleCard";
 import { orderRoles, rolesSubline } from "./jobs/mine/yourRoles";
-import { pendingStops } from "./jobs/pendingStops";
+import { holdStop, pendingStops } from "./jobs/pendingStops";
+import { publishRole } from "./jobs/create/publishRole";
 import { listedAtCompany } from "./jobs/create/listingCompany";
 
 /** How long a stop waits for Undo before it's sent. A touch longer than the
@@ -101,9 +104,7 @@ function toApplicant(
     id: a.APPLICANT_USER_ID,
     name: fullName || "Applicant",
     role: positions[0] || a.INDUSTRY || "Applicant",
-    // The list call has no current employer; location reads better than a
-    // dangling separator.
-    company: a.LOCATION || "",
+    location: a.LOCATION || "",
     image: a.PHOTO_URL || "",
     matchScore: 0,
     experience: "",
@@ -128,6 +129,7 @@ export function JobsView() {
   const isMyJobsLoading = useJobsStore((state) => state.isMyJobsLoading);
   const setMyJobs = useJobsStore((state) => state.setMyJobs);
   const setMyJobsLoading = useJobsStore((state) => state.setMyJobsLoading);
+  const setRolesLoaded = useJobsStore((state) => state.setRolesLoaded);
   const removeMyJob = useJobsStore((state) => state.removeMyJob);
   const showToast = useToastStore((state) => state.showToast);
   const shell = useShell();
@@ -317,12 +319,13 @@ export function JobsView() {
         addSponsoredJob({
           jobId: String(j.JOB_ID),
           atsJobId: j.REFERENCE_JOB_ID ? String(j.REFERENCE_JOB_ID) : "",
-          title: j.TITLE || "",
-          company: j.COMPANY || "",
+          title: listingTitle(j.TITLE),
+          company: listingTitle(j.COMPANY),
           likesCount: Number(j.PENDING_LIKES_COUNT ?? j.LIKES_COUNT) || 0,
         });
       });
       setMyJobs(rows.map(transformMyJobRow));
+      setRolesLoaded();
       setMyJobsFailed(false);
     } catch (err) {
       console.warn("[JobsView] Failed to fetch my roles:", err);
@@ -443,6 +446,8 @@ export function JobsView() {
       // The newly sponsored role becomes the Home focus.
       setActiveSponsoredJobId(response.job_id);
       refreshMyJobs(false);
+      // Referrals lists the roles you sponsor too.
+      queryClient.invalidateQueries({ queryKey: ["matchesScreen"] });
       // Only close if the sheet still shows this role.
       if (sponsorTargetRef.current?.id === job.id) setSponsorTarget(null);
       showToast(`You're on ${job.title.split(",")[0]}. Applicants can see your name.`, "success");
@@ -465,36 +470,49 @@ export function JobsView() {
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [applicantsLoading, setApplicantsLoading] = useState(false);
   const [applicantsError, setApplicantsError] = useState<string | null>(null);
-  const [connectingId, setConnectingId] = useState<string | null>(null);
-  const [connectedIds, setConnectedIds] = useState<Record<string, true>>({});
+  // Keyed by role and person: the same person can ask for two of your roles.
+  const [connecting, setConnecting] = useState<string | null>(null);
+  const [connected, setConnected] = useState<Record<string, true>>({});
+  // Same-tick double taps both read connecting=null.
+  const connectingRef = useRef(false);
+  // Only the newest request may fill the sheet: a slow reply for the role
+  // looked at before would list its people under this one.
+  const applicantsSeq = useRef(0);
   const [personSheet, setPersonSheet] = useState<{ applicant: Applicant; jobId: string } | null>(null);
 
   const loadApplicants = async (job: Job) => {
+    const seq = ++applicantsSeq.current;
     setApplicants([]);
     setApplicantsError(null);
     setApplicantsLoading(true);
     try {
       const res = await getJobApplicantsLikes(job.id);
+      if (seq !== applicantsSeq.current) return;
       setApplicants((res.applicants || []).map((a) => toApplicant(a, job.title)));
     } catch (err) {
+      if (seq !== applicantsSeq.current) return;
       setApplicantsError(err instanceof Error ? err.message : "Couldn't load");
     } finally {
-      setApplicantsLoading(false);
+      if (seq === applicantsSeq.current) setApplicantsLoading(false);
     }
   };
 
   const openReview = (job: Job) => {
     setReviewJob(job);
-    setConnectedIds({});
     loadApplicants(job);
   };
 
-  const connect = async (a: Applicant, jobId: string) => {
-    if (connectingId) return;
-    setConnectingId(a.id);
+  const pairKey = (jobId: string, personId: string) => `${jobId}:${personId}`;
+
+  /** True once the server has it. */
+  const connect = async (a: Applicant, jobId: string): Promise<boolean> => {
+    if (connectingRef.current) return false;
+    connectingRef.current = true;
+    const key = pairKey(jobId, a.id);
+    setConnecting(key);
     try {
       const res = await likeProfile(a.id, jobId);
-      setConnectedIds((c) => ({ ...c, [a.id]: true }));
+      setConnected((c) => ({ ...c, [key]: true }));
       const first = a.name.split(" ")[0];
       showToast(
         res.matched ? `Connected with ${first}. Say hi in Referrals.` : res.message || `Sent. ${first} will be notified.`,
@@ -503,21 +521,39 @@ export function JobsView() {
       // The same person is queued in Referrals; clear them there too, and
       // refresh the pending count on the card.
       queryClient.invalidateQueries({ queryKey: ["matchesScreen"] });
+      if (res.matched) queryClient.invalidateQueries({ queryKey: ["conversations"] });
       waitingCache.clear();
       refreshMyJobs(false);
+      return true;
     } catch (err) {
       console.warn("[JobsView] Connect failed:", err);
-      showToast(err instanceof Error ? err.message : "Couldn't connect. Please try again.", "error");
+      showToast(errorText(err, "Couldn't connect. Please try again."), "error");
+      return false;
     } finally {
-      setConnectingId(null);
+      connectingRef.current = false;
+      setConnecting(null);
     }
+  };
+
+  /** Reporting blocks: they leave every list that still shows them. */
+  const forgetPerson = (personId: string) => {
+    setApplicants((list) => list.filter((a) => a.id !== personId));
+    setWaiting((w) =>
+      Object.fromEntries(
+        Object.entries(w).map(([id, people]) => [id, people.filter((p) => p.id !== personId)]),
+      ),
+    );
+    waitingCache.clear();
+    queryClient.invalidateQueries({ queryKey: ["matchesScreen"] });
+    queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    refreshMyJobs(false);
   };
 
   // ── The role menu, edit, logo, stop ────────────────────────────────────
   const [menuJob, setMenuJob] = useState<Job | null>(null);
   const [menuMode, setMenuMode] = useState<RoleMenuMode>("root");
   const [logoUrlInput, setLogoUrlInput] = useState("");
-  const [isSavingLogo, setIsSavingLogo] = useState(false);
+  const [savingLogoId, setSavingLogoId] = useState<string | null>(null);
   const [editJob, setEditJob] = useState<Job | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [viewJob, setViewJob] = useState<Job | null>(null);
@@ -527,6 +563,10 @@ export function JobsView() {
     setLogoUrlInput(mode === "logo" ? ownLogoUrl(job) : "");
     setMenuJob(job);
   };
+  const menuJobRef = useRef<Job | null>(null);
+  useEffect(() => {
+    menuJobRef.current = menuJob;
+  }, [menuJob]);
   const closeMenu = () => {
     setMenuJob(null);
     setMenuMode("root");
@@ -534,28 +574,30 @@ export function JobsView() {
   };
 
   const handleSaveLogo = async () => {
-    if (!menuJob) return;
+    if (!menuJob || savingLogoId) return;
+    const jobId = menuJob.id;
     const url = logoUrlInput.trim();
     if (!/^https?:\/\//i.test(url)) {
       showToast("Use a link that starts with https://", "error");
       return;
     }
-    setIsSavingLogo(true);
+    setSavingLogoId(jobId);
     try {
-      await updateJob(menuJob.id, { logo_url: url });
-      setMyJobs(useJobsStore.getState().myJobs.map((j) => (j.id === menuJob.id ? { ...j, image: url } : j)));
+      await updateJob(jobId, { logo_url: url });
+      setMyJobs(useJobsStore.getState().myJobs.map((j) => (j.id === jobId ? { ...j, image: url } : j)));
       showToast("Logo updated.", "success");
-      closeMenu();
+      // Only if the menu still shows this role.
+      if (menuJobRef.current?.id === jobId) closeMenu();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       showToast(
-        msg.toLowerCase().includes("invalid")
+        /valid|too long/i.test(msg)
           ? "That link didn't work. Check it points to an image."
           : "Couldn't save the logo. Please try again.",
         "error",
       );
     } finally {
-      setIsSavingLogo(false);
+      setSavingLogoId(null);
     }
   };
 
@@ -595,29 +637,45 @@ export function JobsView() {
     removeMyJob(id);
     setBrowseSponsored(false);
 
-    const existing = pendingStops.get(id);
-    if (existing) clearTimeout(existing.timer);
-    pendingStops.set(id, {
-      atsJobId: sponsoredSnapshot?.atsJobId || "",
-      restore,
-      timer: setTimeout(() => {
-        pendingStops.delete(id);
-        unsponsorJob(id, reason)
-          .then(() => {
-            trackJobUnsponsored({ jobId: id, reason });
-            // Again, in case a role list requested before this put it back.
-            useJobsStore.getState().removeMyJob(id);
-            queryClient.invalidateQueries({ queryKey: ["matchesScreen"] });
-          })
-          .catch((err) => {
-            console.warn("[JobsView] Failed to stop sponsoring:", err);
-            restore();
-            useToastStore
-              .getState()
-              .showToast("Couldn't stop sponsoring that role. It's back in your list.", "error");
-          });
-      }, STOP_COMMIT_MS),
-    });
+    const session = currentAuthSession();
+    holdStop(
+      id,
+      {
+        atsJobId: sponsoredSnapshot?.atsJobId || "",
+        restore,
+        commit: () =>
+          unsponsorJob(id, reason)
+            .catch(async (err) => {
+              // Only the answer may have been lost (iOS pauses the app as it
+              // leaves), so see if the role is really still there.
+              if (err instanceof ApiError && err.status === 404) return;
+              if (!(err instanceof Error && err.name === "NetworkError")) throw err;
+              const { jobs } = await getMyJobs();
+              if (jobs.some((j) => String(j.JOB_ID) === id && j.IS_ACTIVE !== false)) throw err;
+            })
+            .then(() => {
+              trackJobUnsponsored({ jobId: id, reason });
+              // Again, in case a role list requested before this put it back.
+              useJobsStore.getState().removeMyJob(id);
+              queryClient.invalidateQueries({ queryKey: ["matchesScreen"] });
+            })
+            .catch((err) => {
+              console.warn("[JobsView] Failed to stop sponsoring:", err);
+              // Signed out meanwhile: the role isn't this account's.
+              if (
+                !useAuthStore.getState().isAuthenticated ||
+                currentAuthSession() !== session
+              ) {
+                return;
+              }
+              restore();
+              useToastStore
+                .getState()
+                .showToast("Couldn't stop sponsoring that role. It's back in your list.", "error");
+            }),
+      },
+      STOP_COMMIT_MS,
+    );
 
     showToast(`Stopped sponsoring ${job.title.split(",")[0]}.`, "info", {
       label: "Undo",
@@ -630,6 +688,8 @@ export function JobsView() {
         restore();
       },
     });
+    const held = pendingStops.get(id);
+    if (held) held.toastSeq = useToastStore.getState().seq;
   };
 
   // ── Add a role (create-from-link flow) ─────────────────────────────────
@@ -640,8 +700,9 @@ export function JobsView() {
   // session must never flip the next session to "live" (or re-enable its
   // button mid-submit).
   const createGenerationRef = useRef(0);
-  // Same-tick double taps on Publish both read isCreatingJob=false.
-  const isPublishingRef = useRef(false);
+  // The session a publish is running for. Same-tick double taps both read
+  // isCreatingJob=false; a new session isn't held up by a closed one.
+  const publishingSessionRef = useRef<number | null>(null);
 
   const openCreate = () => {
     createGenerationRef.current++;
@@ -657,20 +718,47 @@ export function JobsView() {
   };
 
   const handlePublish = async (payload: CreateJobPublishPayload) => {
-    if (isPublishingRef.current) return;
-    isPublishingRef.current = true;
     const myGeneration = createGenerationRef.current;
+    if (publishingSessionRef.current === myGeneration) return;
+    publishingSessionRef.current = myGeneration;
+    // They closed the flow while it was still publishing: nothing on screen
+    // will tell them how it went.
+    const isOpen = () => createGenerationRef.current === myGeneration;
+    const name = String(payload.structured?.title || "").split(",")[0].trim() || "your role";
     try {
       setIsCreatingJob(true);
-      const response = await createJobFromUrl(payload);
+      const response = await publishRole(
+        payload,
+        useJobsStore.getState().rolesLoaded
+          ? new Set([...useJobsStore.getState().myJobs.map((j) => j.id), ...pendingStops.keys()])
+          : null,
+      );
+      if (response.status === "busy") {
+        showToast("Still publishing that one. Give it a moment.", "info");
+        return;
+      }
+      if (response.status === "unconfirmed") {
+        trackJobCreateFromUrlFailed({ reason: "unconfirmed", rateLimited: false });
+        refreshMyJobs(false);
+        showToast(
+          isOpen()
+            ? "We lost the connection, so we can't tell if that went live. Tap Publish again and we'll check first."
+            : `We lost the connection while publishing ${name}. Check your roles to see if it went live.`,
+          "error",
+        );
+        return;
+      }
       const hasInsights = Object.values(payload.insights).some((v) => v && v.trim().length > 0);
       trackJobCreatedFromUrl({
-        jobId: response.job_id,
+        jobId: response.jobId,
         source: response.source ?? "unknown",
         hasInsights,
       });
       refreshMyJobs(false);
-      if (createGenerationRef.current === myGeneration) {
+      queryClient.invalidateQueries({ queryKey: ["matchesScreen"] });
+      if (!isOpen()) {
+        showToast(`Published ${name}.`, "success");
+      } else {
         setPublished(true);
         if (response.source === "llm") {
           // Lands as the "live" moment finishes, not over it.
@@ -686,22 +774,26 @@ export function JobsView() {
       console.warn("[JobsView] Failed to create role from link:", err);
       const msg = err instanceof Error ? err.message : String(err);
       const lower = msg.toLowerCase();
-      const isRateLimited =
-        msg.includes("429") || lower.includes("throttl") || lower.includes("rate limit") || lower.includes("too many");
-      trackJobCreateFromUrlFailed({ reason: msg || "unknown", rateLimited: isRateLimited });
-      if (isRateLimited) {
+      const rateLimited = isRateLimited(err);
+      trackJobCreateFromUrlFailed({ reason: msg || "unknown", rateLimited });
+      if (rateLimited) {
         showToast(
-          "Too many AI reads this hour. Try again later, or paste a Greenhouse or Lever link (those skip AI).",
+          "You've added a lot of roles this hour. Please try again in a little while.",
           "error",
         );
       } else if (lower.includes("your own company")) {
         showToast(`You can only post roles at ${company || "your company"}. Paste a link from its careers page.`, "error");
       } else {
-        showToast("Couldn't publish the role. Please try again.", "error");
+        showToast(
+          isOpen()
+            ? "Couldn't publish the role. Please try again."
+            : `Couldn't publish ${name}. Add it again from New role.`,
+          "error",
+        );
       }
     } finally {
-      if (createGenerationRef.current === myGeneration) setIsCreatingJob(false);
-      isPublishingRef.current = false;
+      if (isOpen()) setIsCreatingJob(false);
+      if (publishingSessionRef.current === myGeneration) publishingSessionRef.current = null;
     }
   };
 
@@ -727,6 +819,10 @@ export function JobsView() {
         ]
       : loadedMatches;
   const firstInkIndex = ordered.findIndex((j) => (j.pendingApplicants ?? 0) > 0);
+  const personConnected =
+    !!personSheet &&
+    (personSheet.applicant.status === "MATCHED" ||
+      !!connected[pairKey(personSheet.jobId, personSheet.applicant.id)]);
   const coldLoading = (isMyJobsLoading || !myJobsLoaded) && myJobs.length === 0;
 
   return (
@@ -810,6 +906,7 @@ export function JobsView() {
             <OpenRolesSection
               jobs={openList}
               totalOpen={firstRun ? Math.max(0, available.length - 3) : available.length}
+              allSponsored={jobs.length > 0 && available.length === 0 && !hasMoreOpen}
               company={company}
               searchQuery={searchQuery}
               onSetSearchQuery={setSearchQuery}
@@ -847,8 +944,14 @@ export function JobsView() {
         applicants={applicants}
         isLoading={applicantsLoading}
         error={applicantsError}
-        connectingId={connectingId}
-        connectedIds={connectedIds}
+        connectingId={
+          applicants.find((a) => reviewJob && connecting === pairKey(reviewJob.id, a.id))?.id ?? null
+        }
+        connectedIds={Object.fromEntries(
+          applicants
+            .filter((a) => reviewJob && connected[pairKey(reviewJob.id, a.id)])
+            .map((a) => [a.id, true as const]),
+        )}
         onConnect={(a) => reviewJob && connect(a, reviewJob.id)}
         onOpenPerson={(a) => {
           const jobId = reviewJob?.id;
@@ -880,7 +983,7 @@ export function JobsView() {
         onStop={(reason) => menuJob && stopSponsoring(menuJob, reason)}
         logoUrl={logoUrlInput}
         onSetLogoUrl={setLogoUrlInput}
-        isSavingLogo={isSavingLogo}
+        isSavingLogo={!!menuJob && savingLogoId === menuJob.id}
         onSaveLogo={handleSaveLogo}
         onClose={closeMenu}
       />
@@ -926,10 +1029,11 @@ export function JobsView() {
             name: personSheet.applicant.name,
             image: personSheet.applicant.image,
             role: personSheet.applicant.role,
-            company: personSheet.applicant.company,
+            company: "",
           }}
+          onReported={() => forgetPerson(personSheet.applicant.id)}
           badge={
-            personSheet.applicant.status === "MATCHED" || connectedIds[personSheet.applicant.id]
+            personConnected
               ? { label: "Connected", tone: "active" }
               : { label: "Wants your referral", tone: "active" }
           }
@@ -939,7 +1043,7 @@ export function JobsView() {
               : undefined
           }
           primaryCta={
-            personSheet.applicant.status === "MATCHED" || connectedIds[personSheet.applicant.id]
+            personConnected
               ? {
                   label: "Say hi",
                   icon: <CheckCircle color={Colors.paper} size={18} strokeWidth={2.5} />,
@@ -952,11 +1056,13 @@ export function JobsView() {
               : {
                   label: `Connect with ${personSheet.applicant.name.split(" ")[0]}`,
                   icon: <CheckCircle color={Colors.paper} size={18} strokeWidth={2.5} />,
-                  loading: connectingId === personSheet.applicant.id,
+                  loading: connecting === pairKey(personSheet.jobId, personSheet.applicant.id),
                   onPress: async () => {
                     const p = personSheet;
-                    await connect(p.applicant, p.jobId);
-                    setPersonSheet(null);
+                    // Stays open on a failure, so they can try again.
+                    if (await connect(p.applicant, p.jobId)) {
+                      setPersonSheet((shown) => (shown === p ? null : shown));
+                    }
                   },
                 }
           }

@@ -18,10 +18,15 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { clearHeldDecision } from "@/components/home/heldDecision";
+import { cancelCheckInNudges } from "@/lib/checkInNudges";
 import { clearDailyLikesUsed } from "@/lib/dailyLikeLimit";
 import { clearFreeSponsorRequest } from "@/lib/freeSponsorRequest";
 import { clearHeldLikes } from "@/lib/heldLikes";
 import { HOME_INTRO_PENDING_KEY } from "@/lib/homeIntroPending";
+import {
+  cancelDailyDeckReminder,
+  cancelUnfinishedDeckReminder,
+} from "@/lib/localNotifications";
 import { clearWelcomeMessage } from "@/lib/welcomeMessage";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useJobsStore } from "@/stores/useJobsStore";
@@ -49,6 +54,12 @@ export async function clearLocalAccountData(): Promise<void> {
   // only so one slow write doesn't serialize the rest.
   await Promise.all([
     profileCleared,
+    // Scheduled on the phone itself, and some name a company: they'd keep
+    // appearing to whoever holds it. Both sides, whichever was open.
+    cancelDailyDeckReminder(),
+    cancelUnfinishedDeckReminder(),
+    cancelCheckInNudges("applicant"),
+    cancelCheckInNudges("sponsor"),
     clearOnboardingRegistered(),
     AsyncStorage.removeItem(HOME_INTRO_PENDING_KEY).catch(() => {}),
     clearDailyLikesUsed(),

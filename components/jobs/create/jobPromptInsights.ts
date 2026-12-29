@@ -26,6 +26,35 @@ export const EMPTY_JOB_INSIGHTS: JobInsights = {
   insiderInsights: "",
 };
 
+// Listings keep the prompt's exact words, so a prompt that is reworded or
+// retired in constants/prompts.ts must stay recognisable here.
+const ENTRY_START = new RegExp(
+  `(?:^|\\n\\s*)(${Object.keys(PROMPT_TO_KEY)
+    .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|")}) — `,
+  "g",
+);
+
+/**
+ * The reverse of promptAnswersToInsights, for display: each answer under
+ * its own prompt. Text that didn't come from a prompt gets `fallbackLabel`.
+ */
+export function insightPassages(
+  text: string | null | undefined,
+  fallbackLabel: string,
+): { label: string; text: string }[] {
+  const raw = (text ?? "").trim();
+  const starts = [...raw.matchAll(ENTRY_START)];
+  const out = [{ label: fallbackLabel, text: raw.slice(0, starts[0]?.index).trim() }];
+  starts.forEach((m, i) => {
+    out.push({
+      label: m[1].replace(/\bRESUME\b/g, "RÉSUMÉ"),
+      text: raw.slice(m.index + m[0].length, starts[i + 1]?.index).trim(),
+    });
+  });
+  return out.filter((p) => p.text);
+}
+
 export function promptAnswersToInsights(answers: PromptAnswer[]): JobInsights {
   const out: JobInsights = { ...EMPTY_JOB_INSIGHTS };
   for (const { question, answer } of answers) {

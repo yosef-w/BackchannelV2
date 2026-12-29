@@ -1,7 +1,7 @@
 // Full-screen Notifications editor — replaces the old small centered
 // SimpleModal. Toggles are grouped (Matches & Interest / Messages /
 // Referrals) with a one-line description under each label, since bare
-// labels like "Someone Applied to Your Job" previously carried all the
+// labels previously carried all the
 // explanatory weight on their own.
 
 import * as Notifications from "expo-notifications";
@@ -246,8 +246,11 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
       {osPermission === "denied" && (
         <TouchableOpacity
           style={styles.permissionBanner}
-          onPress={() => Linking.openSettings()}
+          onPress={() => {
+            Linking.openSettings().catch(() => {});
+          }}
           activeOpacity={0.8}
+          accessibilityRole="button"
         >
           <Text style={styles.permissionBannerText}>
             Notifications are turned off for this app in your phone&apos;s
@@ -262,15 +265,15 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
       <View style={styles.group}>
         <Row
           notifKey="deck_reminders"
-          label="Daily Reminders"
-          description={`A morning nudge when today's ${userType === "sponsor" ? "candidates" : "roles"} are ready, and an afternoon one if you haven't gone through them yet`}
+          label="Daily reminders"
+          description={`A morning nudge when today's ${userType === "sponsor" ? "applicants" : "roles"} are ready, and an afternoon one if you haven't gone through them yet`}
           value={isEnabled("deck_reminders")}
           onToggle={handleToggle}
         />
         <Row
           notifKey="checkin_nudges"
-          label="Referral Check-In Nudges"
-          description="A periodic reminder to check in on a referral's pipeline status"
+          label="Referral check-in reminders"
+          description="A reminder now and then to say where a referral stands"
           value={isEnabled("checkin_nudges")}
           onToggle={handleToggle}
         />
@@ -280,7 +283,7 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
       <View style={styles.group}>
         <Row
           notifKey="match"
-          label="New Matches"
+          label="New matches"
           description="When you and someone else both connect"
           value={isEnabled("match")}
           onToggle={handleToggle}
@@ -288,7 +291,7 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
         {userType === "applicant" && (
           <Row
             notifKey="profile_like"
-            label="Someone's Interested in You"
+            label="Someone's interested in you"
             description="A sponsor liked your profile"
             value={isEnabled("profile_like")}
             onToggle={handleToggle}
@@ -297,8 +300,8 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
         {userType === "sponsor" && (
           <Row
             notifKey="job_like"
-            label="Someone Applied to Your Job"
-            description="An applicant showed interest in a role you sponsor"
+            label="Someone's interested in your role"
+            description="An applicant liked a role you refer for"
             value={isEnabled("job_like")}
             onToggle={handleToggle}
           />
@@ -306,8 +309,8 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
         {userType === "sponsor" && (
           <Row
             notifKey="sponsor_request"
-            label="Someone Requested Your Sponsorship"
-            description="An applicant asked you to sponsor them for a role"
+            label="Someone asked you to refer them"
+            description="An applicant sent you a request about a role"
             value={isEnabled("sponsor_request")}
             onToggle={handleToggle}
           />
@@ -318,7 +321,7 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
       <View style={styles.group}>
         <Row
           notifKey="message"
-          label="New Messages"
+          label="New messages"
           description="Someone sent you a message"
           value={isEnabled("message")}
           onToggle={handleToggle}
@@ -329,7 +332,7 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
       <View style={styles.group}>
         <Row
           notifKey="referral"
-          label="Referral Updates"
+          label="Referral updates"
           description={
             userType === "sponsor"
               ? "Someone you referred updates their status"
@@ -341,8 +344,8 @@ export function NotificationsScreen({ visible, onClose, userType }: Props) {
         {userType === "applicant" && (
           <Row
             notifKey="waitlist"
-            label="Saved Job Got Sponsored"
-            description="A role you waitlisted now has a sponsor"
+            label="A role you wanted has a sponsor"
+            description="Someone inside can now refer you for a role you asked about"
             value={isEnabled("waitlist")}
             onToggle={handleToggle}
           />

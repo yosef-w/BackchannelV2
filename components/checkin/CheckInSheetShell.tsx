@@ -28,13 +28,15 @@ export const SHEET_CONTENT_INSET = 12 + 5 + 20;
 interface CheckInSheetShellProps {
   visible: boolean;
   /**
-   * Only reachable from the "empty" frame's "Got it" button — there's
-   * nothing to act on there, so that's the one path that has to let the
-   * user leave. Every other state requires answering and submitting.
+   * Only reachable from the "empty" and "failed" frames — there's nothing
+   * to act on there, so those have to let the user leave. A pass in progress
+   * ends by answering or skipping every card.
    */
   onClose: () => void;
   /** Which frame to show. "content" renders children. */
-  state: "loading" | "empty" | "content";
+  state: "loading" | "failed" | "empty" | "content";
+  /** Reload from the "failed" frame. */
+  onRetry: () => void;
   loadingText: string;
   emptyTitle: string;
   emptyText: string;
@@ -55,13 +57,14 @@ interface CheckInSheetShellProps {
  * the backdrop. Its entry points are all user-initiated (Matches banner,
  * check-in notification, stale-count header icon), so the lock means
  * "finish the pass you started" — and the stack's per-card Skip keeps it
- * from ever being a hostage situation. The "empty" frame is the sole
- * direct exit, since there's genuinely nothing to check in on there.
+ * from ever being a hostage situation. The "empty" and "failed" frames are
+ * the direct exits, since there's nothing to check in on there.
  */
 export function CheckInSheetShell({
   visible,
   onClose,
   state,
+  onRetry,
   loadingText,
   emptyTitle,
   emptyText,
@@ -140,11 +143,35 @@ export function CheckInSheetShell({
               <ActivityIndicator color={Colors.ink} />
               <Text style={styles.stateText}>{loadingText}</Text>
             </View>
+          ) : state === "failed" ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyTitle}>Couldn&apos;t load your referrals</Text>
+              <Text style={styles.stateText}>
+                Check your connection and try again.
+              </Text>
+              <TouchableOpacity
+                style={styles.emptyDismissBtn}
+                onPress={onRetry}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <Text style={styles.emptyDismissBtnText}>Try again</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.closeBtn}
+                onPress={onClose}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <Text style={styles.closeBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
           ) : state === "empty" ? (
             <View style={styles.emptyContainer}>
               <Text style={styles.emptyTitle}>{emptyTitle}</Text>
               <Text style={styles.stateText}>{emptyText}</Text>
               <TouchableOpacity
+                accessibilityRole="button"
                 style={styles.emptyDismissBtn}
                 onPress={onClose}
                 activeOpacity={0.7}
@@ -221,6 +248,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: Colors.ink,
   },
+  closeBtn: { minHeight: 44, paddingHorizontal: 20, justifyContent: "center" },
+  closeBtnText: { fontSize: 14, fontFamily: Fonts.sansSemiBold, color: Colors.muted },
   emptyDismissBtnText: {
     color: Colors.paper,
     fontSize: 14,

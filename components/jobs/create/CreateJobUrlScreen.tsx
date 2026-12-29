@@ -118,11 +118,14 @@ export function CreateJobUrlScreen({
               autoFocus
               onSubmitEditing={canContinue ? () => onContinue() : undefined}
               returnKeyType="go"
+              accessibilityLabel="Job link"
             />
             {url.trim().length > 0 && (
               <TouchableOpacity
                 onPress={() => onSetUrl("")}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
+                accessibilityRole="button"
+                accessibilityLabel="Clear link"
               >
                 <X color={Colors.muted} size={16} />
               </TouchableOpacity>
@@ -140,6 +143,8 @@ export function CreateJobUrlScreen({
             disabled={!canContinue}
             onPress={() => onContinue()}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canContinue }}
           >
             <Text
               style={[

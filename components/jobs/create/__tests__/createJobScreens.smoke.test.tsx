@@ -108,6 +108,7 @@ describe("CreateJobReviewScreen", () => {
       title: "iOS Engineer",
       company: "Acme",
       location: "NYC",
+      description: "Build the app.",
     };
     const { getByText, getByDisplayValue } = render(
       <CreateJobReviewScreen {...props} initial={filled} wasAutoFilled />,
@@ -123,6 +124,21 @@ describe("CreateJobReviewScreen", () => {
         company: "Acme",
         location: "NYC",
       }),
+    );
+  });
+
+  it("won't continue without a description, says so, and opens the field", () => {
+    const { getByText, getByLabelText, queryByText } = render(
+      <CreateJobReviewScreen {...props} initial={{ ...initial, title: "PM", company: "Acme" }} />,
+    );
+    fireEvent.press(getByText("Continue"));
+    expect(props.onContinue).not.toHaveBeenCalled();
+    expect(getByText("Add a short description to continue.")).toBeTruthy();
+    fireEvent.changeText(getByLabelText("Description, required"), "Own the roadmap.");
+    expect(queryByText("Add a short description to continue.")).toBeNull();
+    fireEvent.press(getByText("Continue"));
+    expect(props.onContinue).toHaveBeenCalledWith(
+      expect.objectContaining({ description: "Own the roadmap." }),
     );
   });
 

@@ -109,6 +109,7 @@ export function YourRoleCard({
               onPress={onReview}
               pressedScale={0.95}
               style={[styles.btn, inkAction ? styles.btnInk : styles.btnOutline]}
+              hitSlop={hitSlopTo44(80, 34)}
               accessibilityRole="button"
               accessibilityLabel={`Review who wants your referral for ${job.title}`}
             >

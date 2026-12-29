@@ -2,7 +2,8 @@
 // bookkeeping, and the recap summary. Extracted from the UI so the rules
 // both role sheets share are unit-testable without render or storage mocks.
 
-import { stageInfo, toMs } from "../referrals/referralRows";
+import { toMs } from "@/utils/serverTime";
+import { stageInfo } from "../referrals/referralRows";
 
 /** Same "needs an update" window as the header badge / Matches nudge. */
 export const STALE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -14,26 +15,24 @@ export interface SortableReferral {
 
 /** Whole days since an ISO timestamp, or null when unparseable. */
 export function daysSince(iso: string, now: number = Date.now()): number | null {
-  if (!iso) return null;
-  const t = Date.parse(iso);
-  if (isNaN(t)) return null;
+  const t = toMs(iso);
+  if (!t) return null;
   return Math.max(0, Math.floor((now - t) / (24 * 60 * 60 * 1000)));
 }
 
 /**
- * A referral "needs an update" when it's 7+ days old AND this device hasn't
- * submitted a check-in for it within the last 7 days — identical rule to
- * the header badge and the Matches nudge banner, so every surface agrees.
+ * A referral "needs an update" when it's 7+ days old AND nobody has checked
+ * in on it within the last 7 days. The header badge uses this too, so the
+ * number on the icon is the number of cards tagged in the sheet.
  */
 export function isStale(
   referral: SortableReferral,
   checkInTimes: Record<string, string>,
   now: number = Date.now(),
 ): boolean {
-  const created = Date.parse(referral.createdAt || "");
-  if (isNaN(created) || created > now - STALE_MS) return false;
-  const lastCheckIn = Date.parse(checkInTimes[referral.referralId] || "");
-  return isNaN(lastCheckIn) || lastCheckIn <= now - STALE_MS;
+  const created = toMs(referral.createdAt);
+  if (!created || created > now - STALE_MS) return false;
+  return toMs(checkInTimes[referral.referralId]) <= now - STALE_MS;
 }
 
 /**
@@ -52,8 +51,7 @@ export function sortStaleFirst<T extends SortableReferral>(
       Number(isStale(a, checkInTimes, now));
     if (staleDiff !== 0) return staleDiff;
     return (
-      (Date.parse(a.createdAt || "") || 0) -
-      (Date.parse(b.createdAt || "") || 0)
+      toMs(a.createdAt) - toMs(b.createdAt)
     );
   });
 }
@@ -90,16 +88,19 @@ export function referralsForPass<T extends { referralId: string; status: string 
   );
 }
 
-/** Last update per referral from either side: this device's own times,
- * overtaken by the server's when those are newer. */
-export function latestCheckInTimes(
-  localTimes: Record<string, string>,
-  stages: Record<string, ReportedStage>,
+/** Last update per referral from either side: the server's time, or this
+ * device's own when that is newer. */
+export function lastCheckInTimes(
+  referrals: {
+    referralId: string;
+    checkInUpdatedAt?: string | null;
+    lastLocalCheckInAt?: string | null;
+  }[],
 ): Record<string, string> {
-  const times = { ...localTimes };
-  for (const [id, { updatedAt }] of Object.entries(stages)) {
-    const server = toMs(updatedAt);
-    if (server > toMs(times[id])) times[id] = new Date(server).toISOString();
+  const times: Record<string, string> = {};
+  for (const r of referrals) {
+    const last = Math.max(toMs(r.checkInUpdatedAt), toMs(r.lastLocalCheckInAt));
+    if (last) times[r.referralId] = new Date(last).toISOString();
   }
   return times;
 }

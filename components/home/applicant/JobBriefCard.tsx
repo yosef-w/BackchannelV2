@@ -101,8 +101,8 @@ function Disclosure({
 function Passages({ items }: { items: JobPassage[] }) {
   return (
     <>
-      {items.map((p) => (
-        <View key={p.label} style={styles.passage}>
+      {items.map((p, i) => (
+        <View key={`${p.label}-${i}`} style={styles.passage}>
           <Eyebrow>{p.label}</Eyebrow>
           <Text style={styles.body}>{p.text}</Text>
         </View>
@@ -146,7 +146,12 @@ function JobBriefCardImpl({
     : Math.max(LOGO_MIN, Math.min(LOGO_MAX, Math.round(cardHeight * 0.24)));
 
   const s = facts.sponsor;
-  const a11y = [facts.title, facts.subline, statusLabel]
+  // The card is one element to a screen reader, so its label carries every
+  // fact drawn on it (the subline often says the place already).
+  const ledgerRead = facts.ledger
+    .filter((c) => !(facts.subline || "").includes(c.value))
+    .map((c) => `${c.label}: ${c.value}`);
+  const a11y = [facts.title, facts.subline, ...ledgerRead, statusLabel]
     .filter(Boolean)
     .join(". ");
 

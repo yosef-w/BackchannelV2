@@ -163,6 +163,7 @@ export function ThreadStatusCard({
           sponsor it's the permanent referral packet, with withdraw. */}
       <Modal
         visible={detailOpen && !!referral}
+        onRequestClose={() => setDetailOpen(false)}
         transparent
         animationType="none"
         supportedOrientations={["portrait", "landscape"]}
@@ -189,7 +190,12 @@ export function ThreadStatusCard({
         )}
       </Modal>
 
-      <Modal visible={!!confirmWithdraw} transparent animationType="none">
+      <Modal
+        visible={!!confirmWithdraw}
+        transparent
+        animationType="none"
+        onRequestClose={() => setConfirmWithdraw(null)}
+      >
         <WithdrawReferralModal
           referral={confirmWithdraw}
           applicantName={otherName || "this applicant"}

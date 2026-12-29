@@ -73,10 +73,11 @@ export function isValidEmail(input: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(input.trim());
 }
 
-/** Accepts "site.com", "www.site.com/x", or "https://site.com". */
+/** Accepts "site.com", "www.site.com/x", "site.com:8080?x=1", or
+ * "https://site.com". */
 export function isValidUrl(input: string): boolean {
   if (!input) return false;
-  return /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/\S*)?$/i.test(input.trim());
+  return /^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(:\d{1,5})?([/?#]\S*)?$/i.test(input.trim());
 }
 
 /** Prepend https:// when no protocol is present so the link opens. */

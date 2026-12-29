@@ -19,7 +19,7 @@ import { LOGO_HEADER_CLEARANCE, LogoHeader } from "@/components/brand/LogoHeader
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Lock, X } from "@/components/ui/icons";
 import { BroadcastMoment } from "@/components/cinema/BroadcastMoment";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -37,6 +37,7 @@ import {
     trackResetPasswordOpened,
     trackResetPasswordSucceeded,
 } from "@/lib/analytics/mixpanel";
+import { errorText } from "@/lib/apiError";
 import { authApi } from "@/lib/auth-api";
 import { clearPerUserDeviceState } from "@/lib/sessionTeardown";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -49,24 +50,43 @@ const MIN_PASSWORD_LENGTH = 8; // mirrors backend MIN_PASSWORD_LENGTH
 
 export default function ResetPasswordRoute() {
   const router = useRouter();
-  const { token } = useLocalSearchParams<{ token?: string }>();
+  const { token, done } = useLocalSearchParams<{
+    token?: string;
+    done?: string;
+  }>();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   const [status, setStatus] = useState<Status>("form");
+  const showing: Status = done ? "success" : status;
+  // The link is spent: nothing typed here can work, so the way out leads.
+  const [linkExpired, setLinkExpired] = useState(false);
+  const confirmRef = useRef<TextInput>(null);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // A newer link opened from Mail lands on this same screen: start over.
+  const [shownToken, setShownToken] = useState(token);
+  if (token !== shownToken) {
+    setShownToken(token);
+    setLinkExpired(false);
+    setErrorMessage("");
+    setStatus("form");
+  }
+
   useEffect(() => {
+    if (done) return;
     const hasToken = typeof token === "string" && token.length > 0;
     trackResetPasswordOpened({ hasToken });
     if (!hasToken) {
       setStatus("missingToken");
       trackResetPasswordFailed("missing_token");
     }
-  }, [token]);
+  }, [token, done]);
 
   const handleSubmit = async () => {
+    if (submitting) return;
     setErrorMessage("");
     if (newPassword.length < MIN_PASSWORD_LENGTH) {
       setErrorMessage(
@@ -82,18 +102,31 @@ export default function ResetPasswordRoute() {
     setSubmitting(true);
     try {
       await authApi.resetPassword(String(token), newPassword);
-      setStatus("success");
       trackResetPasswordSucceeded();
+      // The reset ended every session, this phone's included. Drop it now:
+      // left alone, the app underneath finds out from its next request and
+      // pulls this screen away mid-read. The signed-in screens go with it,
+      // and this one comes back on its own to say it worked.
+      if (useAuthStore.getState().isAuthenticated) {
+        await useAuthStore.getState().clearAuth();
+        await clearPerUserDeviceState();
+        if (router.canDismiss()) router.dismissAll();
+        router.replace({ pathname: "/reset-password", params: { done: "1" } });
+      }
+      setStatus("success");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       // The most common failure is an expired token (15-minute lifetime).
       const expired =
         msg.toLowerCase().includes("expired") ||
         msg.toLowerCase().includes("invalid");
+      setLinkExpired(expired);
       setErrorMessage(
         expired
-          ? "This reset link has expired or was already used. Request a new one from the Sign In screen."
-          : msg || "Couldn't reset your password. Please try again.",
+          ? isAuthenticated
+            ? "This reset link has expired or was already used. You can request a new one from the sign-in screen after logging out."
+            : "This reset link has expired or was already used. Tap \"Forgot password?\" on the sign-in screen to get a new one."
+          : errorText(err, "Couldn't reset your password. Please try again."),
       );
       trackResetPasswordFailed(msg || "unknown");
     } finally {
@@ -101,17 +134,7 @@ export default function ResetPasswordRoute() {
     }
   };
 
-  const handleGoToSignIn = async () => {
-    // The reset bumped the account's token_version, revoking every session
-    // — including this phone's if the link was opened while signed in
-    // (stack: tabs underneath us). Drop the dead session now instead of
-    // letting the next launch discover it with a flash of stale data and
-    // a 401 kick-out. The per-user data is cleared here too: the tabs
-    // shell's watcher only runs if the shell is underneath.
-    if (useAuthStore.getState().isAuthenticated) {
-      await useAuthStore.getState().clearAuth();
-      await clearPerUserDeviceState();
-    }
+  const handleGoToSignIn = () => {
     // Straight to sign-in, not the splash screen — a user who just reset
     // their password shouldn't have to walk role-selection + onboarding
     // slides again to log back in.
@@ -128,6 +151,15 @@ export default function ResetPasswordRoute() {
     if (router.canDismiss()) router.dismissAll();
     router.replace("/sign-in");
   };
+
+  /** Out of here without resetting. Nothing changed, so a signed-in session
+   * stays. */
+  const handleLeave = () => {
+    if (!isAuthenticated) handleGoToSignIn();
+    else if (router.canGoBack()) router.back();
+    else router.replace("/splash");
+  };
+  const leaveLabel = isAuthenticated ? "Back to app" : "Back to sign in";
 
   const canSubmit =
     newPassword.length > 0 && confirmPassword.length > 0 && !submitting;
@@ -146,7 +178,7 @@ export default function ResetPasswordRoute() {
           keyboardShouldPersistTaps="handled"
         >
         <ScreenContainer variant="form" style={styles.content}>
-          {status === "form" && (
+          {showing === "form" && (
             <View style={styles.center}>
               <View style={styles.iconCircle}>
                 <Lock color={Colors.paper} size={32} strokeWidth={2.5} />
@@ -168,8 +200,14 @@ export default function ResetPasswordRoute() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   textContentType="newPassword"
+                  autoComplete="new-password"
+                  accessibilityLabel="New password"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => confirmRef.current?.focus()}
                 />
                 <TextInput
+                  ref={confirmRef}
                   style={styles.input}
                   placeholder="Confirm new password"
                   placeholderTextColor={Colors.muted}
@@ -179,34 +217,62 @@ export default function ResetPasswordRoute() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   textContentType="newPassword"
+                  autoComplete="new-password"
+                  accessibilityLabel="Confirm new password"
+                  returnKeyType="go"
+                  onSubmitEditing={() => {
+                    if (canSubmit) handleSubmit();
+                  }}
                 />
 
                 {errorMessage !== "" && (
                   <Text style={styles.errorText}>{errorMessage}</Text>
                 )}
 
-                <TouchableOpacity
-                  style={[
-                    styles.primaryButton,
-                    !canSubmit && styles.primaryButtonDisabled,
-                  ]}
-                  onPress={handleSubmit}
-                  disabled={!canSubmit}
-                  activeOpacity={0.8}
-                >
-                  {submitting ? (
-                    <ActivityIndicator color={Colors.paper} />
-                  ) : (
-                    <Text style={styles.primaryButtonText}>
-                      Reset Password
-                    </Text>
-                  )}
-                </TouchableOpacity>
+                {linkExpired ? (
+                  <TouchableOpacity
+                    style={styles.primaryButton}
+                    onPress={handleLeave}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.primaryButtonText}>{leaveLabel}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[
+                      styles.primaryButton,
+                      !canSubmit && styles.primaryButtonDisabled,
+                    ]}
+                    onPress={handleSubmit}
+                    disabled={!canSubmit}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                  >
+                    {submitting ? (
+                      <ActivityIndicator color={Colors.paper} />
+                    ) : (
+                      <Text style={styles.primaryButtonText}>
+                        Reset password
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                )}
+                {!linkExpired && (
+                  <TouchableOpacity
+                    style={styles.leaveLink}
+                    onPress={handleLeave}
+                    disabled={submitting}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.leaveLinkText}>{leaveLabel}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           )}
 
-          {status === "missingToken" && (
+          {showing === "missingToken" && (
             <View style={styles.center}>
               <View style={styles.iconCircleError}>
                 <X color={Colors.paper} size={36} strokeWidth={3} />
@@ -214,23 +280,20 @@ export default function ResetPasswordRoute() {
               <Text style={styles.title}>Link not valid</Text>
               <Text style={styles.subtitle}>
                 This reset link is missing its token. Please open the link
-                directly from your email, or request a new one from the Sign
-                In screen.
+                directly from your email, or request a new one from the
+                sign-in screen.
               </Text>
               <TouchableOpacity
                 style={styles.primaryButton}
-                // Nothing was reset, so a signed-in session stays.
-                onPress={() =>
-                  router.canGoBack() ? router.back() : router.replace("/splash")
-                }
+                onPress={handleLeave}
                 activeOpacity={0.8}
               >
-                <Text style={styles.primaryButtonText}>Back to app</Text>
+                <Text style={styles.primaryButtonText}>{leaveLabel}</Text>
               </TouchableOpacity>
             </View>
           )}
 
-          {status === "success" && (
+          {showing === "success" && (
             <View style={styles.broadcastFill}>
               {/* Milestone confirmation on the shared Broadcast. */}
               <BroadcastMoment
@@ -245,7 +308,7 @@ export default function ResetPasswordRoute() {
                 onPress={handleGoToSignIn}
                 activeOpacity={0.8}
               >
-                <Text style={styles.primaryButtonText}>Go to Sign In</Text>
+                <Text style={styles.primaryButtonText}>Go to sign in</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -344,6 +407,16 @@ const styles = StyleSheet.create({
   },
   primaryButtonDisabled: {
     backgroundColor: Colors.faint,
+  },
+  leaveLink: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  leaveLinkText: {
+    fontFamily: Fonts.sansSemiBold,
+    fontSize: 15,
+    color: Colors.muted,
   },
   primaryButtonText: {
     color: Colors.paper,

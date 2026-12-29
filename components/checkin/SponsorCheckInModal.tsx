@@ -12,7 +12,9 @@
  * tracking. Skipped cards send nothing, exactly as before.
  */
 
-import React, { useEffect, useMemo, useState } from "react";
+import { errorText } from "@/lib/apiError";
+import { toMs } from "@/utils/serverTime";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   trackCheckInFailed,
   trackSponsorBatchCheckInSubmitted,
@@ -24,7 +26,6 @@ import {
 } from "@/lib/api";
 import { useToastStore } from "@/stores/useToastStore";
 import {
-  getLocalCheckInTimes,
   saveLocalCheckInStages,
 } from "@/utils/checkInStageCache";
 import { CheckInSheetShell } from "./CheckInSheetShell";
@@ -33,29 +34,18 @@ import {
   currentStageIndex,
   daysSince,
   isStale,
-  latestCheckInTimes,
+  lastCheckInTimes,
   referralsForPass,
   sortStaleFirst,
+  type CardResult,
+  type SessionResults,
 } from "./checkInSession";
+import type { Referral } from "../matches/matchesQueries";
 import { useStagesAtOpen } from "./useStagesAtOpen";
-
-export interface SponsorCheckInReferral {
-  referralId: string;
-  applicantFirstName: string | null;
-  applicantLastName: string | null;
-  jobTitle: string | null;
-  jobCompany: string | null;
-  status: string; // "REFERRED" | "WITHDRAWN" | ...
-  createdAt: string;
-}
 
 interface Props {
   visible: boolean;
   onDismiss: () => void;
-  /** All referrals submitted by this sponsor — withdrawn ones are filtered out internally. */
-  referrals: SponsorCheckInReferral[];
-  /** Optional: surface the loading state while parent is fetching referrals. */
-  loading?: boolean;
   /**
    * Fired right after a batch check-in successfully submits. This modal is
    * opened from a global header icon, decoupled from the Matches screen's
@@ -79,7 +69,13 @@ const TERMINAL_STAGE: SponsorCheckInStage = "No Longer Active";
 /** Backend caps each batch request at 50 updates. We cap at the same number. */
 const BATCH_LIMIT = 50;
 
-function applicantName(r: SponsorCheckInReferral): string {
+/** The referral a refused batch names as withdrawn or deleted. */
+function goneReferral(err: unknown): string | null {
+  const msg = err instanceof Error ? err.message : "";
+  return msg.match(/^Referral (\S+) (?:is withdrawn|not found)/i)?.[1] ?? null;
+}
+
+function applicantName(r: Referral): string {
   const full = `${r.applicantFirstName || ""} ${r.applicantLastName || ""}`.trim();
   return full || "Applicant";
 }
@@ -87,29 +83,29 @@ function applicantName(r: SponsorCheckInReferral): string {
 export function SponsorCheckInModal({
   visible,
   onDismiss,
-  referrals,
-  loading = false,
   onSubmitted,
   focusReferralId,
 }: Props) {
   const showToast = useToastStore((s) => s.showToast);
 
-  const [checkInTimes, setCheckInTimes] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (visible) getLocalCheckInTimes().then(setCheckInTimes);
-  }, [visible]);
-
   // Session identity: remount the stack (fresh session state) each open.
   const [sessionKey, setSessionKey] = useState(0);
+  // Answers not sent yet. A tapped notification closes this sheet, and they
+  // shouldn't have to answer everyone again. Merged, not replaced: a pass on
+  // one referral only reports that one.
+  const draftRef = useRef<Record<string, { result: CardResult; at: number }>>({});
   useEffect(() => {
     if (visible) setSessionKey((k) => k + 1);
   }, [visible]);
 
-  const stages = useStagesAtOpen(visible, "sponsor");
+  const { referrals, stages, failed, retry } = useStagesAtOpen(
+    visible,
+    "sponsor",
+  );
   const items: StackCardItem[] = useMemo(() => {
-    if (!stages) return [];
+    if (!referrals) return [];
     const active = referralsForPass(referrals, stages, focusReferralId);
-    const times = latestCheckInTimes(checkInTimes, stages);
+    const times = lastCheckInTimes(referrals);
     return sortStaleFirst(active, times).map((r) => {
       const d = daysSince(r.createdAt);
       const when =
@@ -132,12 +128,24 @@ export function SponsorCheckInModal({
         ),
       };
     });
-  }, [referrals, checkInTimes, focusReferralId, stages]);
+  }, [referrals, focusReferralId, stages]);
+
+  // An answer from before the referral last moved is out of date.
+  const waitingAnswers = (): SessionResults => {
+    const times = lastCheckInTimes(referrals ?? []);
+    return Object.fromEntries(
+      Object.entries(draftRef.current)
+        .filter(([id, { at }]) => toMs(times[id]) <= at)
+        .map(([id, { result }]) => [id, result]),
+    );
+  };
 
   // Without every card's stage, "no change" would have to be a guess.
   const canBulk = items.every((i) => i.currentStageIndex !== undefined);
 
-  const sheetState = loading || !stages
+  const sheetState = failed
+    ? ("failed" as const)
+    : !referrals
     ? ("loading" as const)
     : items.length === 0
       ? ("empty" as const)
@@ -148,6 +156,7 @@ export function SponsorCheckInModal({
       visible={visible}
       onClose={onDismiss}
       state={sheetState}
+      onRetry={retry}
       heightFraction={0.78}
       loadingText="Loading your referrals…"
       emptyTitle="No active referrals"
@@ -159,9 +168,7 @@ export function SponsorCheckInModal({
         stages={TIMELINE_STAGES}
         terminalLabel={TERMINAL_STAGE}
         recapSubtitle={(n) =>
-          n === 1
-            ? "1 pipeline update ready to send."
-            : `${n} pipeline updates ready to send.`
+          `Nothing is sent until you tap Send ${n} update${n === 1 ? "" : "s"}.`
         }
         finalizeLabel={(n) =>
           n === 1 ? "Send 1 update" : `Send ${n} updates`
@@ -189,17 +196,36 @@ export function SponsorCheckInModal({
               ? TERMINAL_STAGE
               : TIMELINE_STAGES[u.stageIndex],
           }));
-          const toSubmit = mapped.slice(0, BATCH_LIMIT);
+          let toSubmit = mapped.slice(0, BATCH_LIMIT);
           const dropped = mapped.length - toSubmit.length;
 
-          let res: { checkin_ids: string[]; count: number; message: string };
-          try {
-            res = await submitSponsorBatchCheckIn(toSubmit);
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            trackCheckInFailed({ role: "sponsor", reason: msg || "unknown" });
-            showToast(msg || "Failed to save updates. Try again.", "error");
-            throw err; // stay on the recap so nothing is lost
+          let res: Awaited<ReturnType<typeof submitSponsorBatchCheckIn>> | null = null;
+          while (!res) {
+            try {
+              res = await submitSponsorBatchCheckIn(toSubmit);
+            } catch (err) {
+              // One referral withdrawn since the sheet opened refuses the
+              // whole batch, every time: leave it out and send the rest.
+              const gone = goneReferral(err);
+              if (gone && toSubmit.some((u) => u.referral_id === gone)) {
+                toSubmit = toSubmit.filter((u) => u.referral_id !== gone);
+                delete draftRef.current[gone];
+                if (toSubmit.length > 0) continue;
+                onSubmitted?.();
+                showToast(
+                  "That referral isn't active anymore, so there was nothing to update.",
+                  "info",
+                );
+                return;
+              }
+              const msg = err instanceof Error ? err.message : String(err);
+              trackCheckInFailed({ role: "sponsor", reason: msg || "unknown" });
+              showToast(
+                errorText(err, "Couldn't send those updates. Your answers are kept, so try again in a bit."),
+                "error",
+              );
+              throw err; // stay on the recap so nothing is lost
+            }
           }
 
           // The endpoint can partially apply a batch (e.g. one referral was
@@ -223,6 +249,9 @@ export function SponsorCheckInModal({
             saveLocalCheckInStages(
               toSubmit.map((u) => ({ referralId: u.referral_id, stage: u.stage })),
             );
+          }
+          if (shortBy <= 0) {
+            for (const u of toSubmit) delete draftRef.current[u.referral_id];
           }
           onSubmitted?.();
 
@@ -264,6 +293,14 @@ export function SponsorCheckInModal({
           }
         }}
         onDone={onDismiss}
+        draft={waitingAnswers()}
+        onDraftChange={(results) => {
+          for (const [id, result] of Object.entries(results)) {
+            if (result && draftRef.current[id]?.result !== result) {
+              draftRef.current[id] = { result, at: Date.now() };
+            }
+          }
+        }}
       />
     </CheckInSheetShell>
   );

@@ -49,7 +49,7 @@ export function JobSwitcherSheet({
   // Manager window (never re-measured).
   const { height: windowHeight } = useWindowDimensions();
   return (
-    <Modal visible={visible} transparent animationType="none">
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View
         style={styles.overlay}
       >
@@ -84,9 +84,18 @@ export function JobSwitcherSheet({
                   style={[styles.row, isActive && styles.rowActive]}
                   onPress={() => onSwitch(job.jobId)}
                   activeOpacity={0.7}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: isActive }}
+                  accessibilityLabel={[
+                    job.title || "Untitled role",
+                    job.company,
+                    count === 0 ? "No one waiting" : `${count} waiting`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>
+                    <Text style={styles.rowTitle} numberOfLines={2}>
                       {job.title || "Untitled role"}
                     </Text>
                     {!!job.company && (
@@ -107,7 +116,7 @@ export function JobSwitcherSheet({
                       {count}
                     </Text>
                     <Text style={styles.countLabel}>
-                      {count === 0 ? "QUIET" : "NEW"}
+                      {count === 0 ? "QUIET" : "WAITING"}
                     </Text>
                   </View>
                 </TouchableOpacity>

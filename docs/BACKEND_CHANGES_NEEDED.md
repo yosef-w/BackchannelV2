@@ -68,6 +68,21 @@ Every flow was exercised against a local copy of `main` (`78c0630`). Unless mark
 16. **Titles over 255 characters return 500 on edit.** ATS titles can be up to 500.
 17. **The work-email check exists only on the app's Home screen.** A sponsor with an unverified work email can still match through other screens. If the rule matters, enforce it on like.
 
+**Added by the follow-up sweep, same day.** These were found by reading `main`, not by live requests.
+
+18. **People without a last name show as "Maya None".** Apple sign-in can create an account with no name.
+    - *Where:* `queries/jobs.py` `get_sponsor_info` and `services/checkins.py` (two notification texts) format a null into the string. `_format_name` in `services/matching.py` has the opposite problem: it drops the first name when only the last is missing.
+    - *Fix:* join only the parts that exist. The app now asks for a missing name at sign-up and hides "None" where it can, but not inside notification text.
+19. **Reading a résumé overwrites the person's own name and bio** (`classify_resume`). Fill those only when they're empty. The app now puts them back afterwards.
+20. **Blocked people still appear in sponsor requests.** `get_sponsor_requests_received` has no block filter; the likes and browse queries do. Use the same one here, and leave blocked sponsors out of `find_sponsors_by_company`.
+21. **Posting the same link twice creates two roles.** `create_job_from_url` has no duplicate check. Return the sponsor's existing active role for that URL.
+22. **The 10 per hour limit on `create_job_from_url` also counts links that never use the LLM.** Apply it only when `rawText` is used. `rawText` is also ignored when title and company are sent, so a partly read page loses its description.
+23. **Long values return 500 on create.** `job_postings.title`, `company` and `location` are `VARCHAR(255)` with no length check in `create_job` or `create_job_from_url`. `logo_url` is `VARCHAR(255)` in the schema while the edit endpoint accepts 2,000 characters. Please check the live column width.
+24. **A chat goes unread while its reader has it open.** `insert_message` always sets the other side's unread flag. The app clears it with an extra history call; skip the flag when that person is connected to the thread.
+25. **Conversation paging needs a tiebreaker.** `list_conversations_for_user` sorts only by last message time, so threads with no messages can repeat or go missing between pages. Add `CONVERSATION_ID` to the sort.
+26. **Add `OPEN_TO_REFERRALS` to the public profile and the applicant's `CURRENT_ROLE` to conversations.** The app has a place for both.
+27. **Stored listings may contain `&amp;` and `<p>`.** Older app versions saved them that way. The app cleans them when showing them; a one-off cleanup of `job_postings` would also fix notifications.
+
 ---
 
 ## §AF — Dual sides: fix three things, then turn it on 🔴 Before prod

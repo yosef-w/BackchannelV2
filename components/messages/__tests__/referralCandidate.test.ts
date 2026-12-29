@@ -1,4 +1,4 @@
-import { referralCandidate } from "../referralCandidate";
+import { candidateLocation, referralCandidate } from "../referralCandidate";
 
 const shown = {
   currentRole: "Data Engineer",
@@ -52,4 +52,11 @@ it("prefers the current role they set themselves", () => {
   expect(referralCandidate({ CURRENT_ROLE: "Staff Engineer" }).currentRole).toBe(
     "Staff Engineer",
   );
+});
+
+it("finds the location sign-up saved", () => {
+  expect(candidateLocation({ LOCATION: "Austin, TX", CITY: null, STATE: null })).toBe("Austin, TX");
+  expect(candidateLocation({ LOCATION: null, CITY: "Austin", STATE: "TX" })).toBe("Austin, TX");
+  expect(candidateLocation({ LOCATION: " ", CITY: "Austin" })).toBe("Austin");
+  expect(candidateLocation(null)).toBe("");
 });

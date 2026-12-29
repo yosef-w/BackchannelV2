@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
+import { useJobsStore } from "@/stores/useJobsStore";
 
 /**
  * Retention reminders scheduled entirely on-device via expo-notifications'
@@ -47,6 +48,17 @@ const DAILY_DECK_MINUTE = 0;
 // it reads as "still there if you want it" rather than nagging a few
 // minutes after they got distracted.
 const UNFINISHED_DECK_DELAY_SECONDS = 6 * 60 * 60; // 6 hours
+/** No nudge from 9pm on. */
+const QUIET_HOUR = 21;
+
+// Every change here is a cancel followed by a schedule, and several can start
+// at once (launch, a deck loading, sign-out): run them one at a time so an
+// earlier one can't re-add what a later one cancelled.
+let queue: Promise<void> = Promise.resolve();
+function inOrder(work: () => Promise<void>): Promise<void> {
+  queue = queue.then(work, work);
+  return queue;
+}
 
 /**
  * Whether the user wants the daily/unfinished-deck reminders at all.
@@ -92,11 +104,13 @@ export async function setDeckRemindersEnabled(enabled: boolean): Promise<void> {
 export function nextDeckReminderDates(
   now: Date,
   days: number = DAILY_DECK_WINDOW_DAYS,
+  /** Today's deck has been seen, so today's reminder would be old news. */
+  skipToday = false,
 ): Date[] {
   const dates: Date[] = [];
   const cursor = new Date(now);
   cursor.setHours(DAILY_DECK_HOUR, DAILY_DECK_MINUTE, 0, 0);
-  if (cursor.getTime() <= now.getTime()) cursor.setDate(cursor.getDate() + 1);
+  if (skipToday || cursor.getTime() <= now.getTime()) cursor.setDate(cursor.getDate() + 1);
   for (let i = 0; i < days; i++) {
     dates.push(new Date(cursor));
     cursor.setDate(cursor.getDate() + 1);
@@ -114,16 +128,27 @@ export function nextDeckReminderDates(
  * for lapsed users who then learn to swipe the notification away and turn
  * every notification off (or delete the app). A bounded window trades that
  * for silence after a week of inactivity.
+ *
+ * A sponsor with no roles has no applicants waiting, so nothing is armed for
+ * them. While their roles are still loading, whatever is armed stays.
  */
-export async function scheduleDailyDeckReminder(
-  userType: "applicant" | "sponsor",
-) {
+export function scheduleDailyDeckReminder(userType: "applicant" | "sponsor") {
+  return inOrder(() => armDailyDeckReminder(userType));
+}
+
+async function armDailyDeckReminder(userType: "applicant" | "sponsor") {
   if (!(await getDeckRemindersEnabled())) return;
+  const { rolesLoaded, sponsoredJobs, deckOpenedOn } = useJobsStore.getState();
+  if (userType === "sponsor" && sponsoredJobs.length === 0) {
+    if (rolesLoaded) await cancelDailyWindow();
+    return;
+  }
+  const now = new Date();
   try {
     // Clear the legacy repeating trigger AND any previous window first —
     // scheduleNotificationAsync does not dedupe by id, and a stale legacy
     // trigger would keep firing alongside the new ones.
-    await cancelDailyDeckReminder();
+    await cancelDailyWindow();
 
     const content = {
       title:
@@ -136,7 +161,11 @@ export async function scheduleDailyDeckReminder(
           : "New roles are waiting for you today.",
       data: { type: "daily_deck_ready", role: userType },
     };
-    const dates = nextDeckReminderDates(new Date());
+    const dates = nextDeckReminderDates(
+      now,
+      DAILY_DECK_WINDOW_DAYS,
+      deckOpenedOn === now.toDateString(),
+    );
     await Promise.all(
       dates.map((date, i) =>
         Notifications.scheduleNotificationAsync({
@@ -159,7 +188,11 @@ export async function scheduleDailyDeckReminder(
 
 /** Cancel the daily deck reminder: the whole window plus the legacy
  * repeating trigger (e.g. on logout, or when the user turns it off). */
-export async function cancelDailyDeckReminder() {
+export function cancelDailyDeckReminder() {
+  return inOrder(cancelDailyWindow);
+}
+
+async function cancelDailyWindow() {
   const ids = [
     DAILY_DECK_NOTIF_ID,
     ...Array.from({ length: DAILY_DECK_WINDOW_DAYS }, (_, i) =>
@@ -175,13 +208,27 @@ export async function cancelDailyDeckReminder() {
   );
 }
 
+/** Whether a nudge set now would land later today, before the evening is
+ * over. Its words are about today's deck, which is gone by tomorrow. Pure. */
+export function unfinishedNudgeFits(now: Date): boolean {
+  const at = new Date(now.getTime() + UNFINISHED_DECK_DELAY_SECONDS * 1000);
+  return at.toDateString() === now.toDateString() && at.getHours() < QUIET_HOUR;
+}
+
 /**
  * Schedule a one-time nudge for later today if the user leaves with an
  * unfinished deck. Call when the app backgrounds; call
  * cancelUnfinishedDeckReminder() when the deck is completed or a fresh one
  * loads, so a finished deck never gets a stale "you have cards left" nudge.
  */
-export async function scheduleUnfinishedDeckReminder(
+export function scheduleUnfinishedDeckReminder(
+  cardsRemaining: number,
+  userType: "applicant" | "sponsor",
+) {
+  return inOrder(() => armUnfinishedDeckReminder(cardsRemaining, userType));
+}
+
+async function armUnfinishedDeckReminder(
   cardsRemaining: number,
   userType: "applicant" | "sponsor",
 ) {
@@ -191,6 +238,7 @@ export async function scheduleUnfinishedDeckReminder(
     await Notifications.cancelScheduledNotificationAsync(
       UNFINISHED_DECK_NOTIF_ID,
     ).catch(() => {});
+    if (!unfinishedNudgeFits(new Date())) return;
 
     await Notifications.scheduleNotificationAsync({
       identifier: UNFINISHED_DECK_NOTIF_ID,
@@ -217,12 +265,14 @@ export async function scheduleUnfinishedDeckReminder(
 }
 
 /** Cancel the unfinished-deck nudge (deck finished, or a fresh one loaded). */
-export async function cancelUnfinishedDeckReminder() {
-  try {
-    await Notifications.cancelScheduledNotificationAsync(
-      UNFINISHED_DECK_NOTIF_ID,
-    );
-  } catch {
-    // No-op if it was never scheduled.
-  }
+export function cancelUnfinishedDeckReminder() {
+  return inOrder(async () => {
+    try {
+      await Notifications.cancelScheduledNotificationAsync(
+        UNFINISHED_DECK_NOTIF_ID,
+      );
+    } catch {
+      // No-op if it was never scheduled.
+    }
+  });
 }

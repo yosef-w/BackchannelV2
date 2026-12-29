@@ -20,11 +20,13 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 import {
   PAST_DUE_FIRE_DELAY_MS,
   planCheckInNudge,
+  recordsFor,
   type SentNudgeRecords,
 } from "../checkInNudges";
 
 const DAY = 24 * 60 * 60 * 1000;
-const NOW = Date.parse("2026-07-10T15:00:00Z");
+// Local time: checkpoints are 10 am on the phone's own clock.
+const NOW = new Date(2026, 6, 10, 10, 0).getTime();
 
 const referral = (
   id: string,
@@ -174,4 +176,41 @@ describe("a referral that's over", () => {
     // Just reported here, while the loaded referral still has the old stage.
     expect(next({ r1: "Didn't move forward" }, "Recruiter Screen")).toBeNull();
   });
+});
+
+describe("the hour it buzzes", () => {
+  const at = (d: number, h: number, m = 0) => new Date(2026, 6, d, h, m).getTime();
+  const made = (ms: number) => ({ ...referral("r1", 0), createdAt: new Date(ms).toISOString() });
+
+  it("a referral sent late at night is asked about in the morning", () => {
+    const p = plan([made(at(10, 23, 30))], { now: at(10, 23, 31) });
+    expect(p!.fireAt).toBe(at(13, 10));
+  });
+
+  it("an overdue one found at night waits for the morning", () => {
+    expect(plan([made(at(1, 12))], { now: at(5, 23) })!.fireAt).toBe(at(6, 10));
+    expect(plan([made(at(1, 12))], { now: at(5, 3) })!.fireAt).toBe(at(5, 10));
+    expect(plan([made(at(1, 12))], { now: at(5, 14) })!.fireAt).toBe(
+      at(5, 14) + PAST_DUE_FIRE_DELAY_MS,
+    );
+  });
+
+  it("one already sent by an older version, at the referral's own time, isn't sent again", () => {
+    const old = at(4, 9); // made on the 1st at 9 am, nudged on the 4th at 9 am
+    const p = plan([made(at(1, 9))], {
+      now: at(4, 9, 30),
+      records: { r1: { checkpoint: old, firesAt: old } },
+    });
+    expect(p!.fireAt).toBe(at(8, 10));
+  });
+});
+
+it("a referral that has gone quiet keeps its record, so it stays quiet", () => {
+  const records = {
+    r1: { checkpoint: NOW - 5 * DAY, firesAt: NOW - 5 * DAY },
+    gone: { checkpoint: NOW, firesAt: NOW },
+  };
+  const kept = recordsFor([referral("r1", 40)], records);
+  expect(Object.keys(kept)).toEqual(["r1"]);
+  expect(plan([referral("r1", 40)], { records: kept })).toBeNull();
 });

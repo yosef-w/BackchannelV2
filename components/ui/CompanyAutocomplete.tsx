@@ -16,6 +16,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputProps,
   type TextStyle,
   TouchableOpacity,
   View,
@@ -28,7 +29,11 @@ import {
   autocompleteDropdownShell,
 } from "./autocompleteDropdownStyle";
 
-interface CompanyAutocompleteProps {
+interface CompanyAutocompleteProps
+  extends Pick<
+    TextInputProps,
+    "maxLength" | "returnKeyType" | "onSubmitEditing" | "accessibilityLabel"
+  > {
   value: string;
   onChangeText: (text: string) => void;
   /** Fired when the user explicitly picks a suggestion (exact ATS string). */
@@ -52,6 +57,7 @@ export function CompanyAutocomplete({
   minChars = 2,
   inputWrapperStyle,
   inputStyle,
+  ...inputProps
 }: CompanyAutocompleteProps) {
   const [results, setResults] = useState<AtsOrganization[]>([]);
   const [loading, setLoading] = useState(false);
@@ -122,6 +128,7 @@ export function CompanyAutocomplete({
     <View>
       <View style={[styles.inputWrapper, inputWrapperStyle]}>
         <TextInput
+          {...inputProps}
           placeholder={placeholder}
           placeholderTextColor={Colors.muted}
           value={value}
